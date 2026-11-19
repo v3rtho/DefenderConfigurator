@@ -1,0 +1,29 @@
+{
+  "name": "Default Defender XDR baseline",
+  "version": "1.0",
+  "description": "Tenant settings applied when a new customer is onboarded. Edit the values and reasons to match your own standard.",
+  "settings": [
+    { "area": "AdvancedFeatures", "name": "EnableEDRInBlockMode", "value": true, "reason": "Defender blocks malicious behaviour found by EDR, also when another antivirus is the primary one." },
+    { "area": "AdvancedFeatures", "name": "AutomaticallyResolveAlerts", "value": true, "reason": "Alerts are closed automatically when the automated investigation found nothing or remediated everything." },
+    { "area": "AdvancedFeatures", "name": "AllowOrBlockFile", "value": true, "reason": "Required for file indicators (allow and block lists)." },
+    { "area": "AdvancedFeatures", "name": "HidePotentialDuplicateDeviceRecords", "value": true, "reason": "Keeps the device inventory free of duplicate records." },
+    { "area": "AdvancedFeatures", "name": "CustomNetworkIndicators", "value": true, "reason": "Required for IP, URL and domain indicators and for blocking unsanctioned cloud apps." },
+    { "area": "AdvancedFeatures", "name": "TamperProtection", "value": true, "reason": "Prevents attackers and local administrators from switching off Defender protection." },
+    { "area": "AdvancedFeatures", "name": "ShowUserDetails", "value": true, "reason": "Shows Entra ID user details in the portal during investigations." },
+    { "area": "AdvancedFeatures", "name": "MicrosoftDefenderForCloudApps", "value": true, "reason": "Sends endpoint signals to Defender for Cloud Apps for cloud discovery without a proxy." },
+    { "area": "AdvancedFeatures", "name": "WebContentFiltering", "value": true, "reason": "Enables web content filtering policies and web activity reports." },
+    { "area": "AdvancedFeatures", "name": "DeviceDiscovery", "value": true, "reason": "Finds unmanaged devices on the network so they can be onboarded or assessed." },
+    { "area": "AdvancedFeatures", "name": "DownloadQuarantinedFiles", "value": true, "reason": "Quarantined files stay available for analysis." },
+    { "area": "AdvancedFeatures", "name": "DefaultToStreamlinedConnectivityWhenOnboardingDevicesInDefenderPortal", "value": true, "reason": "New onboarding packages use the consolidated Defender URL set." },
+    { "area": "AdvancedFeatures", "name": "ApplyStreamlinedConnectivitySettingsToDevicesManagedByIntuneAndDefenderForCloud", "value": true, "reason": "Devices onboarded through Intune and Defender for Cloud use the consolidated Defender URL set." },
+    { "area": "AdvancedFeatures", "name": "LiveResponse", "value": true, "reason": "Analysts can open a remote shell on a device during an incident." },
+    { "area": "AdvancedFeatures", "name": "LiveResponseForServers", "value": true, "reason": "Live response is also available on servers." },
+    { "area": "AdvancedFeatures", "name": "LiveResponseUnsignedScriptExecution", "value": false, "reason": "Only signed scripts may run through live response." },
+    { "area": "AdvancedFeatures", "name": "MicrosoftIntuneConnection", "value": true, "reason": "Shares device risk with Intune for compliance policies and Conditional Access." },
+    { "area": "AdvancedFeatures", "name": "AuthenticatedTelemetry", "value": true, "reason": "Rejects telemetry from devices that cannot prove their identity." },
+    { "area": "AdvancedFeatures", "name": "PurviewSharing", "value": true, "reason": "Shares endpoint alerts with Microsoft Purview for insider risk and compliance." },
+    { "area": "AdvancedFeatures", "name": "PreviewFeatures", "value": true, "reason": "New Defender for Endpoint capabilities are available as soon as they are released in preview." },
+    { "area": "PreviewFeatures", "name": "XdrAndMdi", "value": true, "reason": "Preview features for Defender XDR and Defender for Identity." },
+    { "area": "PreviewFeatures", "name": "Mda", "value": true, "reason": "Preview features for Defender for Cloud Apps." }
+  ]
+}
