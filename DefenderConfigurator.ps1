@@ -1013,8 +1013,30 @@ else {
     if ($Private)  { $p.PrivateSession = $true }
     $null = Connect-XdrByBrowser @p -ErrorAction Stop
 }
-$context = Get-XdrTenantContext -Force -ErrorAction Stop
-[PSCustomObject]@{ UserName = "$($context.AuthInfo.UserName)"; TenantId = "$($context.AuthInfo.TenantId)" }
+# The tenant comes from the TenantContext answer; when that has no AuthInfo, from what the module itself stored
+# at sign-in (the x-tid header it sends with every call, or its tenant cache). Read only.
+$context = $null; $contextError = ''
+try { $context = Get-XdrTenantContext -Force -ErrorAction Stop } catch { $contextError = $_.Exception.Message }
+$auth = @($context | Where-Object { $_ -and $_ -isnot [string] -and $_.PSObject.Properties['AuthInfo'] } | ForEach-Object { $_.AuthInfo })[0]
+$module = (Get-Command Get-XdrTenantContext -ErrorAction SilentlyContinue).Module    # the loaded XDRInternals module
+$moduleTenant = ''
+if ($module) {
+    try {
+        $moduleTenant = & $module {
+            if ($script:headers -and $script:headers['x-tid']) { return "$($script:headers['x-tid'])" }
+            try { $cached = Get-XdrCache -CacheKey 'XdrTenantId' -ErrorAction Stop; if ($cached.Value) { return "$($cached.Value)" } } catch { }
+            return ''
+        }
+    } catch { }
+}
+$tenantId = if ($auth -and $auth.TenantId) { "$($auth.TenantId)" } else { "$moduleTenant" }
+$userName = if ($auth -and $auth.UserName) { "$($auth.UserName)" } else { '' }
+# what came back, so a failed sign-in can be explained
+$shape = if ($contextError) { "error: $contextError" }
+         elseif ($null -eq $context) { 'no answer' }
+         elseif ($context -is [string]) { "text instead of JSON: $(($context -replace '\s+', ' ').Substring(0, [Math]::Min(160, $context.Length)))" }
+         else { "object with properties: $((@($context)[0].PSObject.Properties.Name | Select-Object -First 15) -join ', ')" }
+[PSCustomObject]@{ Kind = 'ConnectResult'; UserName = $userName; TenantId = $tenantId; Source = $(if ($auth -and $auth.TenantId) { 'TenantContext' } elseif ($tenantId) { 'module session' } else { '' }); Shape = $shape }
 '@
 
 # Always reads fresh: the module's cache is not per tenant, so cached values could belong to the previous customer
@@ -1026,6 +1048,12 @@ foreach ($getter in 'Get-XdrEndpointConfigurationAdvancedFeatures', 'Get-XdrEndp
     try { $null = & $getter -Force -ErrorAction Stop } catch { $warnings += "$getter`: $($_.Exception.Message)" }
 }
 $context  = Get-XdrTenantContext -Force -ErrorAction Stop
+$auth     = @($context | Where-Object { $_ -and $_ -isnot [string] -and $_.PSObject.Properties['AuthInfo'] } | ForEach-Object { $_.AuthInfo })[0]
+$tenantId = if ($auth -and $auth.TenantId) { "$($auth.TenantId)" } else {
+    $module = (Get-Command Get-XdrTenantContext -ErrorAction SilentlyContinue).Module    # the loaded XDRInternals module
+    try { & $module { if ($script:headers -and $script:headers['x-tid']) { "$($script:headers['x-tid'])" } else { try { "$((Get-XdrCache -CacheKey 'XdrTenantId' -ErrorAction Stop).Value)" } catch { '' } } } } catch { '' }
+}
+$userName = if ($auth -and $auth.UserName) { "$($auth.UserName)" } else { '' }
 $advanced = @(Get-XdrEndpointAdvancedFeatures -ErrorAction Stop | ForEach-Object { [PSCustomObject]@{ Name = "$($_.Name)"; Value = $_.Value; Description = "$($_.Description)" } })
 $preview  = $null
 try { $preview = Get-XdrConfigurationPreviewFeatures -Force -ErrorAction Stop } catch { $warnings += "Preview features: $($_.Exception.Message)" }
@@ -1034,7 +1062,7 @@ try { $groups = @(Get-XdrEndpointDeviceRbacGroup -Force -ErrorAction Stop | Wher
 $workloads = @()
 try { $workloads = @(Get-XdrTenantWorkloadStatus -ErrorAction Stop) } catch { $warnings += "Workloads: $($_.Exception.Message)" }
 [PSCustomObject]@{
-    UserName = "$($context.AuthInfo.UserName)"; TenantId = "$($context.AuthInfo.TenantId)"
+    UserName = $userName; TenantId = $tenantId
     Advanced = $advanced; Preview = $preview; Groups = $groups; Workloads = $workloads; Warnings = $warnings
 }
 '@
@@ -1148,9 +1176,9 @@ function Update-ConnectionStatus {
     $btnDisconnect.IsEnabled = $connected
     if ($connected) {
         Set-Value $lblConnStatus 'Connected' 'Good'
-        Set-Value $lblConnUser $script:Connection.UserName
+        if ($script:Connection.UserName) { Set-Value $lblConnUser $script:Connection.UserName } else { Set-Value $lblConnUser '(not reported by the portal)' 'Muted' }
         Set-Value $lblConnTenant $script:Connection.TenantId
-        $txtTenantPill.Text = "Defender portal: $($script:Connection.UserName)  |  tenant $($script:Connection.TenantId)"
+        $txtTenantPill.Text = if ($script:Connection.UserName) { "Defender portal: $($script:Connection.UserName)  |  tenant $($script:Connection.TenantId)" } else { "Defender portal: tenant $($script:Connection.TenantId)" }
         $txtTenantPill.Foreground = '#0E700E'; $tenantPill.Background = '#DFF6DD'
     } else {
         Set-Value $lblConnStatus 'Not connected' 'Muted'
@@ -1237,7 +1265,8 @@ function Show-Comparison {
 function Read-Tenant {
     param([string]$Status = 'Reading the tenant settings...')
     $result = Invoke-Worker -Status $Status -Script $script:WorkerRead
-    $read = $result.Output[0]
+    $read = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Advanced'] })[-1]
+    if (-not $read) { throw 'Reading the tenant returned no data. Nothing was changed. Try again.' }
     if ($script:Connection -and $read.TenantId -and $script:Connection.TenantId -and $read.TenantId -ne $script:Connection.TenantId) {
         $expected = $script:Connection.TenantId
         # never keep working on a session that is not the tenant shown on screen
@@ -1382,8 +1411,13 @@ $btnConnect.Add_Click({
         $method = if ($rbSignInSso.IsChecked) { 'SSO' } else { 'Browser' }
         $status = if ($method -eq 'SSO') { 'Signing in with single sign-on...' } else { 'Waiting for the sign-in in the browser window...' }
         $result = Invoke-Worker -Status $status -Script $script:WorkerConnect -Arguments @($method, $user, $tenant, [bool]$chkSignInPrivate.IsChecked) -AllowCancel
-        $info = $result.Output[0]
-        if (-not $info -or -not $info.TenantId) { throw 'The sign-in finished, but the tenant could not be read. Try again.' }
+        $info = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'ConnectResult' })[-1]
+        if (-not $info -or -not $info.TenantId) {
+            Reset-Worker    # drop the half-made session
+            $details = if ($info) { "Portal answer: $($info.Shape)" } else { 'The sign-in step returned nothing.' }
+            if (@($result.Errors).Count) { $details += "`n`nMessages from XDRInternals:`n - " + ((@($result.Errors) | Select-Object -First 5) -join "`n - ") }
+            throw "The sign-in finished, but the tool could not find out which tenant it is connected to, so it stopped.`n`n$details`n`nTry again. If you use a guest or partner account, fill in the Tenant ID of the customer."
+        }
         if ($tenant -and $info.TenantId -ne $tenant) { Reset-Worker; throw "You asked for tenant $tenant, but the sign-in ended in tenant $($info.TenantId). The connection was dropped." }
         $script:Connection = @{ UserName = $info.UserName; TenantId = $info.TenantId }
         Update-ConnectionStatus
