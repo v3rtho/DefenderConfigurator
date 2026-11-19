@@ -914,6 +914,18 @@ function Get-ModuleManifestPath {
     return $null
 }
 
+# The fixed browser profile XDRInternals 1.0.29 uses for a browser sign-in without a private session (Windows)
+$script:XdrBrowserProfile = Join-Path $env:LOCALAPPDATA 'XdrInternals\BrowserProfile'
+
+# Browser processes (Edge, Chrome, Brave) started with that profile. Normal browser windows are never included.
+function Get-XdrSignInBrowserProcess {
+    $marker = "--user-data-dir=$($script:XdrBrowserProfile)".ToLowerInvariant()
+    try {
+        @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe' OR Name='brave.exe'" -ErrorAction Stop |
+            Where-Object { $_.CommandLine -and ($_.CommandLine.ToLowerInvariant().Replace('"', '')).Contains($marker) })
+    } catch { @() }
+}
+
 function Reset-Worker {
     if ($script:Worker) { try { $script:Worker.Dispose() } catch { } }
     $script:Worker = $null
@@ -1409,12 +1421,34 @@ $btnConnect.Add_Click({
         Update-ConnectionStatus
 
         $method = if ($rbSignInSso.IsChecked) { 'SSO' } else { 'Browser' }
+        $private = [bool]$chkSignInPrivate.IsChecked
+        # Without a private session XDRInternals always uses the same browser profile. When a window with that profile is
+        # still open (an earlier sign-in), the browser hands the new sign-in to that window and the started process exits,
+        # which XDRInternals reports as "the browser window was closed". So such a window is closed first, after asking.
+        if ($method -eq 'Browser' -and -not $private) {
+            $leftover = @(Get-XdrSignInBrowserProcess)
+            if ($leftover.Count) {
+                $answer = Show-Message ("A browser window from an earlier sign-in is still open. It uses the separate XDRInternals sign-in profile " +
+                    "($script:XdrBrowserProfile), not your normal browser profile.`n`nThe sign-in only works when that window is closed first. Close it now?") 'Connect' 'Question' 'YesNo'
+                if ($answer -ne 'Yes') { throw 'Close the browser window of the earlier sign-in, or tick "Use a private browser session", and connect again.' }
+                foreach ($process in $leftover) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
+                Start-Sleep -Milliseconds 800
+                if (@(Get-XdrSignInBrowserProcess).Count) { throw 'The browser window of the earlier sign-in could not be closed. Close it yourself, or tick "Use a private browser session", and connect again.' }
+            }
+        }
         $status = if ($method -eq 'SSO') { 'Signing in with single sign-on...' } else { 'Waiting for the sign-in in the browser window...' }
-        $result = Invoke-Worker -Status $status -Script $script:WorkerConnect -Arguments @($method, $user, $tenant, [bool]$chkSignInPrivate.IsChecked) -AllowCancel
+        $result = Invoke-Worker -Status $status -Script $script:WorkerConnect -Arguments @($method, $user, $tenant, $private) -AllowCancel
         $info = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'ConnectResult' })[-1]
-        if (-not $info -or -not $info.TenantId) {
+        if (-not $info) {
             Reset-Worker    # drop the half-made session
-            $details = if ($info) { "Portal answer: $($info.Shape)" } else { 'The sign-in step returned nothing.' }
+            $messages = @($result.Errors | Select-Object -First 5)
+            $text = 'The sign-in did not complete.'
+            if ($messages.Count) { $text += "`n`nMessage from XDRInternals:`n - " + ($messages -join "`n - ") }
+            throw $text    # the catch below adds advice for a 'browser window was closed' message
+        }
+        if (-not $info.TenantId) {
+            Reset-Worker
+            $details = "Portal answer: $($info.Shape)"
             if (@($result.Errors).Count) { $details += "`n`nMessages from XDRInternals:`n - " + ((@($result.Errors) | Select-Object -First 5) -join "`n - ") }
             throw "The sign-in finished, but the tool could not find out which tenant it is connected to, so it stopped.`n`n$details`n`nTry again. If you use a guest or partner account, fill in the Tenant ID of the customer."
         }
@@ -1428,7 +1462,17 @@ $btnConnect.Add_Click({
         $script:Connection = $null
         Update-ConnectionStatus
         $txtStatus.Text = 'Not connected.'
-        if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Connect' 'Error' | Out-Null }
+        $message = "$($_.Exception.Message)"
+        # XDRInternals stops watching when the browser process it started exits. That also happens when the browser hands
+        # the sign-in to another window, or restarts itself, while the sign-in window stays open.
+        if ($message -match 'browser window was closed') {
+            $message += "`n`nIf the browser was still open: the browser handed the sign-in to another window or restarted itself, so XDRInternals lost track of it. " +
+                $(if ($chkSignInPrivate.IsChecked) { 'Close the sign-in window and connect again.' } else { 'Close the sign-in window and connect again. Ticking "Use a private browser session" avoids this in most cases.' })
+        }
+        if ($message -match 'browser window was closed' -and @(Get-XdrSignInBrowserProcess).Count) {
+            $message += "`n`nA sign-in window with the XDRInternals profile is still running. The next Connect offers to close it."
+        }
+        if (-not $script:Closing) { Show-Message $message 'Connect' 'Error' | Out-Null }
     }
 })
 
