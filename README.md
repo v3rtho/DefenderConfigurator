@@ -7,7 +7,7 @@ A PowerShell tool with a graphical interface for setting a **Defender baseline o
 
 > **Built on unofficial APIs.** The tool uses the community module [XDRInternals](https://github.com/MSCloudInternals/XDRInternals), which calls the internal APIs of the Defender portal. Microsoft does not document or support those APIs, so a portal update can break a setting without warning. Always check the result in the portal.
 
-## What it covers (version 0.2)
+## What it covers (version 0.5)
 
 **Defender portal**
 
@@ -15,7 +15,22 @@ A PowerShell tool with a graphical interface for setting a **Defender baseline o
 | --- | --- | --- |
 | Endpoint advanced features (EDR in block mode, tamper protection, web content filtering, live response, streamlined connectivity, Intune connection, and so on) | Yes | Yes |
 | Preview features (Defender XDR and Identity, Endpoint, Cloud Apps) | Yes | Yes |
-| Device groups and active Defender workloads | Yes | No, shown for information |
+| Active Defender workloads | Yes | No, shown for information |
+
+Separate pages, each with its own read, confirmation and verification:
+
+| Page | XDRInternals cmdlet | What you can do |
+| --- | --- | --- |
+| Preview Features | `Set-XdrConfigurationPreviewFeatures` | Turn preview features on or off per workload (XDR and Identity, Endpoint, Cloud Apps) |
+| Device Groups | `Set-XdrEndpointDeviceRbacGroup` | Reorder, edit (JSON), duplicate and delete device groups; export them to a file and import them into another tenant |
+| Device Tags | `Set-XdrEndpointDeviceTag` | Find devices by name and add or remove manual tags on the selected devices |
+| MDI Action Account | `Set-XdrIdentityConfigurationRemediationActionAccount` | Switch the Defender for Identity response-action account between Local System and a dedicated account |
+
+| Defender RBAC | Microsoft Graph beta `roleManagement/defender` (not XDRInternals) | Show the unified RBAC status per workload; list roles and assignments; create custom roles from templates, your own selection of permissions or a JSON file; assign them to Entra ID groups for all or chosen workloads; export roles |
+
+**Defender RBAC.** XDRInternals cannot create roles, so this page uses Microsoft's documented Graph beta API for Defender XDR unified RBAC, through the Graph sign-in with the option *Also request the Defender RBAC permission* (`RoleManagement.ReadWrite.Defender`, admin consent needed). Microsoft does not publish the full list of Defender permissions: the templates use only the permission names from Microsoft's Graph examples, and the page loads the tenant's own list when Graph returns it (otherwise the documented names plus the ones existing roles use). An existing role is never changed; when the assignment fails, the new role is removed again. Defender roles only apply to workloads where unified RBAC is turned on, which the page shows through the Defender portal session.
+
+The portal stores all device groups as one list, and `Set-XdrEndpointDeviceRbacGroup` replaces that whole list. The Device Groups page therefore keeps every field exactly as the portal returned it, changes only what you edit, and saves only when the tenant still has the list you read. When you import groups from another tenant, the tool offers to remove their Entra ID group references, because those belong to the other tenant.
 
 **Intune policies**
 
@@ -28,6 +43,40 @@ A PowerShell tool with a graphical interface for setting a **Defender baseline o
 
 Every Intune policy is created **without an assignment**, and an existing policy is never changed.
 
+**Email and collaboration** (Exchange Online PowerShell)
+
+| Page | Creates |
+| --- | --- |
+| Anti-phishing | Anti-phishing policy and rule: spoof protection, DMARC handling, safety tips; with Defender for Office 365 also impersonation protection (users and domains), mailbox intelligence and the phishing threshold |
+| Anti-spam | Inbound anti-spam policy and rule; optionally an outbound spam policy and rule with sending limits and automatic external forwarding blocked |
+| Anti-malware | Anti-malware policy and rule with the common attachments filter, zero-hour auto purge and admin-only quarantine |
+| Safe Attachments | Safe Attachments policy and rule (Block); optionally Safe Attachments for SharePoint, OneDrive and Teams (tenant-wide) |
+| Safe Links | Safe Links policy and rule for email, Teams and Office apps |
+
+Each page offers Microsoft's **Standard** or **Strict** values from [Recommendations for Microsoft 365 security settings](https://learn.microsoft.com/defender-office-365/recommended-settings-for-eop-and-office365). The rule is created **turned off** unless you tick "Turn the policy on now". An existing policy is never changed: when a policy or rule with the same name exists, nothing is created. When the rule cannot be created, the policy is removed again. In a tenant without Defender for Office 365, the settings that need it are left out and listed. After creating, the tool reads the policy back and reports any setting with a different value.
+
+**Your own policy (on every email policy page).** Each policy page has a section *Your own policy: import or export*. Import policies of that type from a JSON file instead of using the Standard or Strict values. Start from **Save Example File** (Microsoft's Standard values for that policy type) or from **Export to File**, which writes the policies of that type from a tenant you configured by hand. Imported policies use the page's *Apply to domains* and *Turn the policy on now*, and the import has the same safety as **Create Policy**. **Check Against Tenant** shows beforehand which policies already exist and which settings the tenant does not offer. One file can hold all policy types: each page imports only its own types (Anti-spam: inbound and outbound; Safe Attachments: also the SharePoint, OneDrive and Teams setting).
+
+```json
+{
+  "type": "DefenderConfigurator.EmailPolicies",
+  "version": 1,
+  "policies": [
+    {
+      "kind": "HostedContentFilter",
+      "name": "Contoso anti-spam",
+      "settings": { "BulkThreshold": 5, "SpamAction": "Quarantine", "QuarantineRetentionPeriod": 30 },
+      "rule": { "domains": ["contoso.com"] }
+    }
+  ],
+  "tenantSettings": { "EnableATPForSPOTeamsODB": true }
+}
+```
+
+- **kind**: `AntiPhish`, `HostedContentFilter` (anti-spam), `HostedOutboundSpamFilter` (outbound spam), `MalwareFilter`, `SafeAttachment` or `SafeLinks`.
+- **settings**: parameter names of the matching `New-<kind>Policy` cmdlet, with text, numbers, true/false or lists as values.
+- **rule.domains**: used when they are accepted domains of the tenant; otherwise the page's *Apply to domains* are used (for example for a file from another tenant). Only domain conditions are supported, and imported rules start turned off unless *Turn the policy on now* is ticked.
+
 ## Requirements
 
 - Windows with **PowerShell 7** (`pwsh`). Windows PowerShell 5.1 is not supported, because XDRInternals itself needs PowerShell 7.
@@ -37,6 +86,11 @@ Every Intune policy is created **without an assignment**, and an existing policy
 - For the Intune pages, one of these (no PowerShell module is needed):
   - **User sign-in:** the delegated Graph permission `DeviceManagementConfiguration.ReadWrite.All` and an Intune role such as Endpoint Security Manager or Intune Administrator.
   - **Service principal** (client secret or certificate): an app registration with the Graph application permission `DeviceManagementConfiguration.ReadWrite.All` and admin consent.
+- For the Defender RBAC page: the Graph permission `RoleManagement.ReadWrite.Defender` (delegated through the sign-in option, or as an application permission), with admin consent. For a user sign-in, Microsoft documents Privileged Role Administrator as the least privileged Entra role. The workload status also needs the Defender portal connection.
+- For the Email and Collaboration pages:
+  - The **ExchangeOnlineManagement** module, version 3.0 or later (the tool offers to install it). Version 3.7.2 or later adds the option to sign in through the browser instead of the Windows sign-in window.
+  - An account that may manage threat policies, such as Security Administrator. CSP partners can enter the customer tenant for a delegated sign-in.
+  - Safe Attachments, Safe Links and impersonation protection need Microsoft Defender for Office 365 Plan 1 or 2.
 
 ## Usage
 

@@ -13,11 +13,17 @@
     The Intune pages create Defender policies in Intune (antivirus, forgotten Defender settings, attack surface
     reduction) and document them, through Microsoft Graph with their own sign-in.
 
+    The Email and Collaboration pages create anti-phishing, anti-spam, anti-malware, Safe Attachments and Safe Links
+    policies with Microsoft's Standard or Strict values, through the Exchange Online PowerShell module.
+
 .PARAMETER BaselinePath
     Baseline file to load at start. Default: baselines\default.json next to this script.
 
 .PARAMETER ModulePath
     Path of an XDRInternals module manifest (.psd1) to use instead of the installed, pinned version.
+
+.PARAMETER ExoModulePath
+    Path of an ExchangeOnlineManagement module manifest (.psd1) to use instead of the newest installed version.
 
 .NOTES
     Author : Thomas Verheyden (vertho.tech)
@@ -26,14 +32,165 @@
 [CmdletBinding()]
 param(
     [string]$BaselinePath,
-    [string]$ModulePath
+    [string]$ModulePath,
+    [string]$ExoModulePath
 )
 
-$ScriptVersion       = '0.2.0'
+$ScriptVersion       = '0.5.0'
 $PinnedModuleVersion = '1.0.29'    # the XDRInternals version this tool was built and tested against
+$MinimumExoVersion   = '3.0.0'     # Get-ConnectionInformation (used for the tenant check) exists from 3.0.0
 $ProgressPreference  = 'SilentlyContinue'
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Data
+
+# ==================== EMAIL AND COLLABORATION: POLICY PAGE DEFINITIONS ====================
+# One definition per page. The page layout is generated from it (below), and the settings come from Microsoft's
+# "Recommendations for Microsoft 365 security settings" (Standard and Strict columns), with the PowerShell parameter names.
+# Options: extra controls on the page. Parts: the policy/rule pairs (or tenant setting) the page creates.
+$script:MdoPages = [ordered]@{
+    Phish = @{
+        Title = 'Anti-phishing'; Menu = '&#x1F3A3;  Anti-phishing'; DefaultName = 'Baseline anti-phishing'
+        Description = "Creates an anti-phishing policy with Microsoft's recommended spoof and impersonation protection. Impersonation protection, mailbox intelligence and the phishing threshold need Defender for Office 365; in a tenant without it, those settings are left out and listed."
+        Options = @(
+            @{ Id = 'Users'; Label = 'Users to protect (impersonation):'; Kind = 'Text'; Default = ''; Tip = 'Senior staff and other key people, as Name;address, separated by commas. For example: Jane Doe;jane@contoso.com, John Roe;john@contoso.com' }
+            @{ Id = 'PartnerDomains'; Label = 'Other domains to protect:'; Kind = 'Text'; Default = ''; Tip = 'Domains you do not own but often work with, such as partners and suppliers, separated by commas. Your own domains are always protected.' }
+        )
+        Parts = @(@{ Id = 'Main'; Label = 'Anti-phishing policy'; Noun = 'AntiPhish'; RulePolicyParam = 'AntiPhishPolicy'; Scope = 'RecipientDomainIs'; NeedsMdo = $false })
+    }
+    Spam = @{
+        Title = 'Anti-spam'; Menu = '&#x1F4E7;  Anti-spam'; DefaultName = 'Baseline anti-spam'
+        Description = "Creates an inbound anti-spam policy with Microsoft's recommended actions, quarantine policies and bulk threshold, and optionally an outbound spam policy with sending limits."
+        Options = @(
+            @{ Id = 'Outbound'; Label = 'Outbound spam:'; Kind = 'Check'; Default = $true; Text = 'Also create an outbound spam policy (sending limits per hour and per day)' }
+            @{ Id = 'BlockForwarding'; Label = 'Automatic forwarding:'; Kind = 'Check'; Default = $true; Text = 'Block automatic forwarding to external addresses (recommended; applies to the senders of the outbound policy)' }
+        )
+        Parts = @(
+            @{ Id = 'Main'; Label = 'Inbound anti-spam policy'; Noun = 'HostedContentFilter'; RulePolicyParam = 'HostedContentFilterPolicy'; Scope = 'RecipientDomainIs'; NeedsMdo = $false }
+            @{ Id = 'Outbound'; Label = 'Outbound spam policy'; Noun = 'HostedOutboundSpamFilter'; RulePolicyParam = 'HostedOutboundSpamFilterPolicy'; Scope = 'SenderDomainIs'; NeedsMdo = $false; NameSuffix = ' - outbound'; OnlyIf = 'Outbound' }
+        )
+    }
+    Malware = @{
+        Title = 'Anti-malware'; Menu = '&#x1F9A0;  Anti-malware'; DefaultName = 'Baseline anti-malware'
+        Description = "Creates an anti-malware policy with the common attachments filter (messages with risky file types are rejected), zero-hour auto purge and admin-only quarantine."
+        Options = @(
+            @{ Id = 'AdminAddress'; Label = 'Notify admin (optional):'; Kind = 'Text'; Default = ''; Tip = 'Address that is told about undelivered messages with malware from internal senders. Leave empty for no notification (Microsoft has no recommendation).' }
+        )
+        Parts = @(@{ Id = 'Main'; Label = 'Anti-malware policy'; Noun = 'MalwareFilter'; RulePolicyParam = 'MalwareFilterPolicy'; Scope = 'RecipientDomainIs'; NeedsMdo = $false })
+    }
+    SafeAttach = @{
+        Title = 'Safe Attachments'; Menu = '&#x1F4CE;  Safe Attachments'; DefaultName = 'Baseline Safe Attachments'
+        Description = "Creates a Safe Attachments policy that opens attachments in a sandbox and blocks malicious ones (Block action, admin-only quarantine). Needs Defender for Office 365. Standard and Strict use the same values."
+        Options = @(
+            @{ Id = 'SpoTeams'; Label = 'SharePoint, OneDrive, Teams:'; Kind = 'Check'; Default = $true; Text = 'Also turn on Safe Attachments for SharePoint, OneDrive and Teams (one setting for the whole tenant)' }
+        )
+        Parts = @(
+            @{ Id = 'Main'; Label = 'Safe Attachments policy'; Noun = 'SafeAttachment'; RulePolicyParam = 'SafeAttachmentPolicy'; Scope = 'RecipientDomainIs'; NeedsMdo = $true }
+            @{ Id = 'Tenant'; Label = 'Safe Attachments for SharePoint, OneDrive and Teams'; Kind = 'Tenant'; SetCmdlet = 'Set-AtpPolicyForO365'; GetCmdlet = 'Get-AtpPolicyForO365'; NeedsMdo = $true; OnlyIf = 'SpoTeams' }
+        )
+    }
+    SafeLinks = @{
+        Title = 'Safe Links'; Menu = '&#x1F517;  Safe Links'; DefaultName = 'Baseline Safe Links'
+        Description = "Creates a Safe Links policy that checks links in email, Teams and Office apps when they are clicked, scans them in real time and does not let users click through to a malicious site. Needs Defender for Office 365. Standard and Strict use the same values."
+        Options = @(
+            @{ Id = 'DoNotRewrite'; Label = 'Do not rewrite these URLs:'; Kind = 'Text'; Default = ''; Tip = 'Optional, separated by commas, for example https://intranet.contoso.com/*. Microsoft has no recommendation; prefer allow entries in the Tenant Allow/Block List.' }
+        )
+        Parts = @(@{ Id = 'Main'; Label = 'Safe Links policy'; Noun = 'SafeLinks'; RulePolicyParam = 'SafeLinksPolicy'; Scope = 'RecipientDomainIs'; NeedsMdo = $true })
+    }
+}
+
+# The cmdlets whose parameters a page's own policy file uses (shown in the page text)
+foreach ($mdoPage in $script:MdoPages.Values) { $mdoPage.CmdletList = (@($mdoPage.Parts | Where-Object { $_.Noun } | ForEach-Object { "New-$($_.Noun)Policy" }) -join ' or ') }
+
+# Generates the XAML of one policy page; control names are <type>Mdo<Key><Field>
+function New-MdoPageXaml {
+    param([string]$Key, $Page)
+    $esc = { param($t) [System.Security.SecurityElement]::Escape("$t") }
+    $rows = New-Object System.Text.StringBuilder
+    $row = 4
+    foreach ($option in $Page.Options) {
+        [void]$rows.Append("<Label Grid.Row=`"$row`" Grid.Column=`"0`" Content=`"$(& $esc $option.Label)`" Style=`"{StaticResource HeaderLabel}`"/>")
+        if ($option.Kind -eq 'Check') {
+            [void]$rows.Append("<CheckBox Grid.Row=`"$row`" Grid.Column=`"1`" Name=`"chkMdo$Key$($option.Id)`" IsChecked=`"$($option.Default)`" Margin=`"0,10,0,0`" FontFamily=`"Segoe UI`"><TextBlock TextWrapping=`"Wrap`" Text=`"$(& $esc $option.Text)`"/></CheckBox>")
+        } else {
+            [void]$rows.Append("<TextBox Grid.Row=`"$row`" Grid.Column=`"1`" Name=`"txtMdo$Key$($option.Id)`" Text=`"$(& $esc $option.Default)`" Margin=`"0,5,0,0`" Padding=`"4,3`" FontFamily=`"Segoe UI`" VerticalContentAlignment=`"Center`" ToolTip=`"$(& $esc $option.Tip)`"/>")
+        }
+        $row++
+    }
+    $rowDefinitions = ('<RowDefinition Height="Auto"/>' * $row)
+    @"
+                <ScrollViewer Name="panelMdo$Key" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="btnMdo$($Key)GoToSignIn" Content="Open Exchange Sign-in" Style="{StaticResource ActionButton}" Width="200"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <Label Content="Exchange Online connection" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                    <TextBlock Name="txtMdo$($Key)Connection" Text="Not connected. Sign in on the Exchange Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="$(& $esc $Page.Title) policy" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,12" Text="$(& $esc $Page.Description)"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*" MaxWidth="560"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>$rowDefinitions</Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Policy name:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Name="txtMdo$($Key)Name" Text="$(& $esc $Page.DefaultName)" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Protection level:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" Name="cmbMdo$($Key)Profile" Margin="0,5,0,0" FontFamily="Segoe UI" SelectedIndex="0">
+                                        <ComboBoxItem Content="Standard (Microsoft recommendation for most users)" Tag="Standard"/>
+                                        <ComboBoxItem Content="Strict (for high-value targets and priority accounts)" Tag="Strict"/>
+                                    </ComboBox>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Apply to domains:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" Name="txtMdo$($Key)Domains" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" ToolTip="Accepted domains, separated by commas. Filled in with all accepted domains after you sign in."/>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="State:" Style="{StaticResource HeaderLabel}"/>
+                                    <CheckBox Grid.Row="3" Grid.Column="1" Name="chkMdo$($Key)Enable" IsChecked="False" Margin="0,10,0,0" FontFamily="Segoe UI"><TextBlock TextWrapping="Wrap" Text="Turn the policy on now (otherwise it is created turned off, so you can review it first)"/></CheckBox>
+                                    $($rows.ToString())
+                                </Grid>
+                                <WrapPanel Margin="-5,15,0,0">
+                                    <Button Name="btnMdo$($Key)Preview" Content="Preview" Style="{StaticResource ActionButton}" Width="140"/>
+                                    <Button Name="btnMdo$($Key)Create" Content="Create Policy" Style="{StaticResource PrimaryButton}" Width="180"/>
+                                    <Button Name="btnMdo$($Key)List" Content="Show Existing Policies" Style="{StaticResource ActionButton}" Width="210"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,10,0,0" FontStyle="Italic" Foreground="#6B7280" Text="An existing policy is never changed. Preset security policies (Standard and Strict protection) and policies with a higher priority win over this policy for the same recipients."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Your own policy: import or export" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Instead of the Standard or Strict values, import $(& $esc $Page.Title.ToLower()) policies from your own file (JSON). Start from the example file or from an export of a tenant you configured by hand; each setting name is a parameter of $(& $esc $Page.CmdletList). Imported policies use the domains and the state chosen above, existing policies are never changed, and settings this tenant does not offer are left out and listed."/>
+                                <WrapPanel Margin="-5,0,0,6">
+                                    <Button Name="btnMdo$($Key)ImportBrowse" Content="Import from File..." Style="{StaticResource ActionButton}" Width="180"/>
+                                    <Button Name="btnMdo$($Key)ImportExample" Content="Save Example File..." Style="{StaticResource ActionButton}" Width="190" ToolTip="A file with Microsoft's Standard values for this policy type, to edit and import"/>
+                                    <Button Name="btnMdo$($Key)Export" Content="Export to File..." Style="{StaticResource ActionButton}" Width="170" ToolTip="Write the $(& $esc $Page.Title.ToLower()) policies of this tenant to a file in the same format"/>
+                                    <CheckBox Name="chkMdo$($Key)ExportDefaults" VerticalAlignment="Center" Margin="8,0,0,0" FontFamily="Segoe UI" Content="Include the default policy in the export" ToolTip="Exported as a copy with a new name, because a default policy cannot be imported as a default"/>
+                                </WrapPanel>
+                                <TextBlock Name="txtMdo$($Key)ImportInfo" Margin="0,0,0,6" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="No file loaded."/>
+                                <DataGrid Name="dgMdo$($Key)Import" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="170" CanUserSortColumns="True" Visibility="Collapsed">
+                                    <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Status}"/></Style></DataGrid.RowStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="170"/>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="Settings" Binding="{Binding Count}" Width="70"/>
+                                        <DataGridTextColumn Header="Applies to" Binding="{Binding AppliesTo}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="2*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <WrapPanel Margin="-5,6,0,0">
+                                    <Button Name="btnMdo$($Key)ImportCheck" Content="Check Against Tenant" Style="{StaticResource ActionButton}" Width="200" IsEnabled="False" ToolTip="Shows which policies already exist and which settings this tenant does not offer"/>
+                                    <Button Name="btnMdo$($Key)Import" Content="Import Selected" Style="{StaticResource PrimaryButton}" Width="180" IsEnabled="False"/>
+                                    <TextBlock VerticalAlignment="Center" Margin="10,0" FontFamily="Segoe UI" Foreground="#5B6472" Text="Select the rows to import (Ctrl or Shift for more than one)."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+"@
+}
+$script:MdoPagesXaml = (($script:MdoPages.Keys | ForEach-Object { New-MdoPageXaml $_ $script:MdoPages[$_] }) -join "`r`n")
+$script:MdoMenuXaml = (($script:MdoPages.Keys | ForEach-Object { "                    <Button Name=`"btnMenuMdo$_`" Content=`"$($script:MdoPages[$_].Menu)`" Style=`"{StaticResource MenuButton}`"/>" }) -join "`r`n")
 
 [xml]$xaml = @"
 <Window
@@ -190,13 +347,22 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                     <Button Name="btnMenuBaseline" Content="&#x1F4C4;  2. Baseline" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuCompare" Content="&#x2696;  3. Compare and Apply" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuTenant" Content="&#x1F3E2;  Tenant Overview" Style="{StaticResource MenuButton}"/>
+                    <Button Name="btnMenuPreview" Content="&#x1F9EA;  Preview Features" Style="{StaticResource MenuButton}" ToolTip="Turn preview features on or off per workload"/>
+                    <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
+                    <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
+                    <Button Name="btnMenuMdi" Content="&#x1F464;  MDI Action Account" Style="{StaticResource MenuButton}" ToolTip="Choose the account Defender for Identity uses for response actions"/>
+                    <Button Name="btnMenuRbac" Content="&#x1F6E1;  Defender RBAC" Style="{StaticResource MenuButton}" ToolTip="Create Defender XDR unified RBAC roles and assign them to groups"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="INTUNE POLICIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuAuth" Content="&#x1F511;  Intune Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Microsoft Graph for the Intune pages"/>
+                    <Button Name="btnMenuAuth" Content="&#x1F511;  Graph Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Microsoft Graph for the Intune pages and the Defender RBAC page"/>
                     <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
                     <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
                     <Button Name="btnMenuIntuneAsr" Content="&#x1F6A8;  Attack Surface Reduction" Style="{StaticResource MenuButton}" ToolTip="Create attack surface reduction policies in Intune"/>
                     <Button Name="btnMenuIntuneDocs" Content="&#x1F4C4;  Documentation" Style="{StaticResource MenuButton}" ToolTip="Document the endpoint security policies of the tenant"/>
+                    <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
+                    <TextBlock Text="EMAIL AND COLLABORATION" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
+                    <Button Name="btnMenuExo" Content="&#x1F511;  Exchange Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Exchange Online for the email protection pages"/>
+$($script:MdoMenuXaml)
                 </StackPanel>
                 </ScrollViewer>
             </DockPanel>
@@ -371,7 +537,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                 <Grid Name="panelTenant" Visibility="Collapsed" Margin="10">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
-                        <TextBlock Name="txtTenantInfo" Style="{StaticResource Note}" Text="Read the tenant on the Compare and Apply page to see its workloads and device groups here. This page only shows information; device groups are not changed by this tool."/>
+                        <TextBlock Name="txtTenantInfo" Style="{StaticResource Note}" Text="Read the tenant on the Compare and Apply page to see its workloads and device groups here. This page only shows information; change device groups on the Device Groups page."/>
                     </Border>
                     <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
                         <DockPanel>
@@ -387,16 +553,304 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                     </Border>
                 </Grid>
 
+                <!-- ==================== DEFENDER PORTAL: SEPARATE SETTINGS PAGES ==================== -->
+                <!-- Page: Preview features (Set-XdrConfigurationPreviewFeatures) -->
+                <ScrollViewer Name="panelPreview" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Preview features" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Preview features give this tenant early access to new Defender capabilities. Read the current state, choose a change per workload and apply it. 'No change' leaves a workload as it is. The Endpoint setting is the same portal setting as 'Preview Features' in the baseline."/>
+                                <WrapPanel Margin="-5,0,0,8">
+                                    <Button Name="btnPreviewRead" Content="Read Current State" Style="{StaticResource PrimaryButton}" Width="190"/>
+                                </WrapPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="140"/><ColumnDefinition Width="*" MaxWidth="260"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Workload" FontWeight="SemiBold" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="0" Grid.Column="1" Content="Current" FontWeight="SemiBold" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="0" Grid.Column="2" Content="Change" FontWeight="SemiBold" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Defender XDR and Defender for Identity" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="1" Name="lblPreviewXdrAndMdi" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="2" Name="cmbPreviewXdrAndMdi" Margin="0,5,0,0" FontFamily="Segoe UI" SelectedIndex="0">
+                                        <ComboBoxItem Content="No change" Tag=""/><ComboBoxItem Content="Turn on" Tag="true"/><ComboBoxItem Content="Turn off" Tag="false"/>
+                                    </ComboBox>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Defender for Endpoint" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="2" Grid.Column="1" Name="lblPreviewMde" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="2" Name="cmbPreviewMde" Margin="0,5,0,0" FontFamily="Segoe UI" SelectedIndex="0">
+                                        <ComboBoxItem Content="No change" Tag=""/><ComboBoxItem Content="Turn on" Tag="true"/><ComboBoxItem Content="Turn off" Tag="false"/>
+                                    </ComboBox>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="Defender for Cloud Apps" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="3" Grid.Column="1" Name="lblPreviewMda" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <ComboBox Grid.Row="3" Grid.Column="2" Name="cmbPreviewMda" Margin="0,5,0,0" FontFamily="Segoe UI" SelectedIndex="0">
+                                        <ComboBoxItem Content="No change" Tag=""/><ComboBoxItem Content="Turn on" Tag="true"/><ComboBoxItem Content="Turn off" Tag="false"/>
+                                    </ComboBox>
+                                </Grid>
+                                <WrapPanel Margin="-5,14,0,0">
+                                    <Button Name="btnPreviewApply" Content="Apply Changes" Style="{StaticResource PrimaryButton}" Width="170" IsEnabled="False"/>
+                                    <TextBlock Name="txtPreviewInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current state first."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Device groups (Set-XdrEndpointDeviceRbacGroup) -->
+                <Grid Name="panelGroups" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Device groups" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Device groups decide which devices analysts can see and which automation level applies. The portal stores all groups as one list: read it, make your changes here, then save. Before saving, the tool checks that nobody changed the groups since you read them. 'Ungrouped devices' always stays last and cannot be changed here."/>
+                            <WrapPanel Margin="-5,0,0,0">
+                                <Button Name="btnGroupsRead" Content="Read Device Groups" Style="{StaticResource PrimaryButton}" Width="190"/>
+                                <Button Name="btnGroupsExport" Content="Export to File..." Style="{StaticResource ActionButton}" Width="160" IsEnabled="False"/>
+                                <Button Name="btnGroupsImport" Content="Import from File..." Style="{StaticResource ActionButton}" Width="170" IsEnabled="False" ToolTip="Add the groups of an exported file (for example from a reference tenant) that do not exist here yet"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtGroupsInfo" Margin="0,6,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant, then read its device groups."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgGroups" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="False">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Priority" Binding="{Binding Priority}" Width="70"/>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*" MinWidth="180"/>
+                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
+                                <DataGridTextColumn Header="Remediation level" Binding="{Binding Remediation}" Width="120"/>
+                                <DataGridTextColumn Header="Rules" Binding="{Binding Rules}" Width="70"/>
+                                <DataGridTextColumn Header="Entra ID groups" Binding="{Binding Access}" Width="1.5*"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <WrapPanel Grid.Row="0" Grid.Column="0" Margin="-5,0,0,0">
+                                <Button Name="btnGroupsUp" Content="Move Up" Style="{StaticResource ActionButton}" Width="110" IsEnabled="False"/>
+                                <Button Name="btnGroupsDown" Content="Move Down" Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
+                                <Button Name="btnGroupsEdit" Content="Edit..." Style="{StaticResource ActionButton}" Width="90" IsEnabled="False"/>
+                                <Button Name="btnGroupsDuplicate" Content="Duplicate as New..." Style="{StaticResource ActionButton}" Width="170" IsEnabled="False"/>
+                                <Button Name="btnGroupsDelete" Content="Delete" Style="{StaticResource ActionButton}" Width="90" IsEnabled="False"/>
+                            </WrapPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                <Button Name="btnGroupsDiscard" Content="Discard Changes" Style="{StaticResource ActionButton}" Width="160" IsEnabled="False"/>
+                                <Button Name="btnGroupsSave" Content="Save to Tenant" Style="{StaticResource PrimaryButton}" Width="170" IsEnabled="False"/>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Name="txtGroupsPending" Margin="0,4,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="#8A5A00" Text=""/>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Page: Device tags (Set-XdrEndpointDeviceTag) -->
+                <Grid Name="panelTags" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Device tags" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Find devices by the start of their name (leave empty for the first 100 devices), select them in the list (Ctrl or Shift for more than one), then add or remove tags. Only manually added tags change; built-in tags and tags from dynamic rules are not touched."/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="btnTagsReadSelected" Content="Read Tags of Selected" Style="{StaticResource ActionButton}" Width="200" IsEnabled="False" Margin="6,0,0,0"/>
+                                <Button DockPanel.Dock="Right" Name="btnTagsFind" Content="Find Devices" Style="{StaticResource PrimaryButton}" Width="150" Margin="6,0,0,0"/>
+                                <Label DockPanel.Dock="Left" Content="Device name starts with:" Style="{StaticResource HeaderLabel}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBox Name="txtTagsSearch" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" MaxWidth="380" HorizontalAlignment="Left" MinWidth="220"/>
+                            </DockPanel>
+                            <TextBlock Name="txtTagsInfo" Margin="0,6,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant, then find devices."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgTags" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Extended" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Device" Binding="{Binding Name}" Width="2*" MinWidth="160"/>
+                                <DataGridTextColumn Header="OS" Binding="{Binding OS}" Width="110"/>
+                                <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeen}" Width="140"/>
+                                <DataGridTextColumn Header="Manual tags" Binding="{Binding Tags}" Width="2*"/>
+                                <DataGridTextColumn Header="Other tags (not changed)" Binding="{Binding OtherTags}" Width="1.5*"/>
+                                <DataGridTextColumn Header="Device ID" Binding="{Binding Id}" Width="1.2*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Label Grid.Row="0" Grid.Column="0" Content="Add tags:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Name="txtTagsAdd" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" ToolTip="Separate tags with a comma, for example: Production, VDI"/>
+                                <Label Grid.Row="1" Grid.Column="0" Content="Remove tags:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Name="txtTagsRemove" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" ToolTip="Separate tags with a comma"/>
+                                <Label Grid.Row="2" Grid.Column="0" Content="Tags in this tenant:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Name="txtTagsTenant" Margin="4,10,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="-"/>
+                            </Grid>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnTagsApply" Content="Apply to Selected Devices" Style="{StaticResource PrimaryButton}" Width="230" IsEnabled="False"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Page: Defender for Identity action account (Set-XdrIdentityConfigurationRemediationActionAccount) -->
+                <ScrollViewer Name="panelMdi" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Defender for Identity action account" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Defender for Identity uses an account to run response actions in Active Directory, such as disabling a user or forcing a password reset. By default the Local System account of the sensor is used. A dedicated account (preferably a gMSA) can be used instead; it must then be registered in the portal under Settings > Identities > Manage action accounts. This tool only switches between the two; it does not register accounts."/>
+                                <WrapPanel Margin="-5,0,0,8">
+                                    <Button Name="btnMdiRead" Content="Read Current Setting" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Current setting:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="0" Grid.Column="1" Name="lblMdiMode" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Registered accounts:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="1" Name="lblMdiAccounts" Content="-" Style="{StaticResource ValueLabel}"/>
+                                </Grid>
+                                <DataGrid Name="dgMdiAccounts" AutoGenerateColumns="True" IsReadOnly="True" MaxHeight="160" Margin="0,8,0,0" Visibility="Collapsed"/>
+                                <Label Content="Use for response actions:" Style="{StaticResource HeaderLabel}" Margin="0,12,0,0"/>
+                                <StackPanel Margin="4,2,0,0">
+                                    <RadioButton Name="rbMdiLocalSystem" GroupName="MdiAccount" Margin="0,3" FontFamily="Segoe UI" Content="Local System account of the sensor (default)" IsEnabled="False"/>
+                                    <RadioButton Name="rbMdiDedicated" GroupName="MdiAccount" Margin="0,3" FontFamily="Segoe UI" Content="Dedicated account (register it in the portal after switching)" IsEnabled="False"/>
+                                </StackPanel>
+                                <WrapPanel Margin="-5,12,0,0">
+                                    <Button Name="btnMdiApply" Content="Apply Setting" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                    <TextBlock Name="txtMdiInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current setting first."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Defender XDR unified RBAC roles (Microsoft Graph beta, roleManagement/defender) -->
+                <ScrollViewer Name="panelRbac" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="btnRbacGoToSignIn" Content="Open Graph Sign-in" Style="{StaticResource ActionButton}" Width="190"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <Label Content="Microsoft Graph connection" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                    <TextBlock Name="txtRbacConnection" Text="Not connected. Sign in on the Graph Sign-in page with the Defender RBAC option ticked." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Unified RBAC per workload" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Defender roles only apply to workloads where unified RBAC is active; for the other workloads the old (per product) permissions still apply. The status is read through the Defender portal session (Connect page). Turn unified RBAC on per workload in the Defender portal under System > Permissions."/>
+                                <WrapPanel Margin="-5,0,0,6">
+                                    <Button Name="btnRbacWorkloads" Content="Read Workload Status" Style="{StaticResource ActionButton}" Width="200"/>
+                                </WrapPanel>
+                                <DataGrid Name="dgRbacWorkloads" AutoGenerateColumns="False" IsReadOnly="True" MaxHeight="220" Visibility="Collapsed">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Workload" Binding="{Binding Workload}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="Available" Binding="{Binding Eligible}" Width="90"/>
+                                        <DataGridTextColumn Header="Provisioned" Binding="{Binding Provisioned}" Width="100"/>
+                                        <DataGridTextColumn Header="Unified RBAC" Binding="{Binding Urbac}" Width="110"/>
+                                        <DataGridTextColumn Header="Meaning" Binding="{Binding Meaning}" Width="3*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Roles in this tenant" Style="{StaticResource SectionTitle}"/>
+                                <WrapPanel Margin="-5,0,0,6">
+                                    <Button Name="btnRbacRead" Content="Read Roles" Style="{StaticResource PrimaryButton}" Width="150"/>
+                                    <Button Name="btnRbacShowPermissions" Content="Show Permissions" Style="{StaticResource ActionButton}" Width="170" IsEnabled="False"/>
+                                    <Button Name="btnRbacExport" Content="Export to File..." Style="{StaticResource ActionButton}" Width="170" IsEnabled="False" ToolTip="Write the selected roles (or all custom roles when nothing is selected) to a role file"/>
+                                </WrapPanel>
+                                <TextBlock Name="txtRbacInfo" Margin="0,0,0,6" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Read the roles to see the custom Defender roles and who they are assigned to."/>
+                                <DataGrid Name="dgRbacRoles" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="190" Visibility="Collapsed">
+                                    <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Tip}"/></Style></DataGrid.RowStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Role" Binding="{Binding Name}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="2*"/>
+                                        <DataGridTextColumn Header="Permissions" Binding="{Binding Count}" Width="90"/>
+                                        <DataGridTextColumn Header="Assigned to" Binding="{Binding AssignedTo}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="Scope" Binding="{Binding Scope}" Width="1.2*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Create a role" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Choose a template or start empty and tick the permissions. The role can be assigned to Entra ID groups right away, for all workloads or for chosen ones. An existing role is never changed: when a role with the same name exists, nothing is created. When the assignment fails, the role is removed again."/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="600"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Template:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" Name="cmbRbacTemplate" Margin="0,5,0,0" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Role name:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Name="txtRbacName" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Description:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="2" Grid.Column="1" Name="txtRbacDescription" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="Permissions:" Style="{StaticResource HeaderLabel}"/>
+                                    <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,5,0,0">
+                                        <Border BorderBrush="#E1E4EA" BorderThickness="1" CornerRadius="4" Padding="6">
+                                            <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto"><StackPanel Name="pnlRbacPermissions"/></ScrollViewer>
+                                        </Border>
+                                        <TextBlock Name="txtRbacPermissionSource" Margin="0,4,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" FontSize="11" Foreground="#6B7280"/>
+                                    </StackPanel>
+                                    <Label Grid.Row="4" Grid.Column="0" Content="Assign to groups (optional):" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="4" Grid.Column="1" Name="txtRbacGroups" Margin="0,5,0,0" Padding="4,3" FontFamily="Consolas" VerticalContentAlignment="Center" ToolTip="Object IDs of Entra ID groups (or users), separated by commas. Leave empty to create the role without an assignment."/>
+                                    <Label Grid.Row="5" Grid.Column="0" Content="Assignment scope:" Style="{StaticResource HeaderLabel}"/>
+                                    <StackPanel Grid.Row="5" Grid.Column="1" Margin="0,8,0,0">
+                                        <CheckBox Name="chkRbacScopeAll" IsChecked="True" FontFamily="Segoe UI" Content="All workloads, also the ones that are added later"/>
+                                        <WrapPanel Name="pnlRbacScopes" Margin="20,4,0,0" IsEnabled="False">
+                                            <CheckBox Name="chkRbacScopeMde" Tag="Mde" Margin="0,2,14,2" FontFamily="Segoe UI" Content="Endpoint"/>
+                                            <CheckBox Name="chkRbacScopeMdo" Tag="Mdo" Margin="0,2,14,2" FontFamily="Segoe UI" Content="Office 365"/>
+                                            <CheckBox Name="chkRbacScopeMdi" Tag="Mdi" Margin="0,2,14,2" FontFamily="Segoe UI" Content="Identity"/>
+                                            <CheckBox Name="chkRbacScopeMda" Tag="Mda" Margin="0,2,14,2" FontFamily="Segoe UI" Content="Cloud Apps"/>
+                                            <CheckBox Name="chkRbacScopeMdc" Tag="Mdc" Margin="0,2,14,2" FontFamily="Segoe UI" Content="Cloud"/>
+                                            <CheckBox Name="chkRbacScopeSecureScore" Tag="SecureScoreExternal" Margin="0,2,14,2" FontFamily="Segoe UI" Content="Secure Score (external)"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <WrapPanel Margin="-5,14,0,0">
+                                    <Button Name="btnRbacPreview" Content="Preview" Style="{StaticResource ActionButton}" Width="140"/>
+                                    <Button Name="btnRbacCreate" Content="Create Role" Style="{StaticResource PrimaryButton}" Width="170"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Your own roles: import from a file" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Import roles from your own file (JSON) or from an export of another tenant. Imported roles use the groups and the scope chosen above; groups in the file belong to the tenant it came from and are not used. Roles whose name already exists are not imported."/>
+                                <WrapPanel Margin="-5,0,0,6">
+                                    <Button Name="btnRbacImportBrowse" Content="Import from File..." Style="{StaticResource ActionButton}" Width="180"/>
+                                    <Button Name="btnRbacImportExample" Content="Save Example File..." Style="{StaticResource ActionButton}" Width="190" ToolTip="A file with the templates of this page, to edit and import"/>
+                                </WrapPanel>
+                                <TextBlock Name="txtRbacImportInfo" Margin="0,0,0,6" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="No file loaded."/>
+                                <DataGrid Name="dgRbacImport" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="150" Visibility="Collapsed">
+                                    <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Status}"/></Style></DataGrid.RowStyle>
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Role" Binding="{Binding Name}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="Permissions" Binding="{Binding Count}" Width="90"/>
+                                        <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="3*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <WrapPanel Margin="-5,6,0,0">
+                                    <Button Name="btnRbacImport" Content="Import Selected" Style="{StaticResource PrimaryButton}" Width="180" IsEnabled="False"/>
+                                    <TextBlock VerticalAlignment="Center" Margin="10,0" FontFamily="Segoe UI" Foreground="#5B6472" Text="Select the rows to import (Ctrl or Shift for more than one)."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
                 <!-- ==================== INTUNE POLICY PAGES ==================== -->
                 <!-- Panel: Intune (create a Defender Antivirus policy under Endpoint security) -->
                 <ScrollViewer Name="panelIntune" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel Margin="10">
                         <Border Style="{StaticResource SectionBorder}">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Name="btnIntuneGoToAuth" Content="Open Authentication" Style="{StaticResource ActionButton}" Width="190"/>
+                                <Button DockPanel.Dock="Right" Name="btnIntuneGoToAuth" Content="Open Graph Sign-in" Style="{StaticResource ActionButton}" Width="190"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <Label Content="Microsoft Graph connection" FontSize="15" FontWeight="SemiBold" Foreground="#111827"/>
-                                    <TextBlock Name="txtIntuneConnection" Text="Not connected. Sign in on the Authentication page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#C50F1F"/>
+                                    <TextBlock Name="txtIntuneConnection" Text="Not connected. Sign in on the Graph Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#C50F1F"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -469,10 +923,10 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                     <StackPanel Margin="10">
                         <Border Style="{StaticResource SectionBorder}">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Name="btnForgottenGoToAuth" Content="Open Authentication" Style="{StaticResource ActionButton}" Width="190"/>
+                                <Button DockPanel.Dock="Right" Name="btnForgottenGoToAuth" Content="Open Graph Sign-in" Style="{StaticResource ActionButton}" Width="190"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <Label Content="Microsoft Graph connection" FontSize="15" FontWeight="SemiBold" Foreground="#111827"/>
-                                    <TextBlock Name="txtForgottenConnection" Text="Not connected. Sign in on the Authentication page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                    <TextBlock Name="txtForgottenConnection" Text="Not connected. Sign in on the Graph Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -513,11 +967,11 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                     <StackPanel Margin="10">
                         <Border Style="{StaticResource SectionBorder}">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Name="btnAsrGoToAuth" Content="Open Authentication" Style="{StaticResource ActionButton}" Width="190"/>
+                                <Button DockPanel.Dock="Right" Name="btnAsrGoToAuth" Content="Open Graph Sign-in" Style="{StaticResource ActionButton}" Width="190"/>
                                 <Button DockPanel.Dock="Right" Name="btnAsrListPolicies" Content="Show Existing Policies" Style="{StaticResource ActionButton}" Width="190"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <Label Content="Microsoft Graph connection" FontSize="15" FontWeight="SemiBold" Foreground="#111827"/>
-                                    <TextBlock Name="txtAsrConnection" Text="Not connected. Sign in on the Authentication page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                    <TextBlock Name="txtAsrConnection" Text="Not connected. Sign in on the Graph Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -642,10 +1096,10 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                     <StackPanel Margin="10">
                         <Border Style="{StaticResource SectionBorder}">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Name="btnDocsGoToAuth" Content="Open Authentication" Style="{StaticResource ActionButton}" Width="190"/>
+                                <Button DockPanel.Dock="Right" Name="btnDocsGoToAuth" Content="Open Graph Sign-in" Style="{StaticResource ActionButton}" Width="190"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <Label Content="Microsoft Graph connection" FontSize="15" FontWeight="SemiBold" Foreground="#111827"/>
-                                    <TextBlock Name="txtDocsConnection" Text="Not connected. Sign in on the Authentication page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                    <TextBlock Name="txtDocsConnection" Text="Not connected. Sign in on the Graph Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -725,7 +1179,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                         <Border Style="{StaticResource SectionBorder}">
                             <StackPanel>
                                 <Label Content="Sign in to Microsoft Graph" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,10"/>
-                                <TextBlock Text="Needed for the Intune policy pages only. Tokens and secrets are kept in memory while this tool is open and are never written to disk." TextWrapping="Wrap" Margin="0,0,0,15" FontFamily="Segoe UI" Foreground="#666"/>
+                                <TextBlock Text="Needed for the Intune policy pages and the Defender RBAC page. Tokens and secrets are kept in memory while this tool is open and are never written to disk." TextWrapping="Wrap" Margin="0,0,0,15" FontFamily="Segoe UI" Foreground="#666"/>
                                 <StackPanel Margin="0,0,0,10">
                                     <RadioButton Name="rbAuthUser" GroupName="AuthMethod" IsChecked="True" Margin="0,3" FontFamily="Segoe UI" Content="User sign-in (opens your browser; supports MFA and Conditional Access)"/>
                                     <RadioButton Name="rbAuthSecret" GroupName="AuthMethod" Margin="0,3" FontFamily="Segoe UI" Content="Service principal with a client secret"/>
@@ -743,6 +1197,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                                     <Label Grid.Row="3" Grid.Column="0" Name="lblAuthThumbprint" Content="Certificate thumbprint:" Style="{StaticResource HeaderLabel}" Visibility="Collapsed"/>
                                     <TextBox Grid.Row="3" Grid.Column="1" Name="txtAuthThumbprint" Margin="0,5,0,0" Padding="4,3" FontFamily="Consolas" VerticalContentAlignment="Center" Visibility="Collapsed" ToolTip="Certificate with private key in the Personal store of the current user or the local machine"/>
                                 </Grid>
+                                <CheckBox Name="chkGraphRbac" Margin="0,12,0,0" FontFamily="Segoe UI" ToolTip="Needed for the Defender RBAC page. Requires admin consent; leave it off when you only use the Intune pages."><TextBlock TextWrapping="Wrap" Text="Also request the Defender RBAC permission (RoleManagement.ReadWrite.Defender), for creating Defender XDR roles"/></CheckBox>
                                 <TextBlock Name="txtAuthMethodHelp" TextWrapping="Wrap" Margin="0,12,0,0" FontFamily="Segoe UI" Foreground="#666"/>
                                 <WrapPanel Margin="0,12,0,0">
                                     <Button Name="btnGraphConnect" Content="Connect" Style="{StaticResource PrimaryButton}" Width="150"/>
@@ -757,7 +1212,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                                 <Label Content="Connection" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,10"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Label Grid.Row="0" Grid.Column="0" Content="Status:" Style="{StaticResource HeaderLabel}"/>
                                     <Label Grid.Row="0" Grid.Column="1" Name="lblGraphStatus" Content="Not connected" Style="{StaticResource ValueLabel}"/>
                                     <Label Grid.Row="1" Grid.Column="0" Content="Signed in as:" Style="{StaticResource HeaderLabel}"/>
@@ -766,8 +1221,10 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                                     <Label Grid.Row="2" Grid.Column="1" Name="lblGraphTenant" Content="N/A" Style="{StaticResource ValueLabel}"/>
                                     <Label Grid.Row="3" Grid.Column="0" Content="Intune permission:" Style="{StaticResource HeaderLabel}"/>
                                     <Label Grid.Row="3" Grid.Column="1" Name="lblGraphPermission" Content="N/A" Style="{StaticResource ValueLabel}"/>
-                                    <Label Grid.Row="4" Grid.Column="0" Content="Token valid until:" Style="{StaticResource HeaderLabel}"/>
-                                    <Label Grid.Row="4" Grid.Column="1" Name="lblGraphExpires" Content="N/A" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="4" Grid.Column="0" Content="Defender RBAC permission:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="4" Grid.Column="1" Name="lblGraphRbacPermission" Content="N/A" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="5" Grid.Column="0" Content="Token valid until:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="5" Grid.Column="1" Name="lblGraphExpires" Content="N/A" Style="{StaticResource ValueLabel}"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -777,11 +1234,73 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
                                 <Label Content="Required permissions" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,10"/>
                                 <TextBlock TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#444" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="User sign-in: "/><Run Text="the delegated Graph permission DeviceManagementConfiguration.ReadWrite.All (consent is asked at the first sign-in), plus an Intune role that may create endpoint security policies, such as Endpoint Security Manager or Intune Administrator."/></TextBlock>
                                 <TextBlock TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#444" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="Service principal: "/><Run Text="an app registration with the Microsoft Graph application permission DeviceManagementConfiguration.ReadWrite.All and admin consent granted. No Intune role is needed."/></TextBlock>
-                                <TextBlock TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#6B7280" FontStyle="Italic" Text="Certificates are preferred over client secrets. Give the app registration no more than this one permission."/>
+                                <TextBlock TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#444" Margin="0,0,0,8"><Run FontWeight="SemiBold" Text="Defender RBAC page: "/><Run Text="also RoleManagement.ReadWrite.Defender (delegated with the option above, or as an application permission), which needs admin consent. For a user sign-in, Microsoft documents Privileged Role Administrator as the least privileged Entra role for creating roles."/></TextBlock>
+                                <TextBlock TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#6B7280" FontStyle="Italic" Text="Certificates are preferred over client secrets. Give the app registration no more than the permissions you use."/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- ==================== EMAIL AND COLLABORATION PAGES ==================== -->
+                <!-- Page: Exchange Online sign-in -->
+                <ScrollViewer Name="panelExo" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Exchange Online PowerShell module" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="The email protection pages use Microsoft's ExchangeOnlineManagement module. It is installed for your user account if it is missing."/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Label Grid.Column="0" Content="Status:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Column="1" Name="lblExoModule" Content="-" Style="{StaticResource ValueLabel}"/>
+                                </Grid>
+                                <WrapPanel Margin="-5,8,0,0">
+                                    <Button Name="btnExoInstall" Content="Install Module" Style="{StaticResource ActionButton}" Width="170" Visibility="Collapsed"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Sign in to Exchange Online" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Sign in with an account that may manage threat policies, such as Security Administrator. This sign-in is separate from the Defender portal and Intune sign-ins. The session is kept in memory only."/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="460"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="User name (optional):" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Name="txtExoUser" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" ToolTip="For example admin@customer.onmicrosoft.com"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Customer tenant (partners):" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Name="txtExoDelegated" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" ToolTip="Only for CSP partners with delegated admin rights: the customer's .onmicrosoft.com domain or tenant ID. Leave empty otherwise."/>
+                                    <CheckBox Grid.Row="2" Grid.Column="1" Name="chkExoNoWam" Margin="0,10,0,0" FontFamily="Segoe UI" Content="Sign in through the browser instead of the Windows sign-in window"/>
+                                </Grid>
+                                <WrapPanel Margin="-5,12,0,0">
+                                    <Button Name="btnExoConnect" Content="Connect" Style="{StaticResource PrimaryButton}" Width="150"/>
+                                    <Button Name="btnExoDisconnect" Content="Disconnect" Style="{StaticResource ActionButton}" Width="150" IsEnabled="False"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Connection" Style="{StaticResource SectionTitle}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Status:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="0" Grid.Column="1" Name="lblExoStatus" Content="Not connected" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Signed in as:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="1" Name="lblExoUser" Content="N/A" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Tenant ID:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="2" Grid.Column="1" Name="lblExoTenant" Content="N/A" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="Defender for Office 365:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="3" Grid.Column="1" Name="lblExoMdo" Content="N/A" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="4" Grid.Column="0" Content="Accepted domains:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Name="txtExoDomains" Text="N/A" Margin="8,10,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+$($script:MdoPagesXaml)
             </Grid>
 
             <!-- Status bar -->
@@ -926,10 +1445,64 @@ function Get-XdrSignInBrowserProcess {
     } catch { @() }
 }
 
+# ---------- running as administrator breaks the browser sign-in ----------
+# Edge started from an elevated process restarts itself without administrator rights (it adds --do-not-de-elevate) and
+# the process XDRInternals started exits. XDRInternals then reports "the browser window was closed" although the
+# restarted window completes the sign-in. The tool needs no administrator rights, so it offers to restart without them.
+function Test-IsElevated {
+    $principal = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# Starts this script again through Explorer, which runs it with the normal (not elevated) rights of the signed-in user.
+# Returns $true when the new copy was started.
+function Restart-WithoutElevation {
+    if (-not $PSCommandPath) { throw 'The tool was not started from its .ps1 file, so it cannot restart itself. Start it from a PowerShell window that does not run as administrator.' }
+    $hostExe = (Get-Process -Id $PID).Path
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$PSCommandPath`"")
+    if ($BaselinePath) { $arguments += @('-BaselinePath', "`"$BaselinePath`"") }
+    if ($ModulePath)   { $arguments += @('-ModulePath', "`"$ModulePath`"") }
+    if ($ExoModulePath) { $arguments += @('-ExoModulePath', "`"$ExoModulePath`"") }
+    $launcher = Join-Path ([IO.Path]::GetTempPath()) "DefenderConfigurator-restart-$PID.cmd"
+    [IO.File]::WriteAllText($launcher, "@echo off`r`nstart `"`" `"$hostExe`" $($arguments -join ' ')`r`ndel `"%~f0`"`r`n", (New-Object Text.UTF8Encoding($false)))
+    Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList "`"$launcher`""
+    return $true
+}
+
 function Reset-Worker {
     if ($script:Worker) { try { $script:Worker.Dispose() } catch { } }
     $script:Worker = $null
     $script:WorkerReady = $false
+}
+
+# ---------- Exchange Online session ----------
+$script:ExoWorker = $null
+$script:ExoWorkerReady = $false
+$script:ExoConnection = $null    # @{ UserName; TenantId; Mdo; Domains } while connected
+
+# The newest installed ExchangeOnlineManagement module (or -ExoModulePath)
+function Get-ExoModuleManifestPath {
+    if ($ExoModulePath) {
+        if (-not (Test-Path -LiteralPath $ExoModulePath)) { throw "The module path '$ExoModulePath' does not exist." }
+        return (Resolve-Path -LiteralPath $ExoModulePath).Path
+    }
+    $module = Get-Module -ListAvailable -Name ExchangeOnlineManagement | Where-Object { $_.Version -ge [version]$MinimumExoVersion } | Sort-Object Version -Descending | Select-Object -First 1
+    if ($module) { return $module.Path }
+    return $null
+}
+
+# Ends the Exchange Online session: disconnects (which also removes the temporary module files) and disposes the runspace
+function Reset-ExoWorker {
+    $runspace = $script:ExoWorker
+    $script:ExoWorker = $null; $script:ExoWorkerReady = $false; $script:ExoConnection = $null
+    if (-not $runspace) { return }
+    try {
+        $shell = [powershell]::Create(); $shell.Runspace = $runspace
+        [void]$shell.AddScript('if (Get-Command Disconnect-ExchangeOnline -ErrorAction SilentlyContinue) { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null }')
+        $handle = $shell.BeginInvoke()
+        if ($handle.AsyncWaitHandle.WaitOne(8000)) { $shell.Dispose(); $runspace.Dispose() }
+        else { [void]$shell.BeginStop($null, $null); [void]$script:Orphans.Add(@{ Shell = $shell; Runspace = $runspace; Handle = $handle }) }
+    } catch { try { $runspace.Dispose() } catch { } }
 }
 
 # Cancelled workers that are still stopping; disposed as soon as they have finished
@@ -964,21 +1537,36 @@ function Set-Busy {
 # Runs a script in the worker and waits for it without freezing the window.
 # Returns @{ Output; Errors }. Throws when the script fails or the user cancels.
 function Invoke-Worker {
-    param([string]$Status, [string]$Script, [object[]]$Arguments = @(), [switch]$AllowCancel)
+    # Session 'Xdr' (default): the Defender portal session with XDRInternals. Session 'Exo': the Exchange Online session,
+    # a separate runspace with the ExchangeOnlineManagement module (its cmdlets exist only in the runspace that connected).
+    param([string]$Status, [string]$Script, [object[]]$Arguments = @(), [switch]$AllowCancel, [ValidateSet('Xdr', 'Exo')][string]$Session = 'Xdr')
     if ($script:Busy) { throw 'Another action is still running.' }
-    if (-not $script:Worker) {
+    $isExo = $Session -eq 'Exo'
+    if ($isExo -and -not $script:ExoWorker) {
+        $script:ExoWorker = [runspacefactory]::CreateRunspace()
+        $script:ExoWorker.ApartmentState = 'STA'    # the Windows sign-in window (WAM) prefers an STA thread
+        $script:ExoWorker.Open()
+    }
+    if (-not $isExo -and -not $script:Worker) {
         $script:Worker = [runspacefactory]::CreateRunspace()
         $script:Worker.Open()
     }
+    $runspace = if ($isExo) { $script:ExoWorker } else { $script:Worker }
+    $ready = if ($isExo) { $script:ExoWorkerReady } else { $script:WorkerReady }
     $script:CancelRequested = $false
     $orphaned = $false
     Set-Busy $true $Status ([bool]$AllowCancel)
     $shell = [powershell]::Create()
-    $shell.Runspace = $script:Worker
+    $shell.Runspace = $runspace
     try {
-        if (-not $script:WorkerReady) {
-            $manifest = Get-ModuleManifestPath
-            if (-not $manifest) { throw "XDRInternals $PinnedModuleVersion is not installed. Install it on the Connect page first." }
+        if (-not $ready) {
+            if ($isExo) {
+                $manifest = Get-ExoModuleManifestPath
+                if (-not $manifest) { throw "The ExchangeOnlineManagement module (version $MinimumExoVersion or later) is not installed. Install it on the Exchange Sign-in page first." }
+            } else {
+                $manifest = Get-ModuleManifestPath
+                if (-not $manifest) { throw "XDRInternals $PinnedModuleVersion is not installed. Install it on the Connect page first." }
+            }
             [void]$shell.AddScript('param($m) Import-Module $m -Force -ErrorAction Stop').AddArgument($manifest)
             [void]$shell.AddStatement()
         }
@@ -990,9 +1578,9 @@ function Invoke-Worker {
                 # Disposing a runspace while it still runs crashes the process, so the worker is set aside and
                 # disposed once it has really stopped. The next action starts with a clean worker.
                 [void]$shell.BeginStop($null, $null)
-                [void]$script:Orphans.Add(@{ Shell = $shell; Runspace = $script:Worker; Handle = $handle })
-                $script:Worker = $null
-                $script:WorkerReady = $false
+                [void]$script:Orphans.Add(@{ Shell = $shell; Runspace = $runspace; Handle = $handle })
+                if ($isExo) { $script:ExoWorker = $null; $script:ExoWorkerReady = $false; $script:ExoConnection = $null }
+                else { $script:Worker = $null; $script:WorkerReady = $false }
                 $orphaned = $true
                 throw 'Cancelled.'
             }
@@ -1000,7 +1588,7 @@ function Invoke-Worker {
             Start-Sleep -Milliseconds 30
         }
         $output = @($shell.EndInvoke($handle))
-        $script:WorkerReady = $true
+        if ($isExo) { $script:ExoWorkerReady = $true } else { $script:WorkerReady = $true }
         return [PSCustomObject]@{ Output = $output; Errors = @($shell.Streams.Error | ForEach-Object { "$_" }) }
     }
     catch {
@@ -1148,9 +1736,9 @@ function Show-Message {
     return [System.Windows.MessageBox]::Show($Form, $Text, $Title, $Buttons, $Icon)
 }
 
-$menuButtons = [ordered]@{ Connect = $btnMenuConnect; Baseline = $btnMenuBaseline; Compare = $btnMenuCompare; Tenant = $btnMenuTenant; Auth = $btnMenuAuth; Intune = $btnMenuIntune; IntuneForgotten = $btnMenuIntuneForgotten; IntuneAsr = $btnMenuIntuneAsr; IntuneDocs = $btnMenuIntuneDocs }
-$panels      = @{ Connect = $panelConnect; Baseline = $panelBaseline; Compare = $panelCompare; Tenant = $panelTenant; Auth = $panelAuth; Intune = $panelIntune; IntuneForgotten = $panelIntuneForgotten; IntuneAsr = $panelIntuneAsr; IntuneDocs = $panelIntuneDocs }
-$pageTitles  = @{ Connect = 'Connect'; Baseline = 'Baseline'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Auth = 'Intune Sign-in (Microsoft Graph)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation' }
+$menuButtons = [ordered]@{ Connect = $btnMenuConnect; Baseline = $btnMenuBaseline; Compare = $btnMenuCompare; Tenant = $btnMenuTenant; Preview = $btnMenuPreview; Groups = $btnMenuGroups; Tags = $btnMenuTags; Mdi = $btnMenuMdi; Rbac = $btnMenuRbac; Auth = $btnMenuAuth; Intune = $btnMenuIntune; IntuneForgotten = $btnMenuIntuneForgotten; IntuneAsr = $btnMenuIntuneAsr; IntuneDocs = $btnMenuIntuneDocs; Exo = $btnMenuExo }
+$panels      = @{ Connect = $panelConnect; Baseline = $panelBaseline; Compare = $panelCompare; Tenant = $panelTenant; Preview = $panelPreview; Groups = $panelGroups; Tags = $panelTags; Mdi = $panelMdi; Rbac = $panelRbac; Auth = $panelAuth; Intune = $panelIntune; IntuneForgotten = $panelIntuneForgotten; IntuneAsr = $panelIntuneAsr; IntuneDocs = $panelIntuneDocs; Exo = $panelExo }
+$pageTitles  = @{ Connect = 'Connect'; Baseline = 'Baseline'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Preview = 'Preview Features'; Groups = 'Device Groups'; Tags = 'Device Tags'; Mdi = 'Defender for Identity Action Account'; Rbac = 'Defender XDR Unified RBAC'; Auth = 'Graph Sign-in (Intune and Defender RBAC)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation'; Exo = 'Exchange Online Sign-in' }
 function Switch-Panel {
     param([Alias('PanelName')][string]$Name)
     foreach ($key in $panels.Keys) { $panels[$key].Visibility = 'Collapsed'; $menuButtons[$key].Style = $Form.FindResource('MenuButton') }
@@ -1162,11 +1750,25 @@ $btnMenuConnect.Add_Click({ Switch-Panel 'Connect' })
 $btnMenuBaseline.Add_Click({ Switch-Panel 'Baseline' })
 $btnMenuCompare.Add_Click({ Switch-Panel 'Compare' })
 $btnMenuTenant.Add_Click({ Switch-Panel 'Tenant' })
+$btnMenuPreview.Add_Click({ Switch-Panel 'Preview' })
+$btnMenuGroups.Add_Click({ Switch-Panel 'Groups' })
+$btnMenuTags.Add_Click({ Switch-Panel 'Tags' })
+$btnMenuMdi.Add_Click({ Switch-Panel 'Mdi' })
+$btnMenuRbac.Add_Click({ Switch-Panel 'Rbac' })
 $btnMenuAuth.Add_Click({ Switch-Panel 'Auth' })
 $btnMenuIntune.Add_Click({ Switch-Panel 'Intune' })
 $btnMenuIntuneForgotten.Add_Click({ Switch-Panel 'IntuneForgotten' })
 $btnMenuIntuneAsr.Add_Click({ Switch-Panel 'IntuneAsr' })
 $btnMenuIntuneDocs.Add_Click({ Switch-Panel 'IntuneDocs' })
+$btnMenuExo.Add_Click({ Switch-Panel 'Exo' })
+# the five email protection pages
+foreach ($mdoKey in $script:MdoPages.Keys) {
+    $menuButtons["Mdo$mdoKey"] = Get-Variable -Name "btnMenuMdo$mdoKey" -ValueOnly
+    $panels["Mdo$mdoKey"] = Get-Variable -Name "panelMdo$mdoKey" -ValueOnly
+    $pageTitles["Mdo$mdoKey"] = "Email: $($script:MdoPages[$mdoKey].Title)"
+    $menuButtons["Mdo$mdoKey"].Tag = "Mdo$mdoKey"
+    $menuButtons["Mdo$mdoKey"].Add_Click({ param($src, $e) Switch-Panel $src.Tag })
+}
 $btnCancel.Add_Click({ $script:CancelRequested = $true })
 
 function Update-ModuleStatus {
@@ -1211,6 +1813,7 @@ function Clear-TenantData {
     foreach ($button in $btnSelectDiff, $btnSelectNone, $btnApply, $btnReport, $btnSaveAsBaseline) { $button.IsEnabled = $false }
     $txtCompareSummary.Text = 'Connect to a tenant, then read its settings to compare them with the baseline.'
     $txtApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
+    Clear-SettingsPages    # Preview Features, Device Groups, Device Tags, MDI Action Account
 }
 
 function Show-Baseline {
@@ -1270,7 +1873,7 @@ function Show-Comparison {
 
     $dgWorkloads.ItemsSource = @(ConvertTo-FlatRows $script:State.Workloads)
     $dgDeviceGroups.ItemsSource = @(ConvertTo-FlatRows $script:State.Groups)
-    $txtTenantInfo.Text = "Tenant $($script:State.TenantId), read at $($script:State.ReadAt.ToString('yyyy-MM-dd HH:mm')).  $(@($script:State.Groups).Count) device group(s).  This page only shows information; device groups are not changed by this tool."
+    $txtTenantInfo.Text = "Tenant $($script:State.TenantId), read at $($script:State.ReadAt.ToString('yyyy-MM-dd HH:mm')).  $(@($script:State.Groups).Count) device group(s).  This page only shows information; change device groups on the Device Groups page."
 }
 
 # Reads the tenant and refuses to continue when it is not the tenant the user connected to
@@ -1422,6 +2025,15 @@ $btnConnect.Add_Click({
 
         $method = if ($rbSignInSso.IsChecked) { 'SSO' } else { 'Browser' }
         $private = [bool]$chkSignInPrivate.IsChecked
+        if ($method -eq 'Browser' -and (Test-IsElevated)) {
+            $answer = Show-Message ("Defender Configurator runs as administrator. A browser started from it restarts itself without administrator rights, " +
+                "and XDRInternals then loses track of the sign-in window (it reports that the window was closed).`n`n" +
+                "The tool does not need administrator rights. Restart it now without administrator rights?`n`n" +
+                "  Yes = restart (this window closes; nothing has been changed yet)`n  No  = try the sign-in anyway") 'Connect' 'Warning' 'YesNo'
+            if ($answer -eq 'Yes') {
+                if (Restart-WithoutElevation) { $script:Closing = $true; $Form.Close(); return }
+            }
+        }
         # Without a private session XDRInternals always uses the same browser profile. When a window with that profile is
         # still open (an earlier sign-in), the browser hands the new sign-in to that window and the started process exits,
         # which XDRInternals reports as "the browser window was closed". So such a window is closed first, after asking.
@@ -1468,6 +2080,9 @@ $btnConnect.Add_Click({
         if ($message -match 'browser window was closed') {
             $message += "`n`nIf the browser was still open: the browser handed the sign-in to another window or restarted itself, so XDRInternals lost track of it. " +
                 $(if ($chkSignInPrivate.IsChecked) { 'Close the sign-in window and connect again.' } else { 'Close the sign-in window and connect again. Ticking "Use a private browser session" avoids this in most cases.' })
+        }
+        if ($message -match 'browser window was closed' -and (Test-IsElevated)) {
+            $message += "`n`nMost likely cause: Defender Configurator runs as administrator, so the browser restarted itself without administrator rights. Start the tool from a PowerShell window that does not run as administrator."
         }
         if ($message -match 'browser window was closed' -and @(Get-XdrSignInBrowserProcess).Count) {
             $message += "`n`nA sign-in window with the XDRInternals profile is still running. The next Connect offers to close it."
@@ -1622,6 +2237,1371 @@ $btnSaveAsBaseline.Add_Click({
     catch { Show-Message "$($_.Exception.Message)" 'Save Tenant as Baseline' 'Error' | Out-Null }
 })
 
+# ==================== DEFENDER PORTAL: SEPARATE SETTINGS PAGES ====================
+# Preview Features, Device Groups, Device Tags and MDI Action Account. Every worker script starts with a tenant check
+# in the same call as the read or write, so nothing is written when the session no longer belongs to the tenant on screen.
+$script:WorkerTenantGuard = @'
+function Assert-ToolTenant([string]$Expected) {
+    $context = Get-XdrTenantContext -Force -ErrorAction Stop
+    $auth = @($context | Where-Object { $_ -and $_ -isnot [string] -and $_.PSObject.Properties['AuthInfo'] } | ForEach-Object { $_.AuthInfo })[0]
+    $tid = if ($auth -and $auth.TenantId) { "$($auth.TenantId)" } else {
+        $module = (Get-Command Get-XdrTenantContext -ErrorAction SilentlyContinue).Module
+        try { & $module { if ($script:headers -and $script:headers['x-tid']) { "$($script:headers['x-tid'])" } else { '' } } } catch { '' }
+    }
+    if ($Expected -and $tid -and $tid -ne $Expected) { throw "TENANT-MISMATCH|$tid" }
+}
+'@
+
+# Runs a portal action in the worker. $Params are the script's own parameters (after the expected tenant).
+# Returns the worker result; drops the connection when the session turned out to belong to another tenant.
+function Invoke-PortalAction {
+    param([string]$Status, [string]$Params = '', [string]$Body, [object[]]$Arguments = @())
+    if (-not $script:Connection) { throw 'Connect to a tenant on the Connect page first.' }
+    $paramList = if ($Params) { "`$ExpectedTenant, $Params" } else { '$ExpectedTenant' }
+    $workerScript = "param($paramList)`n$($script:WorkerTenantGuard)`nAssert-ToolTenant `$ExpectedTenant`n$Body"
+    $result = $null; $failure = ''
+    try { $result = Invoke-Worker -Status $Status -Script $workerScript -Arguments (@($script:Connection.TenantId) + $Arguments) }
+    catch { $failure = "$($_.Exception.Message)" }
+    $mismatch = [regex]::Match("$failure $(if ($result) { @($result.Errors) -join ' ' })", 'TENANT-MISMATCH\|(\S+)')
+    if ($mismatch.Success) {
+        $expected = $script:Connection.TenantId
+        Reset-Worker; $script:Connection = $null; Clear-TenantData; Update-ConnectionStatus
+        throw "The session now belongs to tenant $($mismatch.Groups[1].Value), not $expected. Nothing was changed and the connection was dropped. Connect again."
+    }
+    if ($failure) { throw $failure }
+    return $result
+}
+
+# The output item of a given kind; when it is missing, the worker failed and its messages explain why
+function Get-WorkerItem {
+    param($Result, [string]$Kind, [string]$What)
+    $item = @($Result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq $Kind })[-1]
+    if (-not $item) {
+        $messages = @($Result.Errors | Select-Object -First 4)
+        throw "$What failed." + $(if ($messages.Count) { "`n`nMessage from the portal:`n - " + ($messages -join "`n - ") } else { '' })
+    }
+    return $item
+}
+
+# The value of the first property that exists on an object of unknown shape
+function Get-FirstProperty {
+    param($Object, [string[]]$Names)
+    foreach ($name in $Names) { $property = $Object.PSObject.Properties[$name]; if ($property -and $null -ne $property.Value -and "$($property.Value)" -ne '') { return $property.Value } }
+    return $null
+}
+
+function ConvertFrom-JsonArray { param([string]$Json) if (-not $Json) { return @() }; return @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { $_ }) }
+
+# Forgets what these pages read (another tenant, or disconnected)
+function Clear-SettingsPages {
+    foreach ($label in $lblPreviewXdrAndMdi, $lblPreviewMde, $lblPreviewMda, $lblMdiMode, $lblMdiAccounts) { if ($label) { Set-Value $label '-' 'Muted' } }
+    foreach ($combo in $cmbPreviewXdrAndMdi, $cmbPreviewMde, $cmbPreviewMda) { if ($combo) { $combo.SelectedIndex = 0 } }
+    if ($btnPreviewApply) { $btnPreviewApply.IsEnabled = $false; $txtPreviewInfo.Text = 'Read the current state first.' }
+    $script:PreviewState = $null
+    $script:GroupsWork = $null
+    if ($dgGroups) { $dgGroups.ItemsSource = $null; $txtGroupsInfo.Text = 'Connect to a tenant, then read its device groups.'; Update-GroupsButtons }
+    $script:TagDevices = @()
+    if ($dgTags) { $dgTags.ItemsSource = $null; $txtTagsInfo.Text = 'Connect to a tenant, then find devices.'; $txtTagsTenant.Text = '-'; $btnTagsApply.IsEnabled = $false; $btnTagsReadSelected.IsEnabled = $false }
+    $script:MdiState = $null
+    if ($dgMdiAccounts) {
+        $dgMdiAccounts.ItemsSource = $null; $dgMdiAccounts.Visibility = 'Collapsed'
+        foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
+        $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
+    }
+}
+
+# ---------- Preview features ----------
+$script:PreviewState = $null
+$script:PreviewRows = [ordered]@{
+    XdrAndMdi = @{ Label = 'lblPreviewXdrAndMdi'; Combo = 'cmbPreviewXdrAndMdi'; Name = 'Defender XDR and Defender for Identity' }
+    Mde       = @{ Label = 'lblPreviewMde';       Combo = 'cmbPreviewMde';       Name = 'Defender for Endpoint' }
+    Mda       = @{ Label = 'lblPreviewMda';       Combo = 'cmbPreviewMda';       Name = 'Defender for Cloud Apps' }
+}
+function ConvertTo-PreviewValue { param($Text) switch ("$Text") { 'Enabled' { $true } 'Disabled' { $false } default { $null } } }
+
+function Read-PreviewFeatures {
+    $result = Invoke-PortalAction -Status 'Reading the preview features...' -Body @'
+$p = Get-XdrConfigurationPreviewFeatures -Force -ErrorAction Stop
+[PSCustomObject]@{ Kind = 'Preview'; XdrAndMdi = "$($p['XDR+MDI'])"; Mde = "$($p['MDE'])"; Mda = "$($p['MDA'])" }
+'@
+    $item = Get-WorkerItem $result 'Preview' 'Reading the preview features'
+    $script:PreviewState = @{ XdrAndMdi = ConvertTo-PreviewValue $item.XdrAndMdi; Mde = ConvertTo-PreviewValue $item.Mde; Mda = ConvertTo-PreviewValue $item.Mda; Raw = $item }
+    foreach ($key in $script:PreviewRows.Keys) {
+        $label = Get-Variable -Name $script:PreviewRows[$key].Label -ValueOnly
+        $value = $script:PreviewState[$key]
+        if ($null -eq $value) { Set-Value $label "Unknown ($($item.$key))" 'Warn' } elseif ($value) { Set-Value $label 'On' 'Good' } else { Set-Value $label 'Off' 'Neutral' }
+        (Get-Variable -Name $script:PreviewRows[$key].Combo -ValueOnly).SelectedIndex = 0
+    }
+    $btnPreviewApply.IsEnabled = $true
+    $txtPreviewInfo.Text = "Read at $((Get-Date).ToString('HH:mm:ss')). Choose a change, then apply."
+}
+
+$btnPreviewRead.Add_Click({
+    try { Read-PreviewFeatures }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Preview Features' 'Error' | Out-Null } }
+})
+
+$btnPreviewApply.Add_Click({
+    try {
+        if (-not $script:PreviewState) { throw 'Read the current state first.' }
+        $wanted = [ordered]@{}
+        foreach ($key in $script:PreviewRows.Keys) {
+            $tag = "$((Get-Variable -Name $script:PreviewRows[$key].Combo -ValueOnly).SelectedItem.Tag)"
+            if ($tag) { $wanted[$key] = ($tag -eq 'true') }
+        }
+        if ($wanted.Count -eq 0) { throw 'Choose Turn on or Turn off for at least one workload.' }
+        $changes = [ordered]@{}
+        foreach ($key in $wanted.Keys) { if ($script:PreviewState[$key] -ne $wanted[$key]) { $changes[$key] = $wanted[$key] } }
+        if ($changes.Count -eq 0) { Show-Message 'The chosen values are already set; nothing was changed.' 'Preview Features' | Out-Null; return }
+        $lines = @($changes.Keys | ForEach-Object { " - $($script:PreviewRows[$_].Name): $(if ($changes[$_]) { 'turn on' } else { 'turn off' })" })
+        $question = "Change the preview features of this tenant?`n`nTenant: $($script:Connection.TenantId)`n`n" + ($lines -join "`n") + "`n`nThe change applies to every user of the tenant."
+        if ((Show-Message $question 'Preview Features' 'Warning' 'YesNo') -ne 'Yes') { return }
+
+        $result = Invoke-PortalAction -Status 'Changing the preview features...' -Params '$Changes' -Arguments @(, $changes) -Body @'
+$map = @{ XdrAndMdi = 'EnableXdrAndMdi'; Mde = 'EnableMde'; Mda = 'EnableMda' }
+$p = @{}; foreach ($key in $Changes.Keys) { $p[$map[$key]] = [bool]$Changes[$key] }
+$e = @()
+$null = Set-XdrConfigurationPreviewFeatures @p -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+[PSCustomObject]@{ Kind = 'PreviewSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+        $problems = @(@($result.Errors) + @(@($result.Output | Where-Object { $_.Kind -eq 'PreviewSet' }).Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-PreviewFeatures
+        $failed = @($changes.Keys | Where-Object { $script:PreviewState[$_] -ne $changes[$_] })
+        if ($failed.Count -or $problems.Count) {
+            $text = "$($changes.Count - $failed.Count) of $($changes.Count) change(s) applied."
+            if ($failed.Count) { $text += "`n`nNot applied: " + (($failed | ForEach-Object { $script:PreviewRows[$_].Name }) -join ', ') }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'Preview Features' 'Warning' | Out-Null
+        } else {
+            $txtPreviewInfo.Text = "$($changes.Count) change(s) applied and verified at $((Get-Date).ToString('HH:mm:ss'))."
+            Show-Message "$($changes.Count) change(s) applied and verified." 'Preview Features' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Preview Features' 'Error' | Out-Null } }
+})
+
+# ---------- Device groups ----------
+# The portal keeps all groups in one list and Set-XdrEndpointDeviceRbacGroup replaces that whole list. So the groups are
+# read as JSON, changed in a working copy that keeps every field the portal returned, and only saved when the tenant
+# still has exactly the list that was read.
+$script:GroupsWork = $null    # @{ OriginalJson; Items = ArrayList of @{ Obj; State }; Deleted; HasUngroupedFlag }
+
+function Test-UngroupedGroup {
+    param($Item)
+    if ($script:GroupsWork.HasUngroupedFlag) { return [bool](Get-FirstProperty $Item.Obj @('IsUnassignedMachineGroup')) }
+    return ($Item -eq $script:GroupsWork.Items[$script:GroupsWork.Items.Count - 1])
+}
+
+function Get-GroupRow {
+    param($Item)
+    $obj = $Item.Obj
+    $rules = $obj.PSObject.Properties['GroupRules']
+    $assignments = @(Get-FirstProperty $obj @('MachineGroupAssignments', 'AadGroups', 'Assignments'))
+    $assignmentNames = @($assignments | Where-Object { $_ } | ForEach-Object { $name = Get-FirstProperty $_ @('AadGroupName', 'DisplayName', 'Name', 'GroupName'); if ($name) { $name } else { Get-FirstProperty $_ @('AadGroupId', 'GroupId', 'Id') } })
+    $level = Get-FirstProperty $obj @('AutoRemediationLevel', 'RemediationLevel')
+    [PSCustomObject]@{
+        Priority    = $(if (Test-UngroupedGroup $Item) { 'Last' } else { "$(Get-FirstProperty $obj @('Priority'))" })
+        Name        = "$(Get-FirstProperty $obj @('Name', 'name'))"
+        Description = "$(Get-FirstProperty $obj @('Description', 'description'))"
+        Remediation = $(if ($null -ne $level) { "Level $level" } else { '-' })
+        Rules       = $(if ($rules) { "$(@($rules.Value | Where-Object { $_ }).Count)" } else { '-' })
+        Access      = $(if ($assignmentNames.Count) { $assignmentNames -join ', ' } else { '-' })
+        Status      = $(if (Test-UngroupedGroup $Item) { 'Default (fixed)' } else { $Item.State })
+        Item        = $Item
+    }
+}
+
+function Update-GroupsButtons {
+    $work = $script:GroupsWork
+    $has = [bool]$work
+    $selected = if ($has -and $dgGroups.SelectedItem) { $dgGroups.SelectedItem.Item } else { $null }
+    $custom = if ($has) { @($work.Items | Where-Object { -not (Test-UngroupedGroup $_) }) } else { @() }
+    $editable = $selected -and -not (Test-UngroupedGroup $selected)
+    $index = if ($editable) { [array]::IndexOf(@($custom), $selected) } else { -1 }
+    $hasPriority = $editable -and $selected.Obj.PSObject.Properties['Priority']
+    $btnGroupsEdit.IsEnabled = [bool]$editable
+    $btnGroupsDuplicate.IsEnabled = [bool]$editable
+    $btnGroupsDelete.IsEnabled = [bool]$editable
+    $btnGroupsUp.IsEnabled = [bool]($hasPriority -and $index -gt 0)
+    $btnGroupsDown.IsEnabled = [bool]($hasPriority -and $index -ge 0 -and $index -lt $custom.Count - 1)
+    $btnGroupsExport.IsEnabled = $has
+    $btnGroupsImport.IsEnabled = $has
+    $pending = if ($has) { @($work.Items | Where-Object { $_.State -ne 'Unchanged' }).Count + $work.Deleted } else { 0 }
+    $btnGroupsSave.IsEnabled = ($pending -gt 0)
+    $btnGroupsDiscard.IsEnabled = ($pending -gt 0)
+    $txtGroupsPending.Text = if ($pending) { "$pending change(s) not saved yet." } else { '' }
+}
+
+function Show-Groups {
+    param($Select)
+    $rows = @($script:GroupsWork.Items | ForEach-Object { Get-GroupRow $_ })
+    $dgGroups.ItemsSource = $rows
+    if ($Select) { $dgGroups.SelectedItem = @($rows | Where-Object { $_.Item -eq $Select })[0] }
+    Update-GroupsButtons
+}
+
+function Read-DeviceGroups {
+    $result = Invoke-PortalAction -Status 'Reading the device groups...' -Body @'
+$groups = @(Get-XdrEndpointDeviceRbacGroup -Force -ErrorAction Stop | Where-Object { $null -ne $_ })
+[PSCustomObject]@{ Kind = 'Groups'; Json = (ConvertTo-Json -InputObject @($groups) -Depth 20 -Compress) }
+'@
+    $item = Get-WorkerItem $result 'Groups' 'Reading the device groups'
+    $objects = @(ConvertFrom-JsonArray $item.Json)
+    $hasFlag = [bool](@($objects | Where-Object { $_.PSObject.Properties['IsUnassignedMachineGroup'] }).Count)
+    $sorted = @($objects | Sort-Object @{ Expression = { if ($hasFlag -and $_.IsUnassignedMachineGroup) { 1 } else { 0 } } }, @{ Expression = { [double](Get-FirstProperty $_ @('Priority')) } })
+    $items = New-Object System.Collections.ArrayList
+    foreach ($obj in $sorted) { [void]$items.Add(@{ Obj = $obj; State = 'Unchanged' }) }
+    $script:GroupsWork = @{ OriginalJson = $item.Json; Items = $items; Deleted = 0; HasUngroupedFlag = $hasFlag; ReadAt = Get-Date }
+    $txtGroupsInfo.Text = "$($items.Count) device group(s) in tenant $($script:Connection.TenantId), read at $((Get-Date).ToString('HH:mm:ss'))."
+    Show-Groups
+}
+
+function Test-GroupsPending { return ($script:GroupsWork -and ((@($script:GroupsWork.Items | Where-Object { $_.State -ne 'Unchanged' }).Count + $script:GroupsWork.Deleted) -gt 0)) }
+
+# A deep copy that keeps every field (JSON round trip)
+function Copy-GroupObject { param($Obj) return (ConvertTo-Json -InputObject $Obj -Depth 20 | ConvertFrom-Json) }
+
+# Opens a JSON editor for one group. Returns the edited object, or $null when cancelled.
+function Show-JsonEditor {
+    param([string]$Title, $Obj, [string]$Hint)
+    $window = New-Object System.Windows.Window -Property @{ Title = $Title; Width = 760; Height = 600; WindowStartupLocation = 'CenterOwner'; Owner = $Form; Background = '#F3F4F6' }
+    $dock = New-Object System.Windows.Controls.DockPanel -Property @{ Margin = (New-Object System.Windows.Thickness(12)) }
+    $note = New-Object System.Windows.Controls.TextBlock -Property @{ Text = $Hint; TextWrapping = 'Wrap'; Margin = (New-Object System.Windows.Thickness(0, 0, 0, 8)); FontFamily = 'Segoe UI'; Foreground = '#5B6472' }
+    [System.Windows.Controls.DockPanel]::SetDock($note, 'Top')
+    $buttons = New-Object System.Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; HorizontalAlignment = 'Right'; Margin = (New-Object System.Windows.Thickness(0, 8, 0, 0)) }
+    [System.Windows.Controls.DockPanel]::SetDock($buttons, 'Bottom')
+    $ok = New-Object System.Windows.Controls.Button -Property @{ Content = 'OK'; Width = 110; Margin = (New-Object System.Windows.Thickness(0, 0, 8, 0)); Padding = (New-Object System.Windows.Thickness(10, 5, 10, 5)); IsDefault = $false }
+    $cancel = New-Object System.Windows.Controls.Button -Property @{ Content = 'Cancel'; Width = 110; Padding = (New-Object System.Windows.Thickness(10, 5, 10, 5)); IsCancel = $true }
+    [void]$buttons.Children.Add($ok); [void]$buttons.Children.Add($cancel)
+    $box = New-Object System.Windows.Controls.TextBox -Property @{ Text = (ConvertTo-Json -InputObject $Obj -Depth 20); AcceptsReturn = $true; AcceptsTab = $true; FontFamily = 'Consolas'; FontSize = 12; VerticalScrollBarVisibility = 'Auto'; HorizontalScrollBarVisibility = 'Auto'; TextWrapping = 'NoWrap' }
+    foreach ($element in $note, $buttons, $box) { [void]$dock.Children.Add($element) }
+    $window.Content = $dock
+    $window.Tag = @{ Result = $null; Box = $box }
+    $ok.Add_Click({
+        param($src, $e)
+        $win = [System.Windows.Window]::GetWindow($src)
+        try {
+            $parsed = ConvertFrom-Json -InputObject $win.Tag.Box.Text -ErrorAction Stop
+            if ($parsed -is [array] -or $parsed -isnot [System.Management.Automation.PSCustomObject]) { throw 'The text must be one JSON object: { ... }.' }
+            $win.Tag.Result = $parsed; $win.DialogResult = $true
+        } catch { [System.Windows.MessageBox]::Show($win, "The JSON is not valid:`n`n$($_.Exception.Message)", 'Device Groups', 'OK', 'Error') | Out-Null }
+    })
+    [void]$window.ShowDialog()
+    return $window.Tag.Result
+}
+
+# Removes the identifier of a group, so the portal creates a new group from it
+function Remove-GroupIdentity {
+    param($Obj)
+    foreach ($name in @($Obj.PSObject.Properties.Name)) { if ($name -in 'MachineGroupId', 'Id', 'id', 'LastUpdated', 'LastUpdatedBy') { $Obj.PSObject.Properties.Remove($name) } }
+    if ($Obj.PSObject.Properties['IsUnassignedMachineGroup']) { $Obj.IsUnassignedMachineGroup = $false }
+}
+
+function Get-NextGroupPriority {
+    $values = @($script:GroupsWork.Items | Where-Object { -not (Test-UngroupedGroup $_) } | ForEach-Object { Get-FirstProperty $_.Obj @('Priority') } | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_ })
+    if ($values.Count) { return (($values | Measure-Object -Maximum).Maximum + 1) } else { return 0 }
+}
+
+# Adds a group before the ungrouped one
+function Add-GroupItem {
+    param($Obj)
+    if ($Obj.PSObject.Properties['Priority']) { $Obj.Priority = Get-NextGroupPriority } else { $Obj | Add-Member -NotePropertyName Priority -NotePropertyValue (Get-NextGroupPriority) }
+    $item = @{ Obj = $Obj; State = 'New' }
+    $last = $script:GroupsWork.Items.Count - 1
+    $ungroupedAtEnd = $last -ge 0 -and (Test-UngroupedGroup $script:GroupsWork.Items[$last])
+    if ($ungroupedAtEnd) { $script:GroupsWork.Items.Insert($last, $item) } else { [void]$script:GroupsWork.Items.Add($item) }
+    return $item
+}
+
+$dgGroups.Add_SelectionChanged({ Update-GroupsButtons })
+
+$btnGroupsRead.Add_Click({
+    try {
+        if ((Test-GroupsPending) -and (Show-Message 'You have changes that are not saved. Read the groups again and discard them?' 'Device Groups' 'Question' 'YesNo') -ne 'Yes') { return }
+        Read-DeviceGroups
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null } }
+})
+
+$btnGroupsDiscard.Add_Click({
+    try { if ((Show-Message 'Discard all changes that are not saved?' 'Device Groups' 'Question' 'YesNo') -eq 'Yes') { Read-DeviceGroups } }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null } }
+})
+
+# Moves the selected group one place up or down by swapping priorities with its neighbour
+function Move-SelectedGroup {
+    param([int]$Direction)
+    $selected = $dgGroups.SelectedItem.Item
+    $custom = @($script:GroupsWork.Items | Where-Object { -not (Test-UngroupedGroup $_) })
+    $index = [array]::IndexOf($custom, $selected); $other = $custom[$index + $Direction]
+    $priority = $selected.Obj.Priority; $selected.Obj.Priority = $other.Obj.Priority; $other.Obj.Priority = $priority
+    $a = $script:GroupsWork.Items.IndexOf($selected); $b = $script:GroupsWork.Items.IndexOf($other)
+    $script:GroupsWork.Items[$a] = $other; $script:GroupsWork.Items[$b] = $selected
+    foreach ($item in $selected, $other) { if ($item.State -eq 'Unchanged') { $item.State = 'Changed' } }
+    Show-Groups -Select $selected
+}
+$btnGroupsUp.Add_Click({ Move-SelectedGroup -1 })
+$btnGroupsDown.Add_Click({ Move-SelectedGroup 1 })
+
+$btnGroupsEdit.Add_Click({
+    try {
+        $item = $dgGroups.SelectedItem.Item
+        $edited = Show-JsonEditor -Title "Edit device group" -Obj $item.Obj -Hint 'Change the fields you need and click OK. Every field is sent back to the portal as it is here, so only change what you understand. The priority is set with Move Up and Move Down, and the group identifier cannot be changed.'
+        if (-not $edited) { return }
+        foreach ($name in 'MachineGroupId', 'Priority') {
+            $original = $item.Obj.PSObject.Properties[$name]
+            if ($original) { if ($edited.PSObject.Properties[$name]) { $edited.$name = $original.Value } else { $edited | Add-Member -NotePropertyName $name -NotePropertyValue $original.Value } }
+        }
+        if ($item.Obj.PSObject.Properties['Name'] -and -not "$($edited.Name)".Trim()) { throw 'The group needs a name.' }
+        if ((ConvertTo-Json -InputObject $edited -Depth 20 -Compress) -eq (ConvertTo-Json -InputObject $item.Obj -Depth 20 -Compress)) { return }
+        $item.Obj = $edited
+        if ($item.State -eq 'Unchanged') { $item.State = 'Changed' }
+        Show-Groups -Select $item
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null }
+})
+
+$btnGroupsDuplicate.Add_Click({
+    try {
+        $copy = Copy-GroupObject $dgGroups.SelectedItem.Item.Obj
+        Remove-GroupIdentity $copy
+        if ($copy.PSObject.Properties['Name']) { $copy.Name = "Copy of $($copy.Name)" }
+        $edited = Show-JsonEditor -Title 'New device group' -Obj $copy -Hint 'This is a copy of the selected group. Give it a new name and change the rules or access as needed, then click OK. The group is added just above Ungrouped devices; use Move Up to change its priority.'
+        if (-not $edited) { return }
+        if ($edited.PSObject.Properties['Name']) {
+            if (-not "$($edited.Name)".Trim()) { throw 'The group needs a name.' }
+            if (@($script:GroupsWork.Items | Where-Object { "$($_.Obj.Name)" -eq "$($edited.Name)" }).Count) { throw "A group named '$($edited.Name)' already exists." }
+        }
+        Remove-GroupIdentity $edited
+        Show-Groups -Select (Add-GroupItem $edited)
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null }
+})
+
+$btnGroupsDelete.Add_Click({
+    $item = $dgGroups.SelectedItem.Item
+    if ($script:GroupsWork.Items.Count -le 2) { Show-Message 'The tenant must keep at least one group besides Ungrouped devices, so this group cannot be deleted here.' 'Device Groups' 'Warning' | Out-Null; return }
+    if ((Show-Message "Delete the group '$($item.Obj.Name)'?`n`nIts devices move to the next matching group or to Ungrouped devices once you save. Nothing changes in the tenant until you click Save to Tenant." 'Device Groups' 'Question' 'YesNo') -ne 'Yes') { return }
+    $script:GroupsWork.Items.Remove($item)
+    if ($item.State -ne 'New') { $script:GroupsWork.Deleted++ }
+    Show-Groups
+})
+
+$btnGroupsExport.Add_Click({
+    try {
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'Device group files (*.json)|*.json'
+        $dialog.FileName = "device-groups-$($script:Connection.TenantId).json"
+        if (-not $dialog.ShowDialog($Form)) { return }
+        $objects = @($script:GroupsWork.Items | ForEach-Object { $_.Obj })
+        [IO.File]::WriteAllText($dialog.FileName, (ConvertTo-Json -InputObject $objects -Depth 20), (New-Object Text.UTF8Encoding($false)))
+        $txtStatus.Text = "Device groups exported: $($dialog.FileName)"
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null }
+})
+
+$btnGroupsImport.Add_Click({
+    try {
+        $dialog = New-Object Microsoft.Win32.OpenFileDialog
+        $dialog.Filter = 'Device group files (*.json)|*.json|All files (*.*)|*.*'
+        if (-not $dialog.ShowDialog($Form)) { return }
+        $objects = @(ConvertFrom-JsonArray ([IO.File]::ReadAllText($dialog.FileName)))
+        if ($objects.Count -eq 1 -and $objects[0].PSObject.Properties['groups']) { $objects = @($objects[0].groups) }
+        $candidates = @($objects | Where-Object { $_ -and -not (Get-FirstProperty $_ @('IsUnassignedMachineGroup')) -and "$($_.Name)".Trim() })
+        $existing = @($script:GroupsWork.Items | ForEach-Object { "$($_.Obj.Name)" })
+        $new = @($candidates | Where-Object { $existing -notcontains "$($_.Name)" })
+        $skipped = @($candidates | Where-Object { $existing -contains "$($_.Name)" } | ForEach-Object { "$($_.Name)" })
+        if ($new.Count -eq 0) { Show-Message ("The file has no groups that do not exist here yet." + $(if ($skipped.Count) { "`n`nAlready present: $($skipped -join ', ')" } else { '' })) 'Device Groups' | Out-Null; return }
+        # Entra ID groups are identified per tenant, so references from another tenant do not work here
+        $withAccess = @($new | Where-Object { $obj = $_; @($obj.PSObject.Properties | Where-Object { $_.Name -match 'Aad|Assignment' -and @($_.Value | Where-Object { $_ }).Count }).Count })
+        $clearAccess = $false
+        if ($withAccess.Count) {
+            $clearAccess = (Show-Message "$($withAccess.Count) of the groups refer to Entra ID groups. Those references belong to the tenant the file came from and do not work in this tenant.`n`nRemove them from the imported groups (recommended)? You can then set the access per group with Edit." 'Device Groups' 'Question' 'YesNo') -eq 'Yes'
+        }
+        foreach ($group in $new) {
+            $copy = Copy-GroupObject $group
+            Remove-GroupIdentity $copy
+            if ($clearAccess) { foreach ($property in @($copy.PSObject.Properties | Where-Object { $_.Name -match 'Aad|Assignment' })) { $copy.($property.Name) = @() } }
+            [void](Add-GroupItem $copy)
+        }
+        Show-Groups
+        Show-Message ("$($new.Count) group(s) added to the list: $((@($new | ForEach-Object { $_.Name })) -join ', ')." + $(if ($skipped.Count) { "`n`nSkipped, a group with that name already exists: $($skipped -join ', ')" } else { '' }) + "`n`nNothing changes in the tenant until you click Save to Tenant.") 'Device Groups' | Out-Null
+    }
+    catch { Show-Message "The file could not be imported:`n`n$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null }
+})
+
+$btnGroupsSave.Add_Click({
+    try {
+        $work = $script:GroupsWork
+        if (-not (Test-GroupsPending)) { return }
+        $objects = @($work.Items | ForEach-Object { $_.Obj })
+        if ($objects.Count -lt 2) { throw 'The tenant must keep at least one group besides Ungrouped devices.' }
+        $new = @($work.Items | Where-Object { $_.State -eq 'New' } | ForEach-Object { $_.Obj.Name })
+        $changed = @($work.Items | Where-Object { $_.State -eq 'Changed' } | ForEach-Object { $_.Obj.Name })
+        $lines = @()
+        if ($new.Count) { $lines += " - New: $($new -join ', ')" }
+        if ($changed.Count) { $lines += " - Changed or moved: $($changed -join ', ')" }
+        if ($work.Deleted) { $lines += " - Deleted: $($work.Deleted) group(s)" }
+        $question = "Save the device groups to this tenant?`n`nTenant: $($script:Connection.TenantId)`n`n" + ($lines -join "`n") + "`n`nThe whole list of $($objects.Count) groups is sent. Device membership and analyst access are recalculated, which can take a while."
+        if ((Show-Message $question 'Device Groups' 'Warning' 'YesNo') -ne 'Yes') { return }
+
+        $newJson = ConvertTo-Json -InputObject $objects -Depth 20 -Compress
+        $result = Invoke-PortalAction -Status 'Saving the device groups...' -Params '$OriginalJson, $NewJson' -Arguments @($work.OriginalJson, $newJson) -Body @'
+$current = ConvertTo-Json -InputObject @(Get-XdrEndpointDeviceRbacGroup -Force -ErrorAction Stop | Where-Object { $null -ne $_ }) -Depth 20 -Compress
+if ($current -ne $OriginalJson) { throw 'GROUPS-CHANGED' }
+$list = @(ConvertFrom-Json -InputObject $NewJson -NoEnumerate | ForEach-Object { $_ })
+$e = @()
+$null = Set-XdrEndpointDeviceRbacGroup -GroupObject $list -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+[PSCustomObject]@{ Kind = 'GroupsSaved'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+        if ("$(@($result.Errors) -join ' ')" -match 'GROUPS-CHANGED') { throw 'GROUPS-CHANGED' }
+        $saved = Get-WorkerItem $result 'GroupsSaved' 'Saving the device groups'
+        $problems = @(@($saved.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        $wantedNames = @($objects | ForEach-Object { "$($_.Name)" })
+        Read-DeviceGroups
+        $nowNames = @($script:GroupsWork.Items | ForEach-Object { "$($_.Obj.Name)" })
+        $missing = @($wantedNames | Where-Object { $nowNames -notcontains $_ })
+        if ($problems.Count -or $missing.Count) {
+            $text = 'The portal did not accept all changes. The list now shows what the tenant has.'
+            if ($missing.Count) { $text += "`n`nNot in the tenant: $($missing -join ', ')" }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'Device Groups' 'Warning' | Out-Null
+        } else { Show-Message "The device groups were saved and read back: $($nowNames.Count) group(s)." 'Device Groups' | Out-Null }
+    }
+    catch {
+        if ($script:Closing) { return }
+        if ("$($_.Exception.Message)" -match 'GROUPS-CHANGED') {
+            Show-Message 'Someone changed the device groups in the tenant after you read them, so nothing was saved. Read the groups again and redo your changes.' 'Device Groups' 'Warning' | Out-Null
+        } else { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null }
+    }
+})
+
+# ---------- Device tags ----------
+$script:TagDevices = @()    # rows shown in the grid
+
+function Split-TagList { param([string]$Text) return @("$Text" -split '[,;]' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) }
+
+function Update-TagRows {
+    param([object[]]$TagResults)
+    foreach ($tags in @($TagResults)) {
+        $row = @($script:TagDevices | Where-Object { $_.Id -eq $tags.Id })[0]
+        if (-not $row) { continue }
+        if ($tags.Error) { $row.Tags = "(could not be read: $($tags.Error))"; continue }
+        $row.Tags = (@($tags.User) -join ', ')
+        $row.OtherTags = (@(@($tags.BuiltIn) + @($tags.Dynamic) | Where-Object { $_ } | Select-Object -Unique) -join ', ')
+    }
+    $dgTags.Items.Refresh()
+}
+
+# Reads the tags of devices (and the list of all tags in the tenant)
+function Read-DeviceTags {
+    param([string[]]$Ids)
+    $result = Invoke-PortalAction -Status "Reading the tags of $($Ids.Count) device(s)..." -Params '$Ids' -Arguments @(, [string[]]$Ids) -Body @'
+foreach ($id in $Ids) {
+    try { $t = Get-XdrEndpointDeviceTag -DeviceId $id -Force -ErrorAction Stop; [PSCustomObject]@{ Kind = 'Tags'; Id = $id; User = @($t.UserDefinedTags | Where-Object { $_ }); BuiltIn = @($t.BuiltInTags | Where-Object { $_ }); Dynamic = @($t.DynamicRulesTags | Where-Object { $_ }); Error = '' } }
+    catch { [PSCustomObject]@{ Kind = 'Tags'; Id = $id; User = @(); BuiltIn = @(); Dynamic = @(); Error = "$($_.Exception.Message)" } }
+}
+try { [PSCustomObject]@{ Kind = 'AllTags'; Tags = @(Get-XdrEndpointDeviceTag -Force -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { "$_" }) } } catch { }
+'@
+    $tags = @($result.Output | Where-Object { $_.Kind -eq 'Tags' })
+    if ($tags.Count -eq 0) { [void](Get-WorkerItem $result 'Tags' 'Reading the device tags') }
+    Update-TagRows $tags
+    $all = @($result.Output | Where-Object { $_.Kind -eq 'AllTags' })[-1]
+    if ($all) { $txtTagsTenant.Text = if (@($all.Tags).Count) { (@($all.Tags | Sort-Object -Unique) -join ', ') } else { '(no tags yet)' } }
+    return $tags
+}
+
+$dgTags.Add_SelectionChanged({
+    $count = @($dgTags.SelectedItems).Count
+    $btnTagsApply.IsEnabled = ($count -gt 0); $btnTagsReadSelected.IsEnabled = ($count -gt 0)
+})
+
+$btnTagsFind.Add_Click({
+    try {
+        $prefix = $txtTagsSearch.Text.Trim()
+        $result = Invoke-PortalAction -Status 'Finding devices...' -Params '$Prefix' -Arguments @($prefix) -Body @'
+$p = @{ PageSize = 100; ErrorAction = 'Stop' }
+if ($Prefix) { $p.MachineSearchPrefix = $Prefix }
+$devices = @(Get-XdrEndpointDevice @p | Where-Object { $null -ne $_ })
+[PSCustomObject]@{ Kind = 'Devices'; Json = (ConvertTo-Json -InputObject @($devices) -Depth 6 -Compress) }
+'@
+        $item = Get-WorkerItem $result 'Devices' 'Finding devices'
+        $rows = foreach ($device in @(ConvertFrom-JsonArray $item.Json)) {
+            $id = "$(Get-FirstProperty $device @('SenseMachineId', 'MachineId', 'DeviceId', 'Id'))"
+            if ($id -notmatch '^[0-9a-fA-F]{40}$') { continue }    # tags can only be set on Defender for Endpoint devices
+            $listTags = Get-FirstProperty $device @('MachineTags', 'Tags')
+            [PSCustomObject]@{
+                Name = "$(Get-FirstProperty $device @('ComputerDnsName', 'ComputerName', 'MachineName', 'DeviceName', 'Name'))"; Id = $id
+                OS = "$(Get-FirstProperty $device @('OsPlatformFriendlyName', 'OsPlatform', 'OSPlatform', 'Os'))"
+                LastSeen = "$(Get-FirstProperty $device @('LastSeen', 'LastSeenTime', 'LastSeenDateTime'))"
+                Tags = $(if ($listTags) { "$(@($listTags) -join ', ')  (from the device list)" } else { '(not read yet)' }); OtherTags = ''
+            }
+        }
+        $script:TagDevices = @($rows)
+        $dgTags.ItemsSource = $script:TagDevices
+        $txtTagsInfo.Text = "$($script:TagDevices.Count) device(s) found$(if ($prefix) { " starting with '$prefix'" })$(if ($script:TagDevices.Count -ge 100) { '; only the first 100 are shown, type more of the name to narrow the list' }). Select devices, then read their tags or change them."
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tags' 'Error' | Out-Null } }
+})
+
+$btnTagsReadSelected.Add_Click({
+    try { [void](Read-DeviceTags -Ids @($dgTags.SelectedItems | ForEach-Object { $_.Id })) }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tags' 'Error' | Out-Null } }
+})
+
+$btnTagsApply.Add_Click({
+    try {
+        $devices = @($dgTags.SelectedItems)
+        if ($devices.Count -eq 0) { throw 'Select at least one device.' }
+        $add = @(Split-TagList $txtTagsAdd.Text); $remove = @(Split-TagList $txtTagsRemove.Text)
+        if ($add.Count -eq 0 -and $remove.Count -eq 0) { throw 'Type at least one tag to add or remove.' }
+        $both = @($add | Where-Object { $remove -contains $_ })
+        if ($both.Count) { throw "A tag cannot be added and removed at the same time: $($both -join ', ')" }
+        $names = @($devices | Select-Object -First 12 | ForEach-Object { " - $($_.Name)" }); if ($devices.Count -gt 12) { $names += " - ... and $($devices.Count - 12) more" }
+        $question = "Change the tags of $($devices.Count) device(s)?`n`nTenant: $($script:Connection.TenantId)`n" +
+            $(if ($add.Count) { "Add: $($add -join ', ')`n" } else { '' }) + $(if ($remove.Count) { "Remove: $($remove -join ', ')`n" } else { '' }) +
+            "`n" + ($names -join "`n") + "`n`nTags can change device group membership and therefore who sees these devices."
+        if ((Show-Message $question 'Device Tags' 'Warning' 'YesNo') -ne 'Yes') { return }
+
+        $ids = [string[]]@($devices | ForEach-Object { $_.Id })
+        $result = Invoke-PortalAction -Status "Changing the tags of $($ids.Count) device(s)..." -Params '$Ids, $Add, $Remove' -Arguments @($ids, [string[]]$add, [string[]]$remove) -Body @'
+$p = @{ DeviceId = $Ids }
+if (@($Add).Count) { $p.Add = $Add }
+if (@($Remove).Count) { $p.Remove = $Remove }
+$e = @()
+$null = Set-XdrEndpointDeviceTag @p -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+[PSCustomObject]@{ Kind = 'TagsSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+        $problems = @(@(@($result.Output | Where-Object { $_.Kind -eq 'TagsSet' }).Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        $after = @(Read-DeviceTags -Ids $ids)
+        $notOk = @($after | Where-Object { $tags = @($_.User); $_.Error -or @($add | Where-Object { $tags -notcontains $_ }).Count -or @($remove | Where-Object { $tags -contains $_ }).Count })
+        if ($notOk.Count -or $problems.Count) {
+            $text = "$($ids.Count - $notOk.Count) of $($ids.Count) device(s) have the wanted tags."
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'Device Tags' 'Warning' | Out-Null
+        } else {
+            $txtTagsAdd.Text = ''; $txtTagsRemove.Text = ''
+            $txtStatus.Text = "Tags changed and verified on $($ids.Count) device(s)."
+            Show-Message "The tags of $($ids.Count) device(s) were changed and read back." 'Device Tags' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tags' 'Error' | Out-Null } }
+})
+
+# ---------- Defender for Identity action account ----------
+$script:MdiState = $null
+
+function Read-MdiAccount {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the Defender for Identity action account...' -Body @'
+$c = Get-XdrIdentityConfigurationRemediationActionAccount -Force -ErrorAction Stop
+[PSCustomObject]@{ Kind = 'Mdi'; LocalSystem = $c.IsRemediationWithLocalSystemEnabled; Accounts = (ConvertTo-Json -InputObject @($c.RemediationAccounts | Where-Object { $_ }) -Depth 5 -Compress) }
+'@
+        $item = Get-WorkerItem $result 'Mdi' 'Reading the Defender for Identity action account'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The Defender for Identity setting could not be read. Is Defender for Identity active in this tenant, and does your account have access to it?`n`nMessage: $message"
+    }
+    if ($item.LocalSystem -isnot [bool]) { throw "The portal did not say which account is used (answer: '$($item.LocalSystem)'). Is Defender for Identity active in this tenant?" }
+    # never show anything that looks like a secret
+    $accounts = @(ConvertFrom-JsonArray $item.Accounts | ForEach-Object { $a = $_; foreach ($name in @($a.PSObject.Properties.Name)) { if ($name -match 'password|secret|credential') { $a.PSObject.Properties.Remove($name) } }; $a })
+    $script:MdiState = @{ LocalSystem = [bool]$item.LocalSystem; Accounts = $accounts }
+    if ($item.LocalSystem) { Set-Value $lblMdiMode 'Local System account of the sensor' 'Neutral' } else { Set-Value $lblMdiMode 'Dedicated account' 'Neutral' }
+    if ($item.LocalSystem) { Set-Value $lblMdiAccounts 'Not used (Local System)' 'Muted' }
+    elseif ($accounts.Count) { Set-Value $lblMdiAccounts "$($accounts.Count) account(s)" 'Good' }
+    else { Set-Value $lblMdiAccounts 'None registered: response actions will fail' 'Bad' }
+    $rows = @(ConvertTo-FlatRows $accounts)
+    $dgMdiAccounts.ItemsSource = $rows
+    $dgMdiAccounts.Visibility = if ($rows.Count) { 'Visible' } else { 'Collapsed' }
+    $rbMdiLocalSystem.IsEnabled = $true; $rbMdiDedicated.IsEnabled = $true
+    $rbMdiLocalSystem.IsChecked = [bool]$item.LocalSystem; $rbMdiDedicated.IsChecked = -not [bool]$item.LocalSystem
+    $btnMdiApply.IsEnabled = $true
+    $txtMdiInfo.Text = "Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+$btnMdiRead.Add_Click({
+    try { Read-MdiAccount }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Action Account' 'Error' | Out-Null } }
+})
+
+$btnMdiApply.Add_Click({
+    try {
+        if (-not $script:MdiState) { throw 'Read the current setting first.' }
+        $useLocal = [bool]$rbMdiLocalSystem.IsChecked
+        if ($useLocal -eq $script:MdiState.LocalSystem) { Show-Message 'This is already the current setting; nothing was changed.' 'MDI Action Account' | Out-Null; return }
+        $question = if ($useLocal) {
+            "Use the Local System account of the sensor for Defender for Identity response actions?`n`nTenant: $($script:Connection.TenantId)"
+        } else {
+            "Use a dedicated account for Defender for Identity response actions?`n`nTenant: $($script:Connection.TenantId)`n`nRegister the account (preferably a gMSA) in the portal under Settings > Identities > Manage action accounts. Until it is registered, response actions such as disabling a user will fail."
+        }
+        if ((Show-Message $question 'MDI Action Account' 'Warning' 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status 'Changing the Defender for Identity action account...' -Params '$UseLocal' -Arguments @($useLocal) -Body @'
+$e = @()
+$null = Set-XdrIdentityConfigurationRemediationActionAccount -UseLocalSystem ([bool]$UseLocal) -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+[PSCustomObject]@{ Kind = 'MdiSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+        $problems = @(@(@($result.Output | Where-Object { $_.Kind -eq 'MdiSet' }).Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdiAccount
+        if ($script:MdiState.LocalSystem -ne $useLocal -or $problems.Count) {
+            $text = 'The setting was not changed.'
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'MDI Action Account' 'Warning' | Out-Null
+        } else { Show-Message 'The setting was changed and read back.' 'MDI Action Account' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Action Account' 'Error' | Out-Null } }
+})
+
+# ==================== EMAIL AND COLLABORATION (Exchange Online) ====================
+# Creates anti-phishing, anti-spam, anti-malware, Safe Attachments and Safe Links policies with the ExchangeOnlineManagement
+# module, in its own runspace. Every action first checks that the Exchange session still belongs to the tenant on screen.
+$script:ExoCommands = @('Get-AcceptedDomain', 'Get-AtpPolicyForO365', 'Set-AtpPolicyForO365') + @(
+    foreach ($noun in 'AntiPhish', 'HostedContentFilter', 'HostedOutboundSpamFilter', 'MalwareFilter', 'SafeAttachment', 'SafeLinks') {
+        foreach ($verb in 'Get', 'New', 'Remove') { "$verb-$($noun)Policy"; "$verb-$($noun)Rule" }
+    })
+
+$script:ExoGuard = @'
+function Assert-ExoTenant([string]$Expected) {
+    $connection = @(Get-ConnectionInformation | Where-Object { "$($_.State)" -eq 'Connected' -and -not $_.IsEopSession })[0]
+    if (-not $connection) { throw 'EXO-NOT-CONNECTED' }
+    if ($Expected -and "$($connection.TenantID)" -ne $Expected) { throw "TENANT-MISMATCH|$($connection.TenantID)" }
+}
+'@
+
+function Update-ExoModuleStatus {
+    $btnExoInstall.Visibility = 'Collapsed'
+    if ($ExoModulePath) { Set-Value $lblExoModule "Using the module at $ExoModulePath" 'Warn'; return }
+    $newest = Get-Module -ListAvailable -Name ExchangeOnlineManagement | Sort-Object Version -Descending | Select-Object -First 1
+    if ($newest -and $newest.Version -ge [version]$MinimumExoVersion) {
+        Set-Value $lblExoModule "Installed (version $($newest.Version))" 'Good'
+        $chkExoNoWam.IsEnabled = ($newest.Version -ge [version]'3.7.2')
+        $chkExoNoWam.ToolTip = if ($chkExoNoWam.IsEnabled) { 'Use this when the Windows sign-in window does not appear or fails.' } else { "Needs module version 3.7.2 or later (installed: $($newest.Version)). Update the module with: Update-Module ExchangeOnlineManagement" }
+    } else {
+        Set-Value $lblExoModule $(if ($newest) { "Version $($newest.Version) is too old; $MinimumExoVersion or later is needed." } else { 'Not installed' }) 'Bad'
+        $btnExoInstall.Visibility = 'Visible'
+    }
+}
+
+# Shows the Exchange connection on the sign-in page and on the five policy pages
+function Update-ExoStatus {
+    $c = $script:ExoConnection
+    $btnExoDisconnect.IsEnabled = [bool]$c
+    if ($c) {
+        Set-Value $lblExoStatus 'Connected' 'Good'
+        Set-Value $lblExoUser $c.UserName; Set-Value $lblExoTenant $c.TenantId
+        if ($c.Mdo) { Set-Value $lblExoMdo 'Available' 'Good' } else { Set-Value $lblExoMdo 'Not available (Exchange Online Protection only)' 'Warn' }
+        $txtExoDomains.Text = if (@($c.Domains).Count) { @($c.Domains) -join ', ' } else { '(none found)' }
+    } else {
+        Set-Value $lblExoStatus 'Not connected' 'Muted'
+        foreach ($label in $lblExoUser, $lblExoTenant, $lblExoMdo) { Set-Value $label 'N/A' 'Muted' }
+        $txtExoDomains.Text = 'N/A'
+    }
+    foreach ($key in $script:MdoPages.Keys) {
+        $banner = Get-Variable -Name "txtMdo$($key)Connection" -ValueOnly
+        if ($c) {
+            $banner.Text = "Connected as $($c.UserName)  |  tenant $($c.TenantId)" + $(if (-not $c.Mdo) { '  |  no Defender for Office 365 licence: its settings are left out' } else { '' })
+            $banner.Foreground = if ($c.Mdo -or -not ($script:MdoPages[$key].Parts | Where-Object { $_.NeedsMdo -and $_.Id -eq 'Main' })) { '#0E700E' } else { '#8A5A00' }
+            $domains = Get-Variable -Name "txtMdo$($key)Domains" -ValueOnly
+            if (-not $domains.Text.Trim()) { $domains.Text = @($c.Domains) -join ', ' }
+        } else {
+            $banner.Text = 'Not connected. Sign in on the Exchange Sign-in page first.'
+            $banner.Foreground = '#B10E1C'
+        }
+    }
+    # a loaded policy file was checked in the previous session; those checks no longer apply
+    foreach ($key in @($script:MdoImports.Keys)) {
+        foreach ($item in $script:MdoImports[$key].Items) { $item.Check = '' }
+        $script:MdoImports[$key].TenantDone = $false
+        Show-MdoImport $key
+    }
+}
+
+# Warns when the Exchange session is on another tenant than the Defender portal or Intune sessions
+function Get-ExoTenantWarning {
+    param([string]$TenantId)
+    $others = @()
+    if ($script:Connection -and $script:Connection.TenantId -and $script:Connection.TenantId -ne $TenantId) { $others += "the Defender portal pages ($($script:Connection.TenantId))" }
+    $graphTenant = if ($script:Graph -and $script:Graph.Claims) { "$($script:Graph.Claims.tid)" } else { '' }
+    if ($graphTenant -and $graphTenant -ne $TenantId) { $others += "the Intune pages ($graphTenant)" }
+    if ($others.Count) { return "`n`nWARNING: $($others -join ' and ') are connected to another tenant. Check that this goes to the right customer." }
+    return ''
+}
+
+# Runs an action in the Exchange session, after checking the tenant in the same call
+function Invoke-ExoAction {
+    param([string]$Status, [string]$Params = '', [string]$Body, [object[]]$Arguments = @())
+    if (-not $script:ExoConnection) { throw 'Sign in to Exchange Online on the Exchange Sign-in page first.' }
+    $paramList = if ($Params) { "`$ExpectedTenant, $Params" } else { '$ExpectedTenant' }
+    $workerScript = "param($paramList)`n$($script:ExoGuard)`nAssert-ExoTenant `$ExpectedTenant`n$Body"
+    $result = $null; $failure = ''
+    try { $result = Invoke-Worker -Session Exo -Status $Status -Script $workerScript -Arguments (@($script:ExoConnection.TenantId) + $Arguments) }
+    catch { $failure = "$($_.Exception.Message)" }
+    $all = "$failure $(if ($result) { @($result.Errors) -join ' ' })"
+    $mismatch = [regex]::Match($all, 'TENANT-MISMATCH\|(\S+)')
+    if ($mismatch.Success -or $all -match 'EXO-NOT-CONNECTED') {
+        $expected = $script:ExoConnection.TenantId
+        Reset-ExoWorker; Update-ExoStatus
+        if ($mismatch.Success) { throw "The Exchange session now belongs to tenant $($mismatch.Groups[1].Value), not $expected. Nothing was changed and the session was closed. Sign in again." }
+        throw 'The Exchange Online session has ended (for example because the sign-in expired). Nothing was changed. Sign in again on the Exchange Sign-in page.'
+    }
+    if ($failure) { throw $failure }
+    return $result
+}
+
+$btnExoInstall.Add_Click({
+    try {
+        if ((Show-Message "Install the ExchangeOnlineManagement module from the PowerShell Gallery for your user account?`n`nThis runs: Install-Module ExchangeOnlineManagement -Scope CurrentUser" 'Install Module' 'Question' 'YesNo') -ne 'Yes') { return }
+        Set-Busy $true 'Installing the ExchangeOnlineManagement module...'
+        Install-Module -Name ExchangeOnlineManagement -Scope CurrentUser -Repository PSGallery -Force -ErrorAction Stop
+        Set-Busy $false
+        Show-Message 'The module was installed.' 'Install Module' | Out-Null
+    }
+    catch { Set-Busy $false; Show-Message "The module could not be installed:`n`n$($_.Exception.Message)" 'Install Module' 'Error' | Out-Null }
+    Update-ExoModuleStatus
+})
+
+$btnExoConnect.Add_Click({
+    try {
+        $user = $txtExoUser.Text.Trim(); $delegated = $txtExoDelegated.Text.Trim()
+        if ($user -and $user -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw 'Enter the user name as an address such as admin@customer.com, or leave it empty.' }
+        if ($delegated -and $delegated -notmatch '^([0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[A-Za-z0-9-]+\.onmicrosoft\.com)$') { throw "Enter the customer tenant as its tenant ID or its .onmicrosoft.com domain, or leave it empty." }
+        if (-not (Get-ExoModuleManifestPath)) { throw "The ExchangeOnlineManagement module (version $MinimumExoVersion or later) is not installed. Use the Install button above first." }
+        if ($script:ExoConnection) {
+            if ((Show-Message "You are signed in to Exchange Online for tenant $($script:ExoConnection.TenantId).`n`nSign out and sign in again?" 'Exchange Sign-in' 'Question' 'YesNo') -ne 'Yes') { return }
+        }
+        Reset-ExoWorker; Update-ExoStatus
+        $result = Invoke-Worker -Session Exo -Status 'Waiting for the Exchange Online sign-in...' -AllowCancel -Arguments @($user, $delegated, [bool]$chkExoNoWam.IsChecked, [string[]]$script:ExoCommands) -Script @'
+param($Upn, $Delegated, $NoWam, $Commands)
+$p = @{ ShowBanner = $false; ErrorAction = 'Stop'; CommandName = $Commands }
+if ($Upn) { $p.UserPrincipalName = $Upn }
+if ($Delegated) { $p.DelegatedOrganization = $Delegated }
+$noWamSupported = (Get-Command Connect-ExchangeOnline).Parameters.ContainsKey('DisableWAM')
+if ($NoWam -and $noWamSupported) { $p.DisableWAM = $true }
+$null = Connect-ExchangeOnline @p
+$connection = @(Get-ConnectionInformation | Where-Object { "$($_.State)" -eq 'Connected' -and -not $_.IsEopSession })[0]
+$domains = @(Get-AcceptedDomain -ErrorAction Stop | ForEach-Object { "$($_.DomainName)" } | Where-Object { $_ })
+[PSCustomObject]@{ Kind = 'ExoConnected'; UserName = "$($connection.UserPrincipalName)"; TenantId = "$($connection.TenantID)"; Mdo = [bool](Get-Command New-SafeLinksPolicy -ErrorAction SilentlyContinue); Domains = $domains; NoWamUsed = [bool]($NoWam -and $noWamSupported) }
+'@
+        $info = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'ExoConnected' })[-1]
+        if (-not $info -or -not $info.TenantId) {
+            Reset-ExoWorker
+            $messages = @($result.Errors | Select-Object -First 4)
+            throw 'The Exchange Online sign-in did not complete.' + $(if ($messages.Count) { "`n`nMessage:`n - " + ($messages -join "`n - ") } else { '' })
+        }
+        if ($delegated -match '^[0-9a-fA-F-]{36}$' -and $info.TenantId -ne $delegated) { Reset-ExoWorker; throw "You asked for customer tenant $delegated, but the session belongs to tenant $($info.TenantId). The session was closed." }
+        $script:ExoConnection = @{ UserName = $info.UserName; TenantId = $info.TenantId; Mdo = [bool]$info.Mdo; Domains = @($info.Domains) }
+        Update-ExoStatus
+        $Form.Activate() | Out-Null
+        $txtStatus.Text = "Connected to Exchange Online for tenant $($info.TenantId)."
+        $warning = Get-ExoTenantWarning $info.TenantId
+        if ($warning) { Show-Message ("Connected to Exchange Online for tenant $($info.TenantId)." + $warning) 'Exchange Sign-in' 'Warning' | Out-Null }
+    }
+    catch {
+        $script:ExoConnection = $null; Update-ExoStatus
+        $message = "$($_.Exception.Message)"
+        if ($message -match 'WAM|broker|window handle|parent window' -and $chkExoNoWam.IsEnabled -and -not $chkExoNoWam.IsChecked) { $message += "`n`nThe Windows sign-in window failed. Tick 'Sign in through the browser instead of the Windows sign-in window' and try again." }
+        elseif ($message -match 'WAM|broker|window handle|parent window' -and -not $chkExoNoWam.IsEnabled) { $message += "`n`nThe Windows sign-in window failed. Update the module (Update-Module ExchangeOnlineManagement) to version 3.7.2 or later; the tool can then sign in through the browser instead." }
+        if (-not $script:Closing) { Show-Message $message 'Exchange Sign-in' 'Error' | Out-Null }
+    }
+})
+
+$btnExoDisconnect.Add_Click({
+    Reset-ExoWorker; Update-ExoStatus
+    $txtStatus.Text = 'Signed out of Exchange Online.'
+})
+$btnMenuExo.Add_Click({ Update-ExoModuleStatus })
+
+# ---------- the settings of each page (Microsoft's Standard and Strict recommendations) ----------
+function Split-InputList { param([string]$Text) return @("$Text" -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique) }
+
+# The options of a page, read from its controls
+function Get-MdoOptions {
+    param([string]$Key)
+    $options = @{}
+    foreach ($option in $script:MdoPages[$Key].Options) {
+        if ($option.Kind -eq 'Check') { $options[$option.Id] = [bool](Get-Variable -Name "chkMdo$Key$($option.Id)" -ValueOnly).IsChecked }
+        else { $options[$option.Id] = (Get-Variable -Name "txtMdo$Key$($option.Id)" -ValueOnly).Text.Trim() }
+    }
+    return $options
+}
+
+# Settings as rows: Part (Main/Outbound/Tenant), Param, Value, Why, Mdo (needs Defender for Office 365)
+function Get-MdoSettings {
+    param([string]$Key, [string]$Level, [hashtable]$Options)
+    $strict = $Level -eq 'Strict'
+    $rows = New-Object System.Collections.ArrayList
+    $add = { param($Part, $Param, $Value, $Why, [bool]$Mdo = $false) [void]$rows.Add([PSCustomObject]@{ Part = $Part; Param = $Param; Value = $Value; Why = $Why; Mdo = $Mdo }) }
+    $notify = if ($strict) { 'DefaultFullAccessWithNotificationPolicy' } else { 'DefaultFullAccessPolicy' }
+    $junkOrQuarantine = if ($strict) { 'Quarantine' } else { 'MoveToJmf' }
+    switch ($Key) {
+        'Phish' {
+            & $add Main EnableSpoofIntelligence $true 'Detects senders that spoof your or other domains.'
+            & $add Main AuthenticationFailAction $junkOrQuarantine 'What happens to messages from spoofed senders that spoof intelligence blocks.'
+            & $add Main SpoofQuarantineTag $notify 'Quarantine policy for spoof detections.'
+            & $add Main HonorDmarcPolicy $true "Follows the sender domain's DMARC policy (p=quarantine or p=reject) for spoofed messages."
+            & $add Main DmarcQuarantineAction 'Quarantine' 'Action for spoofed messages whose domain has p=quarantine.'
+            & $add Main DmarcRejectAction 'Reject' 'Action for spoofed messages whose domain has p=reject.'
+            & $add Main EnableFirstContactSafetyTips $true 'Warns users the first time they receive mail from a sender.'
+            & $add Main EnableUnauthenticatedSender $true 'Shows a question mark on the photo of unauthenticated senders in Outlook.'
+            & $add Main EnableViaTag $true "Shows 'via' when the From domain differs from the signing domain."
+            & $add Main PhishThresholdLevel $(if ($strict) { 4 } else { 3 }) 'How aggressively machine learning treats messages as phishing (3 = more aggressive, 4 = most aggressive).' $true
+            & $add Main EnableMailboxIntelligence $true "Learns each user's normal contacts to detect impersonation." $true
+            & $add Main EnableMailboxIntelligenceProtection $true 'Acts on impersonation detected by mailbox intelligence.' $true
+            & $add Main MailboxIntelligenceProtectionAction $junkOrQuarantine 'Action for impersonated users found by mailbox intelligence.' $true
+            & $add Main MailboxIntelligenceQuarantineTag $notify 'Quarantine policy for mailbox intelligence detections.' $true
+            & $add Main EnableOrganizationDomainsProtection $true 'Protects all domains you own against impersonation.' $true
+            & $add Main TargetedDomainProtectionAction 'Quarantine' 'Action for messages that impersonate a protected domain.' $true
+            & $add Main TargetedDomainQuarantineTag 'DefaultFullAccessWithNotificationPolicy' 'Quarantine policy for domain impersonation.' $true
+            & $add Main EnableSimilarDomainsSafetyTips $true 'Safety tip for domain impersonation.' $true
+            & $add Main EnableSimilarUsersSafetyTips $true 'Safety tip for user impersonation.' $true
+            & $add Main EnableUnusualCharactersSafetyTips $true 'Safety tip for unusual characters in the sender name.' $true
+            $users = @(Split-InputList $Options.Users | ForEach-Object { if ($_ -match ';') { $_ } else { "$_;$_" } })
+            if ($users.Count) {
+                & $add Main EnableTargetedUserProtection $true 'Protects the listed users against impersonation.' $true
+                & $add Main TargetedUsersToProtect ([string[]]$users) 'Key people (Name;address) that attackers are likely to impersonate.' $true
+                & $add Main TargetedUserProtectionAction 'Quarantine' 'Action for messages that impersonate a protected user.' $true
+                & $add Main TargetedUserQuarantineTag 'DefaultFullAccessWithNotificationPolicy' 'Quarantine policy for user impersonation.' $true
+            }
+            $domains = @(Split-InputList $Options.PartnerDomains)
+            if ($domains.Count) {
+                & $add Main EnableTargetedDomainsProtection $true 'Protects the listed partner domains against impersonation.' $true
+                & $add Main TargetedDomainsToProtect ([string[]]$domains) 'Domains you do not own but often work with.' $true
+            }
+        }
+        'Spam' {
+            & $add Main BulkThreshold $(if ($strict) { 5 } else { 6 }) 'Bulk complaint level from which bulk mail is treated as spam (lower = stricter).'
+            & $add Main MarkAsSpamBulkMail 'On' 'Bulk mail above the threshold is handled as spam.'
+            & $add Main SpamAction $junkOrQuarantine 'Action for spam.'
+            & $add Main SpamQuarantineTag $notify 'Quarantine policy for spam.'
+            & $add Main HighConfidenceSpamAction 'Quarantine' 'Action for high confidence spam.'
+            & $add Main HighConfidenceSpamQuarantineTag 'DefaultFullAccessWithNotificationPolicy' 'Quarantine policy for high confidence spam.'
+            & $add Main PhishSpamAction 'Quarantine' 'Action for phishing.'
+            & $add Main PhishQuarantineTag 'DefaultFullAccessWithNotificationPolicy' 'Quarantine policy for phishing.'
+            & $add Main HighConfidencePhishAction 'Quarantine' 'Action for high confidence phishing.'
+            & $add Main HighConfidencePhishQuarantineTag 'AdminOnlyAccessPolicy' 'Only admins can release high confidence phishing.'
+            & $add Main BulkSpamAction $junkOrQuarantine 'Action for bulk mail above the threshold.'
+            & $add Main BulkQuarantineTag $notify 'Quarantine policy for bulk mail.'
+            & $add Main QuarantineRetentionPeriod 30 'Days that quarantined messages are kept.'
+            & $add Main InlineSafetyTipsEnabled $true 'Shows spam safety tips in messages.'
+            & $add Main PhishZapEnabled $true 'Zero-hour auto purge removes phishing that is detected after delivery.'
+            & $add Main SpamZapEnabled $true 'Zero-hour auto purge removes spam that is detected after delivery.'
+            if ($Options.Outbound) {
+                & $add Outbound RecipientLimitExternalPerHour $(if ($strict) { 400 } else { 500 }) 'Maximum external recipients per user per hour.'
+                & $add Outbound RecipientLimitInternalPerHour $(if ($strict) { 800 } else { 1000 }) 'Maximum internal recipients per user per hour.'
+                & $add Outbound RecipientLimitPerDay $(if ($strict) { 800 } else { 1000 }) 'Maximum recipients per user per day.'
+                & $add Outbound ActionWhenThresholdReached 'BlockUser' 'A user who exceeds a limit cannot send mail until an admin releases the user.'
+                & $add Outbound AutoForwardingMode $(if ($Options.BlockForwarding) { 'Off' } else { 'Automatic' }) $(if ($Options.BlockForwarding) { 'Automatic forwarding to external addresses is blocked (a common way to steal mail).' } else { 'Automatic forwarding is left to the system default.' })
+            }
+        }
+        'Malware' {
+            & $add Main EnableFileFilter $true 'The common attachments filter blocks risky file types (the default list of Microsoft).'
+            & $add Main FileTypeAction 'Reject' 'Messages with a blocked file type are rejected with a non-delivery report.'
+            & $add Main ZapEnabled $true 'Zero-hour auto purge removes malware that is detected after delivery.'
+            & $add Main QuarantineTag 'AdminOnlyAccessPolicy' 'Only admins can release messages with malware.'
+            if ($Options.AdminAddress) {
+                & $add Main EnableInternalSenderAdminNotifications $true 'Notifies an admin about undelivered messages from internal senders.'
+                & $add Main InternalSenderAdminAddress $Options.AdminAddress 'The admin who is notified.'
+            }
+        }
+        'SafeAttach' {
+            & $add Main Enable $true 'Safe Attachments scanning is on.' $true
+            & $add Main Action 'Block' 'Messages with malicious attachments are blocked.' $true
+            & $add Main QuarantineTag 'AdminOnlyAccessPolicy' 'Only admins can release blocked messages.' $true
+            & $add Main Redirect $false 'No redirect (only used with the Monitor action).' $true
+            if ($Options.SpoTeams) { & $add Tenant EnableATPForSPOTeamsODB $true 'Files in SharePoint, OneDrive and Teams are checked too (tenant-wide setting).' $true }
+        }
+        'SafeLinks' {
+            & $add Main EnableSafeLinksForEmail $true 'Links in email are checked when they are clicked.' $true
+            & $add Main EnableForInternalSenders $true 'Also for mail between users of the organisation.' $true
+            & $add Main ScanUrls $true 'Real-time scanning of suspicious links and links to files.' $true
+            & $add Main DeliverMessageAfterScan $true 'Messages are delivered only after the link scan is done.' $true
+            & $add Main DisableUrlRewrite $false 'Links are rewritten so they can be checked at click time.' $true
+            & $add Main EnableSafeLinksForTeams $true 'Links in Teams are checked when they are clicked.' $true
+            & $add Main EnableSafeLinksForOffice $true 'Links in Office apps are checked when they are clicked.' $true
+            & $add Main TrackClicks $true 'Clicks are recorded for investigation.' $true
+            & $add Main AllowClickThrough $false 'Users cannot click through to a site that was found to be malicious.' $true
+            $urls = @(Split-InputList $Options.DoNotRewrite)
+            if ($urls.Count) { & $add Main DoNotRewriteUrls ([string[]]$urls) 'These URLs are not rewritten.' $true }
+        }
+    }
+    return $rows
+}
+
+function Format-MdoValue { param($Value) if ($Value -is [bool]) { if ($Value) { 'On' } else { 'Off' } } elseif ($Value -is [array]) { @($Value) -join ', ' } else { "$Value" } }
+
+# Everything the page would create: checks the input and returns @{ Name; Level; Domains; Enabled; Parts; Settings }
+function Get-MdoRequest {
+    param([string]$Key)
+    $page = $script:MdoPages[$Key]
+    $name = (Get-Variable -Name "txtMdo$($Key)Name" -ValueOnly).Text.Trim()
+    if (-not $name) { throw 'Enter a name for the policy.' }
+    if ($name -match '[\\%&*+/=?{}|<>();:\[\],"]') { throw 'The policy name cannot contain these characters: \ % & * + / = ? { } | < > ( ) ; : [ ] , "' }
+    if ($name.Length -gt 50) { throw 'Use a policy name of at most 50 characters.' }
+    $level = "$((Get-Variable -Name "cmbMdo$($Key)Profile" -ValueOnly).SelectedItem.Tag)"
+    $domains = @(Split-InputList (Get-Variable -Name "txtMdo$($Key)Domains" -ValueOnly).Text)
+    if ($domains.Count -eq 0) { throw 'Enter at least one domain the policy applies to.' }
+    $bad = @($domains | Where-Object { $_ -notmatch '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$' })
+    if ($bad.Count) { throw "These are not valid domain names: $($bad -join ', ')" }
+    $options = Get-MdoOptions $Key
+    if ($Key -eq 'Malware' -and $options.AdminAddress -and $options.AdminAddress -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw 'Enter the admin to notify as an email address, or leave it empty.' }
+    if ($Key -eq 'Phish') {
+        $badUsers = @(Split-InputList $options.Users | Where-Object { ($_ -split ';')[-1] -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$' })
+        if ($badUsers.Count) { throw "Enter users to protect as Name;address (for example Jane Doe;jane@contoso.com). Not valid: $($badUsers -join ', ')" }
+    }
+    $settings = @(Get-MdoSettings $Key $level $options)
+    $enabled = [bool](Get-Variable -Name "chkMdo$($Key)Enable" -ValueOnly).IsChecked
+    $parts = foreach ($part in $page.Parts) {
+        if ($part.OnlyIf -and -not $options[$part.OnlyIf]) { continue }
+        $params = @{}
+        foreach ($row in @($settings | Where-Object { $_.Part -eq $part.Id })) { $params[$row.Param] = $row.Value }
+        @{ Id = $part.Id; Label = $part.Label; Kind = $(if ($part.Kind) { $part.Kind } else { 'PolicyRule' }); Noun = $part.Noun; RulePolicyParam = $part.RulePolicyParam; Scope = $part.Scope
+           Name = $name + $(if ($part.NameSuffix) { $part.NameSuffix } else { '' }); Params = $params; Domains = [string[]]$domains; Enabled = $enabled
+           SetCmdlet = $part.SetCmdlet; GetCmdlet = $part.GetCmdlet; NeedsMdo = [bool]$part.NeedsMdo }
+    }
+    return @{ Name = $name; Level = $level; Domains = $domains; Enabled = $enabled; Parts = @($parts); Settings = $settings; Options = $options }
+}
+
+function Show-MdoPreview {
+    param([string]$Key)
+    $request = Get-MdoRequest $Key
+    $mdo = if ($script:ExoConnection) { $script:ExoConnection.Mdo } else { $true }
+    $partLabels = @{}; foreach ($part in $request.Parts) { $partLabels[$part.Id] = "$($part.Label): $($part.Name)" }
+    $rows = @($request.Settings | Where-Object { $partLabels.ContainsKey($_.Part) } | ForEach-Object {
+        [PSCustomObject]@{ Part = $partLabels[$_.Part]; Setting = $_.Param; Value = (Format-MdoValue $_.Value)
+            Status = $(if ($_.Mdo -and -not $mdo) { 'Left out: needs Defender for Office 365' } elseif ($_.Mdo) { 'OK (Defender for Office 365)' } else { 'OK' }); Why = $_.Why }
+    })
+    $rows += @($request.Parts | Where-Object { $_.Kind -eq 'PolicyRule' } | ForEach-Object {
+        [PSCustomObject]@{ Part = "$($_.Label): $($_.Name)"; Setting = "Rule: $($_.Scope)"; Value = ($_.Domains -join ', '); Status = $(if ($_.Enabled) { 'Turned on' } else { 'Turned off (turn it on after review)' }); Why = 'The rule decides who the policy applies to.' }
+    })
+    Show-IntuneGridWindow -Title "$($script:MdoPages[$Key].Title) Policy ($($request.Level))" -Subtitle "$($rows.Count) settings. Values from Microsoft's recommended $($request.Level) settings." -Rows $rows
+}
+
+# Creates the policies and rules of a page in the tenant; the worker refuses when a name is already used
+$script:MdoCreateBody = @'
+function Test-SameValue($Wanted, $Actual) {
+    if ($Wanted -is [array]) { return ((@($Wanted | ForEach-Object { "$_".ToLower() } | Sort-Object) -join '|') -eq (@($Actual | ForEach-Object { "$_".ToLower() } | Sort-Object) -join '|')) }
+    return ("$Wanted" -eq "$Actual")
+}
+$existing = @()
+foreach ($part in $Parts) {
+    if ($part.Kind -ne 'PolicyRule') { continue }
+    if (Get-Command "Get-$($part.Noun)Policy" -ErrorAction SilentlyContinue) {
+        if (@(& "Get-$($part.Noun)Policy" | Where-Object { "$($_.Name)" -eq $part.Name }).Count) { $existing += "policy '$($part.Name)'" }
+        if (@(& "Get-$($part.Noun)Rule" | Where-Object { "$($_.Name)" -eq $part.Name }).Count) { $existing += "rule '$($part.Name)'" }
+    }
+}
+if ($existing.Count) { [PSCustomObject]@{ Kind = 'MdoExists'; Items = $existing }; return }
+foreach ($part in $Parts) {
+    $result = [ordered]@{ Kind = 'MdoResult'; Id = $part.Id; Label = $part.Label; Name = $part.Name; Status = ''; Message = ''; RuleState = ''; Skipped = @(); Differences = @() }
+    if ($part.Kind -eq 'Tenant') {
+        $command = Get-Command $part.SetCmdlet -ErrorAction SilentlyContinue
+        if (-not $command) { $result.Status = 'Skipped'; $result.Message = 'Not available in this tenant (needs Defender for Office 365).'; [PSCustomObject]$result; continue }
+        try {
+            $tenantParams = $part.Params
+            $null = & $part.SetCmdlet @tenantParams -ErrorAction Stop
+            $now = & $part.GetCmdlet -ErrorAction Stop | Select-Object -First 1
+            $result.Differences = @(foreach ($key in $part.Params.Keys) { if (-not (Test-SameValue $part.Params[$key] $now.$key)) { "$key (wanted $($part.Params[$key]), is $($now.$key))" } })
+            $result.Status = 'Set'
+        } catch { $result.Status = 'Failed'; $result.Message = "$($_.Exception.Message)" }
+        [PSCustomObject]$result; continue
+    }
+    $newPolicy = "New-$($part.Noun)Policy"; $newRule = "New-$($part.Noun)Rule"
+    $command = Get-Command $newPolicy -ErrorAction SilentlyContinue
+    if (-not $command) { $result.Status = 'Skipped'; $result.Message = 'Not available in this tenant (needs Defender for Office 365).'; [PSCustomObject]$result; continue }
+    # settings this tenant does not offer (for example Defender for Office 365 settings without that licence) are left out
+    $use = @{}
+    foreach ($key in $part.Params.Keys) { if ($command.Parameters.ContainsKey($key)) { $use[$key] = $part.Params[$key] } else { $result.Skipped += $key } }
+    $result.Skipped = @($result.Skipped | Sort-Object)
+    try { $null = & $newPolicy -Name $part.Name @use -ErrorAction Stop }
+    catch { $result.Status = 'Failed'; $result.Message = "The policy could not be created: $($_.Exception.Message)"; [PSCustomObject]$result; continue }
+    $ruleArgs = @{ Name = $part.Name; ($part.RulePolicyParam) = $part.Name; ($part.Scope) = [string[]]$part.Domains; Enabled = [bool]$part.Enabled; ErrorAction = 'Stop' }
+    try { $null = & $newRule @ruleArgs }
+    catch {
+        $message = "The rule could not be created: $($_.Exception.Message)"
+        try { & "Remove-$($part.Noun)Policy" -Identity $part.Name -Confirm:$false -ErrorAction Stop; $message += ' The policy was removed again, so nothing was left behind.' }
+        catch { $message += " The policy '$($part.Name)' could not be removed again ($($_.Exception.Message)); remove it in the Defender portal." }
+        $result.Status = 'Failed'; $result.Message = $message; [PSCustomObject]$result; continue
+    }
+    $policy = & "Get-$($part.Noun)Policy" -Identity $part.Name -ErrorAction SilentlyContinue
+    $rule = & "Get-$($part.Noun)Rule" -Identity $part.Name -ErrorAction SilentlyContinue
+    $result.Differences = @(foreach ($key in $use.Keys) { if (-not (Test-SameValue $use[$key] $policy.$key)) { "$key (wanted $(@($use[$key]) -join ', '), is $(@($policy.$key) -join ', '))" } })
+    $result.RuleState = "$($rule.State)"
+    $result.Status = 'Created'
+    [PSCustomObject]$result
+}
+'@
+
+function Invoke-MdoCreate {
+    param([string]$Key)
+    $page = $script:MdoPages[$Key]
+    $request = Get-MdoRequest $Key
+    if (-not $script:ExoConnection) { throw 'Sign in to Exchange Online on the Exchange Sign-in page first.' }
+    $c = $script:ExoConnection
+    $lines = @($request.Parts | ForEach-Object { if ($_.Kind -eq 'Tenant') { " - $($_.Label): on (tenant-wide)" } else { " - $($_.Label) and rule: '$($_.Name)'" } })
+    $mdoMissing = -not $c.Mdo -and @($request.Settings | Where-Object { $_.Mdo }).Count
+    $question = "Create the $($page.Title.ToLower()) policy in this tenant?`n`nTenant: $($c.TenantId)`nSigned in as: $($c.UserName)`nProtection level: $($request.Level)`n`n" + ($lines -join "`n") +
+        "`n`nApplies to: $($request.Domains -join ', ')`nState: " + $(if ($request.Enabled) { 'turned on immediately' } else { 'turned off (turn it on after review)' }) +
+        $(if ($mdoMissing) { "`n`nThis tenant has no Defender for Office 365: the settings that need it are left out." } else { '' }) +
+        $(if (@($request.Parts | Where-Object { $_.Kind -eq 'Tenant' }).Count) { "`n`nThe SharePoint, OneDrive and Teams setting applies to the whole tenant." } else { '' }) +
+        (Get-ExoTenantWarning $c.TenantId)
+    if ((Show-Message $question "$($page.Title) Policy" 'Question' 'YesNo') -ne 'Yes') { return }
+
+    $result = Invoke-ExoAction -Status "Creating the $($page.Title.ToLower()) policy..." -Params '$Parts' -Arguments @(, [object[]]$request.Parts) -Body $script:MdoCreateBody
+    $exists = @($result.Output | Where-Object { $_.Kind -eq 'MdoExists' })[0]
+    if ($exists) { Show-Message "Nothing was created, because the tenant already has: $(@($exists.Items) -join ', ').`n`nChoose another policy name." "$($page.Title) Policy" 'Warning' | Out-Null; return }
+    $outcomes = @($result.Output | Where-Object { $_.Kind -eq 'MdoResult' })
+    if ($outcomes.Count -eq 0) {
+        $messages = @($result.Errors | Select-Object -First 4)
+        throw 'Creating the policy failed.' + $(if ($messages.Count) { "`n`nMessage:`n - " + ($messages -join "`n - ") } else { '' })
+    }
+    $text = foreach ($o in $outcomes) {
+        switch ($o.Status) {
+            'Created' { "OK: $($o.Label) '$($o.Name)' created; the rule is $(if ("$($o.RuleState)" -eq 'Enabled') { 'turned on' } else { 'turned off' })." }
+            'Set'     { "OK: $($o.Label) turned on." }
+            'Skipped' { "Skipped: $($o.Label). $($o.Message)" }
+            default   { "FAILED: $($o.Label). $($o.Message)" }
+        }
+        if (@($o.Skipped).Count) { "    Left out (not offered in this tenant): $(@($o.Skipped) -join ', ')" }
+        if (@($o.Differences).Count) { "    Read back with a different value: $(@($o.Differences) -join '; ')" }
+    }
+    $failed = @($outcomes | Where-Object { $_.Status -eq 'Failed' -or @($_.Differences).Count }).Count
+    $txtStatus.Text = "$($page.Title): $(@($outcomes | Where-Object { $_.Status -in 'Created', 'Set' }).Count) item(s) created."
+    $next = if (-not $request.Enabled -and @($outcomes | Where-Object Status -eq 'Created').Count) { "`n`nNext step: review the policy in the Defender portal (Email & collaboration > Policies & rules > Threat policies) and turn it on." } else { '' }
+    Show-Message (($text -join "`n") + $next) "$($page.Title) Policy" $(if ($failed) { 'Warning' } else { 'Information' }) | Out-Null
+}
+
+# Lists the existing policies of a page with their rules
+function Show-MdoExisting {
+    param([string]$Key)
+    $page = $script:MdoPages[$Key]
+    $parts = @($page.Parts | Where-Object { -not $_.Kind } | ForEach-Object { @{ Label = $_.Label; Noun = $_.Noun; RulePolicyParam = $_.RulePolicyParam } })
+    $result = Invoke-ExoAction -Status "Reading the $($page.Title.ToLower()) policies..." -Params '$Parts' -Arguments @(, [object[]]$parts) -Body @'
+foreach ($part in $Parts) {
+    if (-not (Get-Command "Get-$($part.Noun)Policy" -ErrorAction SilentlyContinue)) { [PSCustomObject]@{ Kind = 'MdoRow'; Type = $part.Label; Policy = '(not available in this tenant)'; Default = ''; Rule = ''; State = ''; Priority = ''; Changed = '' }; continue }
+    $rules = @(& "Get-$($part.Noun)Rule" -ErrorAction SilentlyContinue)
+    foreach ($policy in @(& "Get-$($part.Noun)Policy" -ErrorAction Stop)) {
+        $rule = @($rules | Where-Object { "$($_.($part.RulePolicyParam))" -eq "$($policy.Name)" })[0]
+        $isDefault = [bool]($policy.PSObject.Properties['IsDefault'] -and $policy.IsDefault)
+        [PSCustomObject]@{ Kind = 'MdoRow'; Type = $part.Label; Policy = "$($policy.Name)"; Default = $(if ($isDefault) { 'Yes' } else { '' })
+            Rule = $(if ($rule) { "$($rule.Name)" } elseif ($isDefault) { '(applies to everyone)' } else { '(no rule: not applied)' }); State = "$($rule.State)"; Priority = "$($rule.Priority)"; Changed = "$($policy.WhenChanged)" }
+    }
+}
+'@
+    $rows = @($result.Output | Where-Object { $_.Kind -eq 'MdoRow' } | Select-Object Type, Policy, Default, Rule, State, Priority, Changed)
+    if ($rows.Count -eq 0 -and @($result.Errors).Count) { throw "Reading the policies failed:`n - $(@($result.Errors | Select-Object -First 3) -join "`n - ")" }
+    Show-IntuneGridWindow -Title "Existing $($page.Title) Policies" -Subtitle "Tenant $($script:ExoConnection.TenantId). Policies with a lower priority number win; preset security policies win over all custom policies." -Rows $rows
+}
+
+foreach ($mdoKey in $script:MdoPages.Keys) {
+    foreach ($action in 'Preview', 'Create', 'List', 'GoToSignIn') {
+        $button = Get-Variable -Name "btnMdo$mdoKey$action" -ValueOnly
+        $button.Tag = @{ Key = $mdoKey; Action = $action }
+        $button.Add_Click({
+            param($src, $e)
+            $key = $src.Tag.Key; $title = "$($script:MdoPages[$key].Title) Policy"
+            try {
+                switch ($src.Tag.Action) {
+                    'Preview'    { Show-MdoPreview $key }
+                    'Create'     { Invoke-MdoCreate $key }
+                    'List'       { Show-MdoExisting $key }
+                    'GoToSignIn' { Switch-Panel 'Exo'; Update-ExoModuleStatus }
+                }
+            }
+            catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" $title 'Error' | Out-Null } }
+        })
+    }
+}
+
+# ---------- Your own policy: import from a file / export, on every policy page ----------
+# File format (JSON):
+#   { "type": "DefenderConfigurator.EmailPolicies", "version": 1,
+#     "policies": [ { "kind": "AntiPhish", "name": "My anti-phishing", "settings": { "PhishThresholdLevel": 3, ... },
+#                     "rule": { "domains": ["contoso.com"] } }, ... ],
+#     "tenantSettings": { "EnableATPForSPOTeamsODB": true } }
+# kind: AntiPhish, HostedContentFilter (anti-spam), HostedOutboundSpamFilter (outbound spam), MalwareFilter, SafeAttachment, SafeLinks.
+# settings: parameters of New-<kind>Policy. Each page imports only its own kinds, so one file can hold all policy types.
+# The state of a rule in the file is not used: imported rules follow the page's "Turn the policy on now" box.
+$script:MdoKinds = [ordered]@{}
+foreach ($page in $script:MdoPages.Values) { foreach ($part in $page.Parts) { if ($part.Noun) { $script:MdoKinds[$part.Noun] = @{ Label = $part.Label; RulePolicyParam = $part.RulePolicyParam; Scope = $part.Scope; NeedsMdo = [bool]$part.NeedsMdo } } } }
+$script:MdoImports = @{}    # page key -> @{ Path; Items; TenantSettings; TenantDone; Other }
+
+function Get-MdoPageKinds { param([string]$Key) return @($script:MdoPages[$Key].Parts | Where-Object { $_.Noun } | ForEach-Object { $_.Noun }) }
+function Test-MdoPageHasTenantSetting { param([string]$Key) return [bool](@($script:MdoPages[$Key].Parts | Where-Object { $_.Kind -eq 'Tenant' }).Count) }
+function Get-MdoControl { param([string]$Key, [string]$Name) return (Get-Variable -Name ($Name -f $Key) -ValueOnly) }
+
+# A setting value from a file must be a plain value or a list of plain values
+function Test-PlainValue { param($Value) if ($null -eq $Value -or $Value -is [string] -or $Value -is [bool] -or $Value -is [ValueType]) { return $true }; if ($Value -is [array]) { return -not @($Value | Where-Object { $_ -isnot [string] -and $_ -isnot [ValueType] }).Count }; return $false }
+
+# Reads and checks a policy file for one page. Policies of other pages are counted, not loaded.
+# An item that cannot be used gets a Problem and is not imported.
+function Read-MdoPolicyFile {
+    param([string]$Path, [string]$Key)
+    try { $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw "The file is not valid JSON: $($_.Exception.Message)" }
+    $policies = if ($json -is [array]) { @($json) } elseif ($json.PSObject.Properties['policies']) { @($json.policies) } else { throw "The file has no 'policies' list." }
+    if ($json -isnot [array] -and $json.PSObject.Properties['type'] -and "$($json.type)" -notlike 'DefenderConfigurator.EmailPolicies*') { throw "This is not an email policy file (type '$($json.type)')." }
+    $pageKinds = Get-MdoPageKinds $Key
+    $items = New-Object System.Collections.ArrayList
+    $other = 0
+    foreach ($entry in $policies) {
+        $kindName = "$($entry.kind)"; $name = "$($entry.name)".Trim()
+        $kind = @($script:MdoKinds.Keys | Where-Object { $_ -eq $kindName })[0]    # case-insensitive, exact module spelling
+        if ($kind -and $pageKinds -notcontains $kind) { $other++; continue }       # belongs on another page
+        $problems = @()
+        if (-not $kind) { $problems += "unknown kind '$kindName' (on this page: $($pageKinds -join ' or '))" }
+        if (-not $name) { $problems += 'no name' }
+        elseif ($name -match '[\\%&*+/=?{}|<>();:\[\],"]' -or $name.Length -gt 64) { $problems += 'the name has a character that is not allowed or is longer than 64 characters' }
+        $settings = [ordered]@{}
+        if ($entry.PSObject.Properties['settings'] -and $entry.settings) {
+            foreach ($property in $entry.settings.PSObject.Properties) {
+                if ($property.Name -in 'Name', 'Identity', 'MakeDefault', 'Confirm', 'WhatIf') { $problems += "the setting '$($property.Name)' cannot be imported"; continue }
+                if (-not (Test-PlainValue $property.Value)) { $problems += "the value of '$($property.Name)' must be text, a number, true/false or a list"; continue }
+                $settings[$property.Name] = $(if ($property.Value -is [array]) { [string[]]@($property.Value) } else { $property.Value })
+            }
+        }
+        $domains = @(); if ($entry.PSObject.Properties['rule'] -and $entry.rule -and $entry.rule.PSObject.Properties['domains']) { $domains = @($entry.rule.domains | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) }
+        if ($kind -and $name -and @($items | Where-Object { $_.Kind -eq $kind -and $_.Name -eq $name }).Count) { $problems += 'listed twice in the file' }
+        [void]$items.Add(@{ Kind = $kind; KindName = $kindName; Name = $name; Settings = $settings; FileDomains = $domains; Problem = ($problems -join '; '); Check = '' })
+    }
+    $tenantSettings = $null
+    if ((Test-MdoPageHasTenantSetting $Key) -and $json -isnot [array] -and $json.PSObject.Properties['tenantSettings'] -and $json.tenantSettings -and $json.tenantSettings.PSObject.Properties['EnableATPForSPOTeamsODB']) {
+        $tenantSettings = @{ EnableATPForSPOTeamsODB = [bool]$json.tenantSettings.EnableATPForSPOTeamsODB }
+    }
+    if ($items.Count -eq 0 -and -not $tenantSettings) {
+        throw $(if ($other -eq 1) { "The file has no $($script:MdoPages[$Key].Title.ToLower()) policies (1 policy of another type: import it on its own page)." } elseif ($other) { "The file has no $($script:MdoPages[$Key].Title.ToLower()) policies ($other policies of other types: import those on their own page)." } else { 'The file contains no policies.' })
+    }
+    return @{ Items = $items; TenantSettings = $tenantSettings; Other = $other }
+}
+
+# The domains a policy's rule gets: the domains from the file that are accepted domains here, otherwise the domains on the page
+function Get-MdoImportDomains {
+    param($Item, [string]$Key)
+    $accepted = if ($script:ExoConnection) { @($script:ExoConnection.Domains) } else { @() }
+    $fromFile = @($Item.FileDomains | Where-Object { $accepted -contains $_ })
+    if ($fromFile.Count) { return @{ Domains = $fromFile; Source = 'file' } }
+    return @{ Domains = @(Split-InputList (Get-MdoControl $Key 'txtMdo{0}Domains').Text); Source = 'page' }
+}
+
+function Show-MdoImport {
+    param([string]$Key)
+    $import = $script:MdoImports[$Key]
+    $grid = Get-MdoControl $Key 'dgMdo{0}Import'
+    if (-not $import) { $grid.ItemsSource = $null; $grid.Visibility = 'Collapsed'; return }
+    $rows = @(foreach ($item in $import.Items) {
+        $label = if ($item.Kind) { $script:MdoKinds[$item.Kind].Label } else { $item.KindName }
+        $target = Get-MdoImportDomains $item $Key
+        [PSCustomObject]@{
+            Type = $label; Name = $item.Name; Count = $item.Settings.Count
+            AppliesTo = $(if ($target.Domains.Count) { ($target.Domains -join ', ') + $(if ($target.Source -eq 'page' -and $item.FileDomains.Count) { '  (the domains in the file are not accepted here)' } else { '' }) } else { '(enter the domains above)' })
+            Status = $(if ($item.Problem) { "Cannot be imported: $($item.Problem)" } elseif ($item.Check) { $item.Check } else { 'Ready (not checked against the tenant yet)' })
+            Item = $item
+        }
+    })
+    if ($import.TenantSettings) {
+        $tenantCheck = if ($import.TenantDone) { 'Already exists in this tenant: set now' }
+                       elseif ($script:ExoConnection -and -not $script:ExoConnection.Mdo) { 'Not available in this tenant (needs Defender for Office 365)' }
+                       else { '' }
+        $rows += [PSCustomObject]@{ Type = 'Tenant setting'; Name = 'Safe Attachments for SharePoint, OneDrive and Teams'; Count = 1; AppliesTo = 'Whole tenant'
+            Status = $(if ($tenantCheck) { $tenantCheck } elseif ($import.TenantSettings.EnableATPForSPOTeamsODB) { 'Turn on' } else { 'Turn off' }); Item = @{ Tenant = $true; Problem = ''; Check = $tenantCheck } }
+    }
+    $grid.ItemsSource = $rows
+    $grid.Visibility = 'Visible'
+    $grid.SelectAll()
+    foreach ($row in @($rows | Where-Object { $_.Item.Problem -or "$($_.Item.Check)" -like 'Already exists*' -or "$($_.Item.Check)" -like 'Not available*' })) { [void]$grid.SelectedItems.Remove($row) }
+    $usable = @($import.Items | Where-Object { -not $_.Problem }).Count
+    (Get-MdoControl $Key 'txtMdo{0}ImportInfo').Text = "$($import.Items.Count) $(if ($import.Items.Count -eq 1) { 'policy' } else { 'policies' }) in $([IO.Path]::GetFileName($import.Path)), $usable can be imported." +
+        $(if ($import.TenantSettings) { ' The file also has the SharePoint, OneDrive and Teams setting.' } else { '' }) +
+        $(if ($import.Other -eq 1) { ' 1 policy of another type was skipped; import it on its own page.' } elseif ($import.Other) { " $($import.Other) policies of other types were skipped; import those on their own page." } else { '' })
+    (Get-MdoControl $Key 'btnMdo{0}Import').IsEnabled = ($rows.Count -gt 0)
+    (Get-MdoControl $Key 'btnMdo{0}ImportCheck').IsEnabled = ($usable -gt 0)
+}
+
+function Import-MdoFile {
+    param([string]$Key)
+    $dialog = New-Object Microsoft.Win32.OpenFileDialog
+    $dialog.Filter = 'Email policy files (*.json)|*.json|All files (*.*)|*.*'
+    if (-not $dialog.ShowDialog($Form)) { return }
+    try { $file = Read-MdoPolicyFile $dialog.FileName $Key }
+    catch { throw "The file cannot be used:`n`n$($_.Exception.Message)" }
+    $script:MdoImports[$Key] = @{ Path = $dialog.FileName; Items = $file.Items; TenantSettings = $file.TenantSettings; TenantDone = $false; Other = $file.Other }
+    Show-MdoImport $Key
+}
+
+# Checks the loaded file against the tenant: names already in use, and settings this tenant does not offer
+function Test-MdoImport {
+    param([string]$Key)
+    $import = $script:MdoImports[$Key]
+    $items = @($import.Items | Where-Object { -not $_.Problem } | ForEach-Object { @{ Kind = $_.Kind; Name = $_.Name; Keys = [string[]]@($_.Settings.Keys) } })
+    $result = Invoke-ExoAction -Status 'Checking the policy file against the tenant...' -Params '$Items' -Arguments @(, [object[]]$items) -Body @'
+foreach ($item in $Items) {
+    $new = Get-Command "New-$($item.Kind)Policy" -ErrorAction SilentlyContinue
+    if (-not $new) { [PSCustomObject]@{ Kind = 'MdoCheck'; Key = "$($item.Kind)|$($item.Name)"; Status = 'Not available in this tenant (needs Defender for Office 365)' }; continue }
+    $exists = @(& "Get-$($item.Kind)Policy" | Where-Object { "$($_.Name)" -eq $item.Name }).Count -or @(& "Get-$($item.Kind)Rule" | Where-Object { "$($_.Name)" -eq $item.Name }).Count
+    $unknown = @($item.Keys | Where-Object { -not $new.Parameters.ContainsKey($_) })
+    $status = if ($exists) { 'Already exists in this tenant: not imported' } elseif ($unknown.Count) { "Ready; left out because this tenant does not offer them: $($unknown -join ', ')" } else { 'Ready (checked)' }
+    [PSCustomObject]@{ Kind = 'MdoCheck'; Key = "$($item.Kind)|$($item.Name)"; Status = $status }
+}
+'@
+    $checks = @{}; foreach ($check in @($result.Output | Where-Object { $_.Kind -eq 'MdoCheck' })) { $checks[$check.Key] = $check.Status }
+    foreach ($item in $import.Items) { if ($checks.ContainsKey("$($item.Kind)|$($item.Name)")) { $item.Check = $checks["$($item.Kind)|$($item.Name)"] } }
+    Show-MdoImport $Key
+}
+
+function Invoke-MdoImport {
+    param([string]$Key)
+    $page = $script:MdoPages[$Key]
+    $import = $script:MdoImports[$Key]
+    if (-not $script:ExoConnection) { throw 'Sign in to Exchange Online on the Exchange Sign-in page first.' }
+    $selected = @((Get-MdoControl $Key 'dgMdo{0}Import').SelectedItems)
+    if ($selected.Count -eq 0) { throw 'Select the policies to import.' }
+    $blocked = @($selected | Where-Object { $_.Item.Problem -or "$($_.Item.Check)" -like 'Already exists*' -or "$($_.Item.Check)" -like 'Not available*' })
+    if ($blocked.Count) { throw "These selected policies cannot be imported: $(@($blocked | ForEach-Object { $_.Name }) -join ', '). Deselect them first." }
+    $enabled = [bool](Get-MdoControl $Key 'chkMdo{0}Enable').IsChecked
+    $parts = @(foreach ($row in $selected) {
+        if ($row.Item.Tenant) { @{ Id = 'Tenant'; Label = 'Safe Attachments for SharePoint, OneDrive and Teams'; Kind = 'Tenant'; SetCmdlet = 'Set-AtpPolicyForO365'; GetCmdlet = 'Get-AtpPolicyForO365'; Params = @{ EnableATPForSPOTeamsODB = [bool]$import.TenantSettings.EnableATPForSPOTeamsODB }; Name = 'tenant' }; continue }
+        $item = $row.Item; $kind = $script:MdoKinds[$item.Kind]
+        $target = Get-MdoImportDomains $item $Key
+        if ($target.Domains.Count -eq 0) { throw "No domains for '$($item.Name)'. Enter the domains to apply the policy to in 'Apply to domains' above." }
+        $badDomains = @($target.Domains | Where-Object { $_ -notmatch '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$' })
+        if ($badDomains.Count) { throw "These are not valid domain names: $($badDomains -join ', ')" }
+        $params = @{}; foreach ($name in $item.Settings.Keys) { $params[$name] = $item.Settings[$name] }
+        @{ Id = "$($item.Kind)|$($item.Name)"; Label = $kind.Label; Kind = 'PolicyRule'; Noun = $item.Kind; RulePolicyParam = $kind.RulePolicyParam; Scope = $kind.Scope
+           Name = $item.Name; Params = $params; Domains = [string[]]$target.Domains; Enabled = $enabled }
+    })
+    $c = $script:ExoConnection
+    $lines = @($parts | Select-Object -First 12 | ForEach-Object { if ($_.Kind -eq 'Tenant') { " - $($_.Label): $(if ($_.Params.EnableATPForSPOTeamsODB) { 'on' } else { 'off' }) (tenant-wide)" } else { " - $($_.Label) '$($_.Name)' ($($_.Params.Count) settings) for $($_.Domains -join ', ')" } })
+    if ($parts.Count -gt 12) { $lines += " - ... and $($parts.Count - 12) more" }
+    $question = "Import $($parts.Count) item(s) from $([IO.Path]::GetFileName($import.Path)) into this tenant?`n`nTenant: $($c.TenantId)`nSigned in as: $($c.UserName)`n`n" + ($lines -join "`n") +
+        "`n`nRules: " + $(if ($enabled) { 'turned on immediately' } else { 'turned off (turn them on after review)' }) + (Get-ExoTenantWarning $c.TenantId)
+    if ((Show-Message $question "$($page.Title) Policy" 'Question' 'YesNo') -ne 'Yes') { return }
+
+    $result = Invoke-ExoAction -Status "Importing $($parts.Count) item(s)..." -Params '$Parts' -Arguments @(, [object[]]$parts) -Body $script:MdoCreateBody
+    $exists = @($result.Output | Where-Object { $_.Kind -eq 'MdoExists' })[0]
+    if ($exists) { Show-Message "Nothing was imported, because the tenant already has: $(@($exists.Items) -join ', ').`n`nRename them in the file, or deselect them." "$($page.Title) Policy" 'Warning' | Out-Null; return }
+    $outcomes = @($result.Output | Where-Object { $_.Kind -eq 'MdoResult' })
+    if ($outcomes.Count -eq 0) { throw 'The import failed.' + $(if (@($result.Errors).Count) { "`n`nMessage:`n - " + (@($result.Errors | Select-Object -First 4) -join "`n - ") } else { '' }) }
+    $text = foreach ($o in $outcomes) {
+        switch ($o.Status) {
+            'Created' { "OK: $($o.Label) '$($o.Name)' created; the rule is $(if ("$($o.RuleState)" -eq 'Enabled') { 'turned on' } else { 'turned off' })." }
+            'Set'     { "OK: $($o.Label) set." }
+            'Skipped' { "Skipped: $($o.Label) '$($o.Name)'. $($o.Message)" }
+            default   { "FAILED: $($o.Label) '$($o.Name)'. $($o.Message)" }
+        }
+        if (@($o.Skipped).Count) { "    Left out (not offered in this tenant): $(@($o.Skipped) -join ', ')" }
+        if (@($o.Differences).Count) { "    Read back with a different value: $(@($o.Differences) -join '; ')" }
+    }
+    foreach ($o in @($outcomes | Where-Object { $_.Status -eq 'Created' })) { $item = @($import.Items | Where-Object { "$($_.Kind)|$($_.Name)" -eq $o.Id })[0]; if ($item) { $item.Check = 'Already exists in this tenant: imported now' } }
+    if (@($outcomes | Where-Object { $_.Id -eq 'Tenant' -and $_.Status -eq 'Set' }).Count) { $import.TenantDone = $true }
+    Show-MdoImport $Key
+    $problems = @($outcomes | Where-Object { $_.Status -eq 'Failed' -or @($_.Differences).Count }).Count
+    $txtStatus.Text = "$($page.Title): imported $(@($outcomes | Where-Object { $_.Status -in 'Created', 'Set' }).Count) of $($outcomes.Count) item(s)."
+    Show-Message ($text -join "`n") "$($page.Title) Policy" $(if ($problems) { 'Warning' } else { 'Information' }) | Out-Null
+}
+
+# An example file with Microsoft's Standard values for the policy types of one page
+function Save-MdoExample {
+    param([string]$Key)
+    $page = $script:MdoPages[$Key]
+    $dialog = New-Object Microsoft.Win32.SaveFileDialog
+    $dialog.Filter = 'Email policy files (*.json)|*.json'
+    $dialog.FileName = "$($page.Title.ToLower() -replace '\s+', '-')-example.json"
+    if (-not $dialog.ShowDialog($Form)) { return }
+    $options = @{}; foreach ($option in $page.Options) { $options[$option.Id] = $(if ($option.Kind -eq 'Check') { [bool]$option.Default } else { '' }) }
+    $settings = @(Get-MdoSettings $Key 'Standard' $options)
+    $policies = foreach ($part in @($page.Parts | Where-Object { $_.Noun })) {
+        $values = [ordered]@{}; foreach ($row in @($settings | Where-Object { $_.Part -eq $part.Id })) { $values[$row.Param] = $row.Value }
+        [ordered]@{ kind = $part.Noun; name = "Example $($part.Label.ToLower())"; settings = $values; rule = [ordered]@{ domains = @('contoso.com') } }
+    }
+    $file = [ordered]@{ type = 'DefenderConfigurator.EmailPolicies'; version = 1
+        description = "Example with Microsoft's Standard values. Change the name, settings and domains, then import it on the $($page.Title) page. Setting names are parameters of $($page.CmdletList)."
+        policies = @($policies) }
+    if (Test-MdoPageHasTenantSetting $Key) { $file.tenantSettings = [ordered]@{ EnableATPForSPOTeamsODB = $true } }
+    [IO.File]::WriteAllText($dialog.FileName, ($file | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+    $txtStatus.Text = "Example file saved: $($dialog.FileName)"
+    Show-Message "Example file saved:`n$($dialog.FileName)`n`nEdit it, then load it with Import from File." "$($page.Title) Policy" | Out-Null
+}
+
+# Exports the page's policies and rules (only settings the New-...Policy cmdlets accept)
+function Export-MdoPolicies {
+    param([string]$Key)
+    $page = $script:MdoPages[$Key]
+    $kinds = @(Get-MdoPageKinds $Key | ForEach-Object { @{ Noun = $_; Label = $script:MdoKinds[$_].Label; RulePolicyParam = $script:MdoKinds[$_].RulePolicyParam; Scope = $script:MdoKinds[$_].Scope } })
+    $includeDefaults = [bool](Get-MdoControl $Key 'chkMdo{0}ExportDefaults').IsChecked
+    $result = Invoke-ExoAction -Status "Reading the $($page.Title.ToLower()) policies..." -Params '$IncludeDefaults, $Kinds, $WithTenantSetting' -Arguments @($includeDefaults, [object[]]$kinds, (Test-MdoPageHasTenantSetting $Key)) -Body @'
+$skip = @('Name', 'Identity', 'MakeDefault', 'Confirm', 'WhatIf', 'IgnoreDehydratedFlag', 'RecommendedPolicyType') + [System.Management.Automation.PSCmdlet]::CommonParameters + [System.Management.Automation.PSCmdlet]::OptionalCommonParameters
+function ConvertTo-PlainValue($Value) {
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [string] -or $Value -is [bool] -or $Value -is [int] -or $Value -is [long] -or $Value -is [double]) { return $Value }
+    if ($Value -is [enum]) { return "$Value" }
+    if ($Value -is [System.Collections.IEnumerable]) { return ,[string[]]@($Value | ForEach-Object { "$_" }) }
+    return "$Value"
+}
+$policies = New-Object System.Collections.ArrayList
+$skipped = @()
+foreach ($kind in $Kinds) {
+    $new = Get-Command "New-$($kind.Noun)Policy" -ErrorAction SilentlyContinue
+    if (-not $new) { $skipped += $kind.Label; continue }
+    $settable = @($new.Parameters.Keys | Where-Object { $skip -notcontains $_ })
+    $rules = @(& "Get-$($kind.Noun)Rule" -ErrorAction SilentlyContinue)
+    foreach ($policy in @(& "Get-$($kind.Noun)Policy" -ErrorAction Stop)) {
+        $isDefault = [bool]($policy.PSObject.Properties['IsDefault'] -and $policy.IsDefault)
+        if ($isDefault -and -not $IncludeDefaults) { continue }
+        $settings = [ordered]@{}
+        foreach ($name in ($settable | Sort-Object)) {
+            if (-not $policy.PSObject.Properties[$name]) { continue }
+            $value = ConvertTo-PlainValue $policy.$name
+            if ($null -eq $value -or ($value -is [string] -and $value -eq '') -or ($value -is [array] -and $value.Count -eq 0)) { continue }
+            $settings[$name] = $value
+        }
+        $rule = @($rules | Where-Object { "$($_.($kind.RulePolicyParam))" -eq "$($policy.Name)" })[0]
+        $entry = [ordered]@{ kind = $kind.Noun; name = $(if ($isDefault) { "Copy of default $($kind.Label.ToLower())" } else { "$($policy.Name)" }); settings = $settings }
+        if ($rule) { $entry.rule = [ordered]@{ domains = @($rule.($kind.Scope) | ForEach-Object { "$_" }); stateInSourceTenant = "$($rule.State)" } }
+        [void]$policies.Add($entry)
+    }
+}
+$file = [ordered]@{ type = 'DefenderConfigurator.EmailPolicies'; version = 1; exportedFrom = (Get-ConnectionInformation | Select-Object -First 1).TenantID; exportedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm'); policies = @($policies) }
+if ($WithTenantSetting -and (Get-Command Get-AtpPolicyForO365 -ErrorAction SilentlyContinue)) { $file.tenantSettings = [ordered]@{ EnableATPForSPOTeamsODB = [bool](Get-AtpPolicyForO365 | Select-Object -First 1).EnableATPForSPOTeamsODB } }
+[PSCustomObject]@{ Kind = 'MdoExport'; Json = ($file | ConvertTo-Json -Depth 8); Count = $policies.Count; Skipped = $skipped }
+'@
+    $export = @($result.Output | Where-Object { $_.Kind -eq 'MdoExport' })[0]
+    if (-not $export) { throw 'Reading the policies failed.' + $(if (@($result.Errors).Count) { "`n`nMessage:`n - " + (@($result.Errors | Select-Object -First 4) -join "`n - ") } else { '' }) }
+    if (@($export.Skipped).Count -and $export.Count -eq 0) { Show-Message "$(@($export.Skipped) -join ', ') is not available in this tenant (needs Defender for Office 365), so there is nothing to export." "$($page.Title) Policy" | Out-Null; return }
+    if ($export.Count -eq 0) { Show-Message ("This tenant has no custom $($page.Title.ToLower()) policies to export." + $(if (-not $includeDefaults) { " Tick 'Include the default policy in the export' to export the default policy." } else { '' })) "$($page.Title) Policy" | Out-Null; return }
+    $dialog = New-Object Microsoft.Win32.SaveFileDialog
+    $dialog.Filter = 'Email policy files (*.json)|*.json'
+    $dialog.FileName = "$($page.Title.ToLower() -replace '\s+', '-')-$($script:ExoConnection.TenantId).json"
+    if (-not $dialog.ShowDialog($Form)) { return }
+    [IO.File]::WriteAllText($dialog.FileName, $export.Json, (New-Object Text.UTF8Encoding($false)))
+    (Get-MdoControl $Key 'txtMdo{0}ImportInfo').Text = "$($export.Count) $(if ($export.Count -eq 1) { 'policy' } else { 'policies' }) exported to $($dialog.FileName)."
+    $txtStatus.Text = "Exported $($export.Count) $($page.Title.ToLower()) policies."
+}
+
+foreach ($mdoKey in $script:MdoPages.Keys) {
+    foreach ($action in 'ImportBrowse', 'ImportExample', 'ImportCheck', 'Import', 'Export') {
+        $button = Get-Variable -Name "btnMdo$mdoKey$action" -ValueOnly
+        $button.Tag = @{ Key = $mdoKey; Action = $action }
+        $button.Add_Click({
+            param($src, $e)
+            $key = $src.Tag.Key; $title = "$($script:MdoPages[$key].Title) Policy"
+            try {
+                switch ($src.Tag.Action) {
+                    'ImportBrowse'  { Import-MdoFile $key }
+                    'ImportExample' { Save-MdoExample $key }
+                    'ImportCheck'   { Test-MdoImport $key }
+                    'Import'        { Invoke-MdoImport $key }
+                    'Export'        { Export-MdoPolicies $key }
+                }
+            }
+            catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" $title 'Error' | Out-Null } }
+        })
+    }
+    # the "Applies to" column follows the page's domains
+    $domainsBox = Get-Variable -Name "txtMdo$($mdoKey)Domains" -ValueOnly
+    $domainsBox.Tag = $mdoKey
+    $domainsBox.Add_LostFocus({ param($src, $e) if ($script:MdoImports[$src.Tag]) { Show-MdoImport $src.Tag } })
+}
+
 # ==================== INTUNE POLICIES ====================
 # Moved from MDE Troubleshooter. These pages use their own Microsoft Graph sign-in (Intune Sign-in page),
 # separate from the Defender portal session of the pages above.
@@ -1694,8 +3674,9 @@ Function Add-ExportButton {
 $script:Graph              = $null
 $script:AuthCancel         = $false
 $script:GraphPermission    = 'DeviceManagementConfiguration.ReadWrite.All'
+$script:GraphRbacPermission = 'RoleManagement.ReadWrite.Defender'    # Defender RBAC page; requested only when chosen on the sign-in page
 $script:GraphPublicClient  = '14d82eec-204b-4c2f-b7e8-296a70dab67e'    # "Microsoft Graph Command Line Tools", Microsoft's public client for user sign-in
-$script:GraphNotConnected  = 'Not connected to Microsoft Graph. Sign in on the Authentication page first.'
+$script:GraphNotConnected  = 'Not connected to Microsoft Graph. Sign in on the Graph Sign-in page first.'
 
 Function ConvertTo-Base64Url {
     param([byte[]]$Bytes)
@@ -1782,8 +3763,15 @@ Function New-ClientAssertion {
 
 # User sign-in in the default browser (authorization code flow with PKCE). The browser hands the result
 # back to a temporary listener on http://localhost. The window stays responsive, so the sign-in can be cancelled.
+# The delegated scope of a user sign-in: the Intune permission, plus the Defender RBAC permission when it was chosen
+Function Get-GraphUserScope {
+    param([hashtable]$Session)
+    $permissions = @($script:GraphPermission) + @(if ($Session -and $Session.Rbac) { $script:GraphRbacPermission })
+    return (($permissions | ForEach-Object { "https://graph.microsoft.com/$_" }) -join ' ') + ' offline_access openid profile'
+}
+
 Function Request-UserToken {
-    param([string]$Tenant, [string]$ClientId)
+    param([string]$Tenant, [string]$ClientId, [string]$Scope)
 
     $probe = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
     $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
@@ -1796,7 +3784,7 @@ Function Request-UserToken {
     $state     = ConvertTo-Base64Url $stateBytes
     $sha256    = [Security.Cryptography.SHA256]::Create()
     $challenge = ConvertTo-Base64Url $sha256.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier))
-    $scope     = "https://graph.microsoft.com/$($script:GraphPermission) offline_access openid profile"
+    $scope     = if ($Scope) { $Scope } else { Get-GraphUserScope $null }
 
     $authorizeUrl = "https://login.microsoftonline.com/$Tenant/oauth2/v2.0/authorize?client_id=$ClientId&response_type=code&response_mode=query" +
         "&redirect_uri=$([uri]::EscapeDataString($redirectUri))&scope=$([uri]::EscapeDataString($scope))&state=$state" +
@@ -1844,14 +3832,14 @@ Function Update-GraphToken {
     $appScope = 'https://graph.microsoft.com/.default'
     switch ($Session.Method) {
         'User' {
-            if ($Interactive) { $response = Request-UserToken -Tenant $Session.Tenant -ClientId $Session.ClientId }
+            if ($Interactive) { $response = Request-UserToken -Tenant $Session.Tenant -ClientId $Session.ClientId -Scope (Get-GraphUserScope $Session) }
             elseif ($Session.RefreshToken) {
                 $response = Invoke-TokenRequest -Tenant $Session.Tenant -Body @{
                     client_id = $Session.ClientId; grant_type = 'refresh_token'; refresh_token = $Session.RefreshToken
-                    scope = "https://graph.microsoft.com/$($script:GraphPermission) offline_access openid profile"
+                    scope = (Get-GraphUserScope $Session)
                 }
             }
-            else { throw 'The sign-in has expired. Sign in again on the Authentication page.' }
+            else { throw 'The sign-in has expired. Sign in again on the Graph Sign-in page.' }
         }
         'Secret' {
             $plain = (New-Object Net.NetworkCredential('', $Session.Secret)).Password
@@ -1883,9 +3871,10 @@ Function Get-GraphAccessToken {
 }
 
 Function Test-GraphPermission {
+    param([string]$Permission = $script:GraphPermission)
     if (-not $script:Graph -or -not $script:Graph.Claims) { return $null }    # unknown
     $granted = @("$($script:Graph.Claims.scp)" -split ' ') + @($script:Graph.Claims.roles)
-    return ($granted -contains $script:GraphPermission)
+    return ($granted -contains $Permission)
 }
 
 # Shows the connection on the Authentication page and on the Intune page
@@ -1893,8 +3882,9 @@ Function Update-GraphStatus {
     $session = $script:Graph
     if (-not $session) {
         Set-Value $lblGraphStatus 'Not connected' 'Muted'
-        foreach ($label in $lblGraphAccount, $lblGraphTenant, $lblGraphPermission, $lblGraphExpires) { Set-Value $label 'N/A' 'Muted' }
-        $txtIntuneConnection.Text = 'Not connected. Sign in on the Authentication page first.'
+        foreach ($label in $lblGraphAccount, $lblGraphTenant, $lblGraphPermission, $lblGraphRbacPermission, $lblGraphExpires) { Set-Value $label 'N/A' 'Muted' }
+        if (Get-Command Update-RbacConnection -ErrorAction SilentlyContinue) { Update-RbacConnection }
+        $txtIntuneConnection.Text = 'Not connected. Sign in on the Graph Sign-in page first.'
         $txtIntuneConnection.Foreground = $script:StateColor['Bad']
         foreach ($banner in $txtAsrConnection, $txtDocsConnection, $txtForgottenConnection) { $banner.Text = $txtIntuneConnection.Text; $banner.Foreground = $txtIntuneConnection.Foreground }
         $btnGraphDisconnect.IsEnabled = $false
@@ -1928,6 +3918,11 @@ Function Update-GraphStatus {
         $txtIntuneConnection.Foreground = $script:StateColor['Warn']
     }
     foreach ($banner in $txtAsrConnection, $txtDocsConnection, $txtForgottenConnection) { $banner.Text = $txtIntuneConnection.Text; $banner.Foreground = $txtIntuneConnection.Foreground }
+    $hasRbac = Test-GraphPermission $script:GraphRbacPermission
+    if ($null -eq $hasRbac) { Set-Value $lblGraphRbacPermission 'Could not be read from the token' 'Warn' }
+    elseif ($hasRbac)       { Set-Value $lblGraphRbacPermission "$($script:GraphRbacPermission)  (granted)" 'Good' }
+    else                     { Set-Value $lblGraphRbacPermission "Not granted (only needed for the Defender RBAC page)" 'Muted' }
+    if (Get-Command Update-RbacConnection -ErrorAction SilentlyContinue) { Update-RbacConnection }
     $btnGraphDisconnect.IsEnabled = $true
 }
 
@@ -1976,6 +3971,7 @@ $btnGraphConnect.Add_Click({
         }
         else {
             $session.Method = 'User'
+            $session.Rbac = [bool]$chkGraphRbac.IsChecked
             if (-not $tenant) { $session.Tenant = 'organizations' }    # any work or school account
             $connectingText = 'Waiting for the sign-in in your browser...'
             $btnGraphCancel.IsEnabled = $true
@@ -1994,7 +3990,7 @@ $btnGraphConnect.Add_Click({
         $Form.Activate() | Out-Null
         $txtStatus.Text = 'Connected to Microsoft Graph.'
         if ((Test-GraphPermission) -eq $false) {
-            [System.Windows.MessageBox]::Show("The sign-in worked, but the token does not contain the permission $($script:GraphPermission).`n`nCreating a policy will fail until that permission is granted (see 'Required permissions').", 'Microsoft Graph', 'OK', 'Warning')
+            [System.Windows.MessageBox]::Show("The sign-in worked, but the token does not contain the permission $($script:GraphPermission).`n`nCreating a policy will fail until that permission is granted (see 'Required permissions' on the Graph Sign-in page).", 'Microsoft Graph', 'OK', 'Warning')
         }
     }
     catch {
@@ -2551,7 +4547,7 @@ Function Show-IntuneTemplatePreview {
             $subtitle = "$(@($resolved | Where-Object { $_.Status -eq 'OK' }).Count) of $($resolved.Count) settings will be written. Names and values are shown as Intune lists them."
         } else {
             $resolved = @($Rows | ForEach-Object { $row = $_.Clone(); $row.Status = 'Not checked yet: sign in to compare with Intune'; [PSCustomObject]$row })
-            $subtitle = 'Planned settings. Sign in on the Authentication page to compare them with the Intune template.'
+            $subtitle = 'Planned settings. Sign in on the Graph Sign-in page to compare them with the Intune template.'
         }
         Show-IntuneGridWindow -Title $Title -Subtitle $subtitle -Rows @($resolved | Select-Object Setting, @{ Name = 'Value'; Expression = { $_.Text } }, Status, Why)
     }
@@ -2717,7 +4713,7 @@ $btnAppCtlPreview.Add_Click({
             $subtitle = "$(@($resolved | Where-Object { $_.Status -eq 'OK' }).Count) of $($resolved.Count) settings will be written."
         } else {
             $resolved = @($rows | ForEach-Object { $row = $_.Clone(); $row.Status = 'Not checked yet: sign in to compare with Intune'; [PSCustomObject]$row })
-            $subtitle = 'Planned settings. Sign in on the Authentication page to compare them with the Intune template.'
+            $subtitle = 'Planned settings. Sign in on the Graph Sign-in page to compare them with the Intune template.'
         }
         Show-IntuneGridWindow -Title 'Application Control Policy' -Subtitle $subtitle -Rows @($resolved | Select-Object Setting, @{ Name = 'Value'; Expression = { $_.Text } }, Status, Why)
     }
@@ -2879,7 +4875,7 @@ $btnForgottenPreview.Add_Click({
             $subtitle = "$(@($resolved | Where-Object { $_.Status -eq 'OK' }).Count) of $($resolved.Count) settings will be written. Settings that are not selected stay Not configured."
         } else {
             $resolved = @($rows | ForEach-Object { $row = $_.Clone(); $row.Status = 'Not checked yet: sign in to compare with Intune'; [PSCustomObject]$row })
-            $subtitle = 'Planned settings. Sign in on the Authentication page to check them against Intune.'
+            $subtitle = 'Planned settings. Sign in on the Graph Sign-in page to check them against Intune.'
         }
         Show-IntuneGridWindow -Title 'Forgotten Defender Settings' -Subtitle $subtitle -Rows @($resolved | Select-Object Setting, @{ Name = 'Value'; Expression = { $_.Text } }, Status, Why)
     }
@@ -3311,11 +5307,407 @@ $btnDocsGenerate.Add_Click({
 })
 
 $Form.Add_Closing({ $script:Closing = $true; $script:CancelRequested = $true })
-$Form.Add_Closed({ $script:OrphanTimer.Stop(); Reset-Worker })
+$Form.Add_Closed({ $script:OrphanTimer.Stop(); Reset-Worker; Reset-ExoWorker })
+
+# ==================== DEFENDER XDR UNIFIED RBAC (Microsoft Graph beta, roleManagement/defender) ====================
+# Custom Defender roles and their assignments, through Microsoft's documented Graph beta API (permission
+# RoleManagement.ReadWrite.Defender). Microsoft does not publish the full list of Defender permissions, so the templates
+# use only the permission names from Microsoft's own Graph examples; a "recommended" permission is added only when the
+# tenant reports it as available. Graph itself rejects a role with an unknown permission, so nothing half-made is left.
+$script:RbacBase = 'roleManagement/defender'
+$script:RbacDocumented = @(
+    'microsoft.xdr/secops/rawdata/huntingschema/read'
+    'microsoft.xdr/secops/securitydata/alerts/manage'
+    'microsoft.xdr/secops/securitydata/response/manage'
+    'microsoft.xdr/secops/securitydata/liveresponse-basic/manage'
+    'microsoft.xdr/configuration/security/read'
+    'microsoft.xdr/configuration/security/manage'
+    'microsoft.xdr/securityposture/read'
+    'microsoft.xdr/securityposture/posturemanagement/read'
+    'microsoft.xdr/securityposture/posturemanagement/exceptionhandling/manage'
+    'microsoft.xdr/securityposture/posturemanagement/remediate/manage'
+    'microsoft.xdr/securityposture/posturemanagement/applicationhandling/manage'
+)
+$x = 'microsoft.xdr/'
+$script:RbacTemplates = [ordered]@{
+    'SOC analyst' = @{ Description = 'Investigates and handles alerts and incidents, takes response actions and uses advanced hunting.'
+        Permissions = @("${x}secops/rawdata/huntingschema/read", "${x}secops/securitydata/alerts/manage", "${x}secops/securitydata/response/manage", "${x}securityposture/posturemanagement/read")
+        Recommended = @("${x}secops/securitydata/read") }
+    'SOC responder (with basic live response)' = @{ Description = 'SOC analyst who can also run basic live response commands on devices.'
+        Permissions = @("${x}secops/rawdata/huntingschema/read", "${x}secops/securitydata/alerts/manage", "${x}secops/securitydata/response/manage", "${x}secops/securitydata/liveresponse-basic/manage", "${x}securityposture/posturemanagement/read")
+        Recommended = @("${x}secops/securitydata/read") }
+    'Security posture manager' = @{ Description = 'Reads the security posture and handles exceptions, remediation and applications.'
+        Permissions = @("${x}securityposture/posturemanagement/read", "${x}securityposture/posturemanagement/exceptionhandling/manage", "${x}securityposture/posturemanagement/remediate/manage", "${x}securityposture/posturemanagement/applicationhandling/manage")
+        Recommended = @() }
+    'Security settings administrator' = @{ Description = 'Reads and manages the security settings of the Defender portal.'
+        Permissions = @("${x}configuration/security/read", "${x}configuration/security/manage"); Recommended = @() }
+    'Security posture reader' = @{ Description = 'Read-only access to the security posture.'
+        Permissions = @("${x}securityposture/read"); Recommended = @() }
+    'Empty (choose the permissions yourself)' = @{ Description = ''; Permissions = @(); Recommended = @() }
+}
+$script:RbacScopeNames = @{ '/' = 'All workloads'; Mde = 'Endpoint'; Mdo = 'Office 365'; Mdi = 'Identity'; Mda = 'Cloud Apps'; Mdc = 'Cloud'; SecureScoreExternal = 'Secure Score (external)' }
+$script:RbacCatalog = [ordered]@{}           # permission name -> description ('' when unknown)
+$script:RbacCatalogSource = 'documented'     # documented | tenant | tenant roles
+$script:RbacRoles = @()                      # last read: rows for the grid
+$script:RbacImport = $null
+$script:RbacLastTemplate = $null
+
+function Update-RbacConnection {
+    if (-not $script:Graph) {
+        $txtRbacConnection.Text = 'Not connected. Sign in on the Graph Sign-in page with the Defender RBAC option ticked.'
+        $txtRbacConnection.Foreground = $script:StateColor['Bad']; return
+    }
+    $tenant = if ($script:Graph.Claims -and $script:Graph.Claims.tid) { $script:Graph.Claims.tid } else { $script:Graph.Tenant }
+    $hasRbac = Test-GraphPermission $script:GraphRbacPermission
+    $txtRbacConnection.Text = "Connected to tenant $tenant" + $(if ($hasRbac -eq $false) { "  |  the permission $($script:GraphRbacPermission) is missing: sign in again with the Defender RBAC option ticked (a service principal needs it as an application permission)" } else { '' })
+    $txtRbacConnection.Foreground = if ($hasRbac -eq $false) { $script:StateColor['Warn'] } else { $script:StateColor['Good'] }
+}
+
+# The permission check boxes; ticked ones stay ticked
+function Show-RbacPermissions {
+    param([string[]]$Tick)
+    $ticked = @(Get-RbacChecked) + @($Tick)
+    $pnlRbacPermissions.Children.Clear()
+    foreach ($name in ($script:RbacCatalog.Keys | Sort-Object)) {
+        $description = $script:RbacCatalog[$name]
+        $box = New-Object System.Windows.Controls.CheckBox -Property @{ Tag = $name; IsChecked = ($ticked -contains $name); Margin = (New-Object System.Windows.Thickness(0, 2, 0, 2)); FontFamily = 'Consolas'; FontSize = 12
+            Content = $(if ($description) { "$name  -  $description" } else { $name }); ToolTip = $(if ($description) { $description } else { $name }) }
+        [void]$pnlRbacPermissions.Children.Add($box)
+    }
+    $txtRbacPermissionSource.Text = switch ($script:RbacCatalogSource) {
+        'tenant'       { "$($script:RbacCatalog.Count) permissions, as reported by this tenant." }
+        'tenant roles' { "The tenant did not return its list of permissions, so these are the permissions from Microsoft's documentation and the ones the existing roles use ($($script:RbacCatalog.Count)). Graph rejects a permission that does not exist." }
+        default        { "The permission names from Microsoft's documentation ($($script:RbacCatalog.Count)). Read the roles to load the list of this tenant." }
+    }
+}
+function Get-RbacChecked { @($pnlRbacPermissions.Children | Where-Object { $_.IsChecked } | ForEach-Object { "$($_.Tag)" }) }
+
+function Set-RbacCatalog {
+    param([hashtable]$Entries, [string]$Source)
+    $script:RbacCatalog = [ordered]@{}
+    foreach ($name in ($Entries.Keys | Sort-Object)) { $script:RbacCatalog[$name] = $Entries[$name] }
+    $script:RbacCatalogSource = $Source
+    Show-RbacPermissions
+}
+$documented = @{}; foreach ($name in $script:RbacDocumented) { $documented[$name] = '' }
+Set-RbacCatalog $documented 'documented'
+
+# A template ticks its permissions; the recommended ones only when the tenant reports them
+function Set-RbacTemplate {
+    $name = "$($cmbRbacTemplate.SelectedItem)"
+    $template = $script:RbacTemplates[$name]
+    if (-not $template) { return }
+    $previous = $script:RbacTemplates[$script:RbacLastTemplate]
+    if (-not $txtRbacName.Text.Trim() -or ($script:RbacLastTemplate -and $txtRbacName.Text -eq $script:RbacLastTemplate)) { $txtRbacName.Text = $(if ($template.Permissions.Count) { $name } else { '' }) }
+    if (-not $txtRbacDescription.Text.Trim() -or ($previous -and $txtRbacDescription.Text -eq $previous.Description)) { $txtRbacDescription.Text = $template.Description }
+    $tick = @($template.Permissions) + @($template.Recommended | Where-Object { $script:RbacCatalogSource -eq 'tenant' -and $script:RbacCatalog.Contains($_) })
+    foreach ($permission in $tick) { if (-not $script:RbacCatalog.Contains($permission) -and $script:RbacCatalogSource -ne 'tenant') { $script:RbacCatalog[$permission] = '' } }
+    foreach ($box in $pnlRbacPermissions.Children) { $box.IsChecked = $false }
+    Show-RbacPermissions -Tick $tick
+    $script:RbacLastTemplate = $name
+}
+foreach ($name in $script:RbacTemplates.Keys) { [void]$cmbRbacTemplate.Items.Add($name) }
+$cmbRbacTemplate.Add_SelectionChanged({ Set-RbacTemplate })
+$cmbRbacTemplate.SelectedIndex = 0
+
+$chkRbacScopeAll.Add_Checked({ $pnlRbacScopes.IsEnabled = $false })
+$chkRbacScopeAll.Add_Unchecked({ $pnlRbacScopes.IsEnabled = $true })
+$btnRbacGoToSignIn.Add_Click({ Switch-Panel 'Auth'; $chkGraphRbac.IsChecked = $true })
+
+function Get-RbacScopes {
+    if ($chkRbacScopeAll.IsChecked) { return @('/') }
+    $scopes = @($pnlRbacScopes.Children | Where-Object { $_.IsChecked } | ForEach-Object { "$($_.Tag)" })
+    if ($scopes.Count -eq 0) { throw 'Choose at least one workload for the assignment, or tick All workloads.' }
+    return $scopes
+}
+function Get-RbacGroups {
+    $groups = @("$($txtRbacGroups.Text)" -split '[,;\s]+' | Where-Object { $_ } | Select-Object -Unique)
+    $bad = @($groups | Where-Object { $_ -notmatch '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' })
+    if ($bad.Count) { throw "Enter the groups as object IDs (GUIDs). Not valid: $($bad -join ', ')" }
+    return $groups
+}
+function Format-RbacScopes { param($Scopes) (@($Scopes) | ForEach-Object { if ($script:RbacScopeNames.ContainsKey("$_")) { $script:RbacScopeNames["$_"] } else { "$_" } }) -join ', ' }
+function Test-RbacName { param([string]$Name) if (-not $Name.Trim()) { throw 'Enter a name for the role.' }; if ($Name.Length -gt 100) { throw 'Use a role name of at most 100 characters.' } }
+
+# Reads the permission list of the tenant; when Graph does not offer it, falls back to the documented names plus the ones in use
+function Read-RbacCatalog {
+    param($Roles)
+    try {
+        $actions = @(Get-IntuneGraphPaged "$($script:RbacBase)/resourceNamespaces/microsoft.xdr/resourceActions")
+        if ($actions.Count) {
+            $entries = @{}; foreach ($action in $actions) { if ($action.name) { $entries["$($action.name)"] = "$($action.description)" } }
+            Set-RbacCatalog $entries 'tenant'; return
+        }
+    } catch { }
+    $entries = @{}; foreach ($name in $script:RbacDocumented) { $entries[$name] = '' }
+    foreach ($role in @($Roles)) { foreach ($permission in @($role.rolePermissions | ForEach-Object { $_.allowedResourceActions })) { if ($permission) { $entries["$permission"] = '' } } }
+    Set-RbacCatalog $entries 'tenant roles'
+}
+
+function Read-RbacRoles {
+    [void](Get-GraphAccessToken)
+    Set-Busy $true 'Reading the Defender roles...'
+    try {
+        $definitions = @(Get-IntuneGraphPaged "$($script:RbacBase)/roleDefinitions")
+        $assignments = @(Get-IntuneGraphPaged "$($script:RbacBase)/roleAssignments")
+        Read-RbacCatalog $definitions
+    } finally { Set-Busy $false }
+    $script:RbacRoles = @(foreach ($role in $definitions) {
+        $permissions = @($role.rolePermissions | ForEach-Object { $_.allowedResourceActions } | Where-Object { $_ })
+        $mine = @($assignments | Where-Object { "$($_.roleDefinitionId)" -eq "$($role.id)" })
+        $principals = @($mine | ForEach-Object { $_.principalIds } | Where-Object { $_ } | Select-Object -Unique)
+        $names = @($principals | ForEach-Object { $groupName = Get-IntuneGroupName "$_"; if ($groupName) { $groupName } else { "$_" } })
+        [PSCustomObject]@{
+            Name = "$($role.displayName)"; Description = "$($role.description)"; Count = $permissions.Count
+            AssignedTo = $(if ($names.Count) { $names -join ', ' } else { '(not assigned)' })
+            Scope = (Format-RbacScopes @($mine | ForEach-Object { $_.appScopeIds } | Where-Object { $_ } | Select-Object -Unique))
+            Tip = ($permissions -join "`n"); Id = "$($role.id)"; Permissions = $permissions; BuiltIn = [bool]$role.isBuiltIn
+            Principals = $principals; Scopes = @($mine | ForEach-Object { $_.appScopeIds } | Where-Object { $_ } | Select-Object -Unique)
+        }
+    })
+    $dgRbacRoles.ItemsSource = $script:RbacRoles
+    $dgRbacRoles.Visibility = 'Visible'
+    $btnRbacShowPermissions.IsEnabled = ($script:RbacRoles.Count -gt 0); $btnRbacExport.IsEnabled = ($script:RbacRoles.Count -gt 0)
+    $txtRbacInfo.Text = "$($script:RbacRoles.Count) Defender role(s), $($assignments.Count) assignment(s). Read at $((Get-Date).ToString('HH:mm:ss'))."
+    if ($script:RbacImport) { Show-RbacImport }
+}
+
+# Creates one role (and its assignment). Returns @{ Status; Message; Id; Differences }; never changes an existing role.
+function New-RbacRole {
+    param([string]$Name, [string]$Description, [string[]]$Permissions, [string[]]$Groups, [string[]]$Scopes)
+    $existing = @(Get-IntuneGraphPaged "$($script:RbacBase)/roleDefinitions" | Where-Object { "$($_.displayName)" -eq $Name })
+    if ($existing.Count) { return @{ Status = 'Exists'; Message = "A role named '$Name' already exists; nothing was created." } }
+    $body = [ordered]@{ displayName = $Name; description = $Description; isEnabled = $true; rolePermissions = @(@{ allowedResourceActions = @($Permissions) }) }
+    try { $created = Invoke-IntuneGraph -Method 'POST' -Path "$($script:RbacBase)/roleDefinitions" -Body $body }
+    catch { return @{ Status = 'Failed'; Message = "The role could not be created: $($_.Exception.Message)" } }
+    $id = "$($created.id)"
+    $result = @{ Status = 'Created'; Message = ''; Id = $id; Differences = @() }
+    try {
+        $read = Invoke-IntuneGraph -Path "$($script:RbacBase)/roleDefinitions/$id"
+        $now = @($read.rolePermissions | ForEach-Object { $_.allowedResourceActions } | Where-Object { $_ })
+        $missing = @($Permissions | Where-Object { $now -notcontains $_ }); $extra = @($now | Where-Object { $Permissions -notcontains $_ })
+        if ($missing.Count) { $result.Differences += "missing after creation: $($missing -join ', ')" }
+        if ($extra.Count) { $result.Differences += "added by the service: $($extra -join ', ')" }
+    } catch { $result.Differences += "the role could not be read back: $($_.Exception.Message)" }
+    if (@($Groups).Count) {
+        $assignment = [ordered]@{ '@odata.type' = '#microsoft.graph.unifiedRoleAssignmentMultiple'; displayName = "$Name assignment"; roleDefinitionId = $id; principalIds = @($Groups); appScopeIds = @($Scopes) }
+        try { [void](Invoke-IntuneGraph -Method 'POST' -Path "$($script:RbacBase)/roleAssignments" -Body $assignment); $result.Assigned = $true }
+        catch {
+            $message = "The role was created, but the assignment failed: $($_.Exception.Message)"
+            try { [void](Invoke-IntuneGraph -Method 'DELETE' -Path "$($script:RbacBase)/roleDefinitions/$id"); $message += ' The role was removed again, so nothing was left behind.' }
+            catch { $message += " The role could not be removed again ($($_.Exception.Message)); remove it in the Defender portal (System > Permissions)." }
+            return @{ Status = 'Failed'; Message = $message }
+        }
+    }
+    return $result
+}
+
+function Format-RbacOutcome {
+    param([string]$Name, $Outcome, [string[]]$Groups, [string[]]$Scopes)
+    $line = switch ($Outcome.Status) {
+        'Created' { "OK: role '$Name' created" + $(if ($Outcome.Assigned) { " and assigned to $(@($Groups).Count) group(s) for $(Format-RbacScopes $Scopes)." } else { ' (not assigned).' }) }
+        'Exists'  { "Skipped: $($Outcome.Message)" }
+        default   { "FAILED: '$Name'. $($Outcome.Message)" }
+    }
+    $differences = @($Outcome.Differences | Where-Object { $_ })
+    if ($differences.Count) { $line += "`n    Read back: $($differences -join '; ')" }
+    return $line
+}
+
+function Get-RbacRequest {
+    $name = $txtRbacName.Text.Trim(); Test-RbacName $name
+    $permissions = @(Get-RbacChecked)
+    if ($permissions.Count -eq 0) { throw 'Tick at least one permission.' }
+    $groups = @(Get-RbacGroups)
+    $scopes = if ($groups.Count) { @(Get-RbacScopes) } else { @() }
+    return @{ Name = $name; Description = $txtRbacDescription.Text.Trim(); Permissions = $permissions; Groups = $groups; Scopes = $scopes }
+}
+
+function Get-RbacTenantLines {
+    $tenant = if ($script:Graph.Claims -and $script:Graph.Claims.tid) { $script:Graph.Claims.tid } else { $script:Graph.Tenant }
+    $account = if ($script:Graph.Claims) { @($script:Graph.Claims.upn, $script:Graph.Claims.preferred_username, $script:Graph.Claims.app_displayname | Where-Object { $_ })[0] } else { '' }
+    return @{ Tenant = $tenant; Text = "Tenant: $tenant`nSigned in as: $account" }
+}
+
+$btnRbacPreview.Add_Click({
+    try {
+        $request = Get-RbacRequest
+        $rows = @([PSCustomObject]@{ Setting = 'Role name'; Value = $request.Name }, [PSCustomObject]@{ Setting = 'Description'; Value = $request.Description })
+        $rows += @($request.Permissions | ForEach-Object { [PSCustomObject]@{ Setting = 'Permission'; Value = $_ } })
+        $rows += [PSCustomObject]@{ Setting = 'Assigned to'; Value = $(if ($request.Groups.Count) { $request.Groups -join ', ' } else { '(not assigned)' }) }
+        if ($request.Groups.Count) { $rows += [PSCustomObject]@{ Setting = 'Scope'; Value = (Format-RbacScopes $request.Scopes) } }
+        Show-IntuneGridWindow -Title "Defender Role: $($request.Name)" -Subtitle "$($request.Permissions.Count) permission(s). Nothing is created until you click Create Role." -Rows $rows
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Defender RBAC' 'Error' | Out-Null }
+})
+
+$btnRbacCreate.Add_Click({
+    try {
+        $request = Get-RbacRequest
+        [void](Get-GraphAccessToken)
+        if ((Test-GraphPermission $script:GraphRbacPermission) -eq $false) { throw "The sign-in does not have the permission $($script:GraphRbacPermission). Sign in again on the Graph Sign-in page with the Defender RBAC option ticked." }
+        $who = Get-RbacTenantLines
+        $question = "Create this Defender role?`n`n$($who.Text)`n`nRole: $($request.Name)`nPermissions ($($request.Permissions.Count)):`n - " + ($request.Permissions -join "`n - ") +
+            "`n`n" + $(if ($request.Groups.Count) { "Assign to $($request.Groups.Count) group(s) for: $(Format-RbacScopes $request.Scopes)" } else { 'Not assigned (you can assign it in the Defender portal later).' }) +
+            (Get-TenantMismatchWarning $who.Tenant)
+        if ((Show-Message $question 'Defender RBAC' 'Question' 'YesNo') -ne 'Yes') { return }
+        Set-Busy $true "Creating the role '$($request.Name)'..."
+        try { $outcome = New-RbacRole -Name $request.Name -Description $request.Description -Permissions $request.Permissions -Groups $request.Groups -Scopes $request.Scopes }
+        finally { Set-Busy $false }
+        $text = Format-RbacOutcome $request.Name $outcome $request.Groups $request.Scopes
+        if ($outcome.Status -eq 'Created') { try { Read-RbacRoles } catch { } }
+        $txtStatus.Text = "Defender role: $($outcome.Status)."
+        Show-Message $text 'Defender RBAC' $(if ($outcome.Status -eq 'Created' -and -not @($outcome.Differences).Count) { 'Information' } else { 'Warning' }) | Out-Null
+    }
+    catch { if (-not $script:Closing) { Set-Busy $false; Show-Message "$($_.Exception.Message)" 'Defender RBAC' 'Error' | Out-Null } }
+})
+
+$btnRbacRead.Add_Click({
+    try { Read-RbacRoles }
+    catch { Set-Busy $false; Show-Message "The Defender roles could not be read:`n`n$($_.Exception.Message)`n`nThe sign-in needs the permission $($script:GraphRbacPermission) (or RoleManagement.Read.Defender to read only)." 'Defender RBAC' 'Error' | Out-Null }
+})
+
+$btnRbacShowPermissions.Add_Click({
+    $role = $dgRbacRoles.SelectedItem
+    if (-not $role) { Show-Message 'Select a role first.' 'Defender RBAC' | Out-Null; return }
+    Show-IntuneGridWindow -Title "Permissions of '$($role.Name)'" -Subtitle "$($role.Count) permission(s). Assigned to: $($role.AssignedTo). Scope: $($role.Scope)." -Rows @($role.Permissions | ForEach-Object { [PSCustomObject]@{ Permission = $_; Description = "$($script:RbacCatalog[$_])" } })
+})
+
+$btnRbacWorkloads.Add_Click({
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the unified RBAC status...' -Body @'
+foreach ($w in @(Get-XdrConfigurationUnifiedRBACWorkload -Force -ErrorAction Stop | Where-Object { $_.Workload -ne 'CloudScopingActivationStatus' })) {
+    [PSCustomObject]@{ Kind = 'RbacWorkload'; Workload = "$($w.Workload)"; Eligible = $w.IsWorkloadEligible; Provisioned = $w.IsWorkloadProvisioned; Urbac = $w.IsUrbacEnabled }
+}
+'@
+        $rows = @($result.Output | Where-Object { $_.Kind -eq 'RbacWorkload' } | ForEach-Object {
+            [PSCustomObject]@{ Workload = ([regex]::Replace($_.Workload, '(?<=[a-z])(?=[A-Z0-9])', ' ')); Eligible = $(if ($_.Eligible) { 'Yes' } else { 'No' }); Provisioned = $(if ($_.Provisioned) { 'Yes' } else { 'No' }); Urbac = $(if ($_.Urbac) { 'On' } else { 'Off' })
+                Meaning = $(if ($_.Urbac) { 'Defender roles apply to this workload.' } elseif ($_.Provisioned) { 'The old permissions still apply. Turn unified RBAC on for this workload to use Defender roles.' } elseif ($_.Eligible) { 'Available, but not set up in this tenant yet.' } else { 'Not available in this tenant.' }) }
+        })
+        if ($rows.Count -eq 0) { throw 'Reading the status failed.' + $(if (@($result.Errors).Count) { "`n`nMessage:`n - " + (@($result.Errors | Select-Object -First 3) -join "`n - ") } else { '' }) }
+        $dgRbacWorkloads.ItemsSource = $rows; $dgRbacWorkloads.Visibility = 'Visible'
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Defender RBAC' 'Error' | Out-Null } }
+})
+
+# ---------- role files ----------
+# { "type": "DefenderConfigurator.DefenderRoles", "version": 1,
+#   "roles": [ { "name": "SOC analyst", "description": "...", "permissions": ["microsoft.xdr/..."] } ] }
+function ConvertTo-RbacFile { param($Roles, [hashtable]$Extra = @{}) $file = [ordered]@{ type = 'DefenderConfigurator.DefenderRoles'; version = 1 }; foreach ($k in $Extra.Keys) { $file[$k] = $Extra[$k] }; $file.roles = @($Roles); return ($file | ConvertTo-Json -Depth 6) }
+
+$btnRbacExport.Add_Click({
+    try {
+        $roles = @($dgRbacRoles.SelectedItems); if ($roles.Count -eq 0) { $roles = @($script:RbacRoles | Where-Object { -not $_.BuiltIn }) }
+        if ($roles.Count -eq 0) { throw 'There are no custom roles to export.' }
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'Defender role files (*.json)|*.json'
+        $dialog.FileName = "defender-roles-$((Get-RbacTenantLines).Tenant).json"
+        if (-not $dialog.ShowDialog($Form)) { return }
+        $entries = @($roles | ForEach-Object { [ordered]@{ name = $_.Name; description = $_.Description; permissions = @($_.Permissions); assignmentInSourceTenant = [ordered]@{ groups = @($_.Principals); scopes = @($_.Scopes) } } })
+        [IO.File]::WriteAllText($dialog.FileName, (ConvertTo-RbacFile $entries @{ exportedFrom = (Get-RbacTenantLines).Tenant; exportedAt = (Get-Date).ToString('yyyy-MM-dd HH:mm') }), (New-Object Text.UTF8Encoding($false)))
+        $txtRbacInfo.Text = "$($roles.Count) role(s) exported to $($dialog.FileName)."
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Defender RBAC' 'Error' | Out-Null }
+})
+
+$btnRbacImportExample.Add_Click({
+    try {
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'Defender role files (*.json)|*.json'
+        $dialog.FileName = 'defender-roles-example.json'
+        if (-not $dialog.ShowDialog($Form)) { return }
+        $entries = @($script:RbacTemplates.Keys | Where-Object { $script:RbacTemplates[$_].Permissions.Count } | ForEach-Object { [ordered]@{ name = $_; description = $script:RbacTemplates[$_].Description; permissions = @($script:RbacTemplates[$_].Permissions) } })
+        [IO.File]::WriteAllText($dialog.FileName, (ConvertTo-RbacFile $entries @{ description = "Example roles. Change names, descriptions and permissions, then import the file on the Defender RBAC page. Permission names come from Microsoft's documentation; the page lists the permissions of the tenant after Read Roles." }), (New-Object Text.UTF8Encoding($false)))
+        Show-Message "Example file saved:`n$($dialog.FileName)" 'Defender RBAC' | Out-Null
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Defender RBAC' 'Error' | Out-Null }
+})
+
+function Read-RbacFile {
+    param([string]$Path)
+    try { $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop } catch { throw "The file is not valid JSON: $($_.Exception.Message)" }
+    if ($json -isnot [array] -and $json.PSObject.Properties['type'] -and "$($json.type)" -notlike 'DefenderConfigurator.DefenderRoles*') { throw "This is not a Defender role file (type '$($json.type)')." }
+    $roles = if ($json -is [array]) { @($json) } elseif ($json.PSObject.Properties['roles']) { @($json.roles) } else { throw "The file has no 'roles' list." }
+    if ($roles.Count -eq 0) { throw 'The file contains no roles.' }
+    $items = New-Object System.Collections.ArrayList
+    foreach ($entry in $roles) {
+        $name = "$($entry.name)".Trim(); $problems = @()
+        if (-not $name) { $problems += 'no name' } elseif ($name.Length -gt 100) { $problems += 'the name is longer than 100 characters' }
+        $permissions = @($entry.permissions | Where-Object { $_ } | ForEach-Object { "$_".Trim() } | Select-Object -Unique)
+        if ($permissions.Count -eq 0) { $problems += 'no permissions' }
+        $bad = @($permissions | Where-Object { $_ -notmatch '^microsoft\.xdr/[a-z0-9/._-]+$' })
+        if ($bad.Count) { $problems += "not a Defender permission name: $($bad -join ', ')" }
+        if ($name -and @($items | Where-Object { $_.Name -eq $name }).Count) { $problems += 'listed twice in the file' }
+        [void]$items.Add(@{ Name = $name; Description = "$($entry.description)"; Permissions = $permissions; Problem = ($problems -join '; '); Done = $false })
+    }
+    return $items
+}
+
+function Show-RbacImport {
+    $existing = @($script:RbacRoles | ForEach-Object { $_.Name })
+    $rows = @(foreach ($item in $script:RbacImport.Items) {
+        $unknown = if ($script:RbacCatalogSource -eq 'tenant') { @($item.Permissions | Where-Object { -not $script:RbacCatalog.Contains($_) }) } else { @() }
+        $status = if ($item.Problem) { "Cannot be imported: $($item.Problem)" }
+                  elseif ($item.Done) { 'Imported now' }
+                  elseif ($existing -contains $item.Name) { 'Already exists in this tenant: not imported' }
+                  elseif ($unknown.Count) { "Cannot be imported: this tenant does not offer $($unknown -join ', ')" }
+                  elseif ($script:RbacRoles.Count -or $script:RbacCatalogSource -ne 'documented') { 'Ready' }
+                  else { 'Ready (click Read Roles to check against the tenant)' }
+        [PSCustomObject]@{ Name = $item.Name; Count = $item.Permissions.Count; Status = $status; Item = $item }
+    })
+    $dgRbacImport.ItemsSource = $rows; $dgRbacImport.Visibility = 'Visible'
+    $dgRbacImport.SelectAll()
+    foreach ($row in @($rows | Where-Object { $_.Status -notlike 'Ready*' })) { [void]$dgRbacImport.SelectedItems.Remove($row) }
+    $txtRbacImportInfo.Text = "$($rows.Count) role(s) in $([IO.Path]::GetFileName($script:RbacImport.Path)), $(@($rows | Where-Object { $_.Status -like 'Ready*' }).Count) can be imported."
+    $btnRbacImport.IsEnabled = ($rows.Count -gt 0)
+}
+
+$btnRbacImportBrowse.Add_Click({
+    try {
+        $dialog = New-Object Microsoft.Win32.OpenFileDialog
+        $dialog.Filter = 'Defender role files (*.json)|*.json|All files (*.*)|*.*'
+        if (-not $dialog.ShowDialog($Form)) { return }
+        $items = Read-RbacFile $dialog.FileName
+        $script:RbacImport = @{ Path = $dialog.FileName; Items = $items }
+        Show-RbacImport
+    }
+    catch { Show-Message "The file cannot be used:`n`n$($_.Exception.Message)" 'Defender RBAC' 'Error' | Out-Null }
+})
+
+$btnRbacImport.Add_Click({
+    try {
+        $selected = @($dgRbacImport.SelectedItems)
+        if ($selected.Count -eq 0) { throw 'Select the roles to import.' }
+        $blocked = @($selected | Where-Object { $_.Status -notlike 'Ready*' })
+        if ($blocked.Count) { throw "These selected roles cannot be imported: $(@($blocked | ForEach-Object { $_.Name }) -join ', '). Deselect them first." }
+        [void](Get-GraphAccessToken)
+        if ((Test-GraphPermission $script:GraphRbacPermission) -eq $false) { throw "The sign-in does not have the permission $($script:GraphRbacPermission). Sign in again on the Graph Sign-in page with the Defender RBAC option ticked." }
+        $groups = @(Get-RbacGroups); $scopes = if ($groups.Count) { @(Get-RbacScopes) } else { @() }
+        $who = Get-RbacTenantLines
+        $question = "Import $($selected.Count) role(s) into this tenant?`n`n$($who.Text)`n`n" + (($selected | ForEach-Object { " - $($_.Name) ($($_.Count) permissions)" }) -join "`n") +
+            "`n`n" + $(if ($groups.Count) { "Assign each to $($groups.Count) group(s) for: $(Format-RbacScopes $scopes)" } else { 'Not assigned (the groups field above is empty).' }) + (Get-TenantMismatchWarning $who.Tenant)
+        if ((Show-Message $question 'Defender RBAC' 'Question' 'YesNo') -ne 'Yes') { return }
+        $lines = @(); $problems = 0
+        foreach ($row in $selected) {
+            Set-Busy $true "Creating the role '$($row.Name)'..."
+            try { $outcome = New-RbacRole -Name $row.Item.Name -Description $row.Item.Description -Permissions $row.Item.Permissions -Groups $groups -Scopes $scopes }
+            finally { Set-Busy $false }
+            if ($outcome.Status -eq 'Created') { $row.Item.Done = $true }
+            if ($outcome.Status -ne 'Created' -or @($outcome.Differences).Count) { $problems++ }
+            $lines += Format-RbacOutcome $row.Item.Name $outcome $groups $scopes
+        }
+        try { Read-RbacRoles } catch { Show-RbacImport }
+        Show-Message ($lines -join "`n") 'Defender RBAC' $(if ($problems) { 'Warning' } else { 'Information' }) | Out-Null
+    }
+    catch { if (-not $script:Closing) { Set-Busy $false; Show-Message "$($_.Exception.Message)" 'Defender RBAC' 'Error' | Out-Null } }
+})
+Update-RbacConnection
 
 # ==================== START ====================
 Update-ModuleStatus
 Update-ConnectionStatus
+Update-ExoModuleStatus
+Update-ExoStatus
 $startBaseline = if ($BaselinePath) { $BaselinePath } else { Join-Path $PSScriptRoot 'baselines\default.json' }
 try { Set-BaselineFile $startBaseline }
 catch { $txtBaselinePath.Text = $startBaseline; $txtBaselineInfo.Text = "$($_.Exception.Message)"; $txtBaselineInfo.Foreground = '#B10E1C' }
