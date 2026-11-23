@@ -355,6 +355,9 @@ $script:MdoMenuXaml = (($script:MdoPages.Keys | ForEach-Object { "              
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
                     <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
                     <Button Name="btnMenuMdi" Content="&#x1F464;  MDI Action Account" Style="{StaticResource MenuButton}" ToolTip="Choose the account Defender for Identity uses for response actions"/>
+                    <Button Name="btnMenuMdiSensors" Content="&#x1F4E1;  MDI Sensors" Style="{StaticResource MenuButton}" ToolTip="Show the Defender for Identity sensors and their health issues (read-only)"/>
+                    <Button Name="btnMenuMdiFeatures" Content="&#x2699;  MDI Advanced Features" Style="{StaticResource MenuButton}" ToolTip="Automatic Windows auditing configuration and automatic sensor v3.x activation"/>
+                    <Button Name="btnMenuMdiDirectory" Content="&#x1F465;  MDI Directory Accounts" Style="{StaticResource MenuButton}" ToolTip="The directory services accounts (gMSA) the sensors use"/>
                     <Button Name="btnMenuRbac" Content="&#x1F6E1;  Defender RBAC" Style="{StaticResource MenuButton}" ToolTip="Create Defender XDR unified RBAC roles and assign them to groups"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="INTUNE POLICIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
@@ -724,6 +727,125 @@ $($script:MdoMenuXaml)
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- Page: Defender for Identity sensors (read-only; portal API apiproxy/aatp through Invoke-XdrRestMethod) -->
+                <Grid Name="panelMdiSensors" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="150"/><RowDefinition Height="*" MinHeight="170"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Defender for Identity sensors" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Shows the sensors and health issues of the Sensor Management page (Settings > Identities > Sensors). This page only reads; nothing is changed. The data comes from an undocumented portal API, so check the portal when something looks wrong."/>
+                            <WrapPanel Margin="-5,0,0,6">
+                                <Button Name="btnSensorsRead" Content="Read Sensors" Style="{StaticResource PrimaryButton}" Width="160"/>
+                                <Button Name="btnSensorsExport" Content="Export to File" Style="{StaticResource ActionButton}" Width="150" IsEnabled="False"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtSensorsSummary" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant, then read its sensors."/>
+                            <TextBlock Name="txtSensorsWarnings" TextWrapping="Wrap" FontFamily="Segoe UI" FontWeight="SemiBold" Foreground="#B42318" Margin="0,4,0,0" Visibility="Collapsed"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgSensors" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Sensor" Binding="{Binding Name}" Width="130"/>
+                                <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="150"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="190"/>
+                                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="90"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110"/>
+                                <DataGridTextColumn Header="Health" Binding="{Binding Health}" Width="150"/>
+                                <DataGridTextColumn Header="Open issues" Binding="{Binding OpenIssues}" Width="85"/>
+                                <DataGridTextColumn Header="Connection time" Binding="{Binding ConnectionTime}" Width="130"/>
+                                <DataGridTextColumn Header="Operating system" Binding="{Binding OS}" Width="230"/>
+                                <DataGridTextColumn Header="Delayed update" Binding="{Binding DelayedUpdate}" Width="110"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <DockPanel>
+                            <Label DockPanel.Dock="Top" Content="Health issues" Style="{StaticResource SectionTitle}"/>
+                            <Border DockPanel.Dock="Right" Width="300" Margin="10,0,0,0" Padding="10,6" Background="#F7F8FA" CornerRadius="4">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <TextBlock Name="txtSensorHealthDetail" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Select a health issue to see its description and Microsoft's recommendations."/>
+                                </ScrollViewer>
+                            </Border>
+                            <DataGrid Name="dgSensorHealth" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="75" MinWidth="75"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="70" MinWidth="70"/>
+                                    <DataGridTextColumn Header="Issue" Binding="{Binding Title}" Width="2*" MinWidth="150"/>
+                                    <DataGridTextColumn Header="Sensors / domains" Binding="{Binding Targets}" Width="1.5*" MinWidth="110"/>
+                                    <DataGridTextColumn Header="Created" Binding="{Binding Created}" Width="115" MinWidth="115"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Page: Defender for Identity advanced features (portal API apiproxy/aatp/api/defensor/defensorConfiguration) -->
+                <ScrollViewer Name="panelMdiFeatures" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Defender for Identity advanced features" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="The two switches of Settings > Identities > Advanced features. They apply to the identity sensor v3.x. The data comes from an undocumented portal API; every change is confirmed first and read back afterwards."/>
+                                <WrapPanel Margin="-5,0,0,10">
+                                    <Button Name="btnMdiFeaturesRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
+                                <CheckBox Name="chkMdiAutoAuditing" IsEnabled="False" Margin="4,4,0,0" FontFamily="Segoe UI" FontWeight="SemiBold" Content="Automatic Windows auditing configuration"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="26,2,0,0" Text="Defender configures Windows event collection on your domain controllers to improve detections. Applies only to domain controllers with the sensor v3.x and the latest cumulative update."/>
+                                <Label Name="lblMdiAutoAuditing" Content="-" Style="{StaticResource ValueLabel}" Margin="22,0,0,6"/>
+                                <CheckBox Name="chkMdiAutoActivation" IsEnabled="False" Margin="4,8,0,0" FontFamily="Segoe UI" FontWeight="SemiBold" Content="Automatic sensor v3.x activation"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="26,2,0,0" Text="All eligible servers in the device inventory (onboarded to Defender for Endpoint) are activated with the sensor v3.x automatically, starting within about an hour. Only for servers onboarded to Defender for Endpoint and eligible for the sensor v3.x."/>
+                                <Label Name="lblMdiAutoActivation" Content="-" Style="{StaticResource ValueLabel}" Margin="22,0,0,6"/>
+                                <WrapPanel Margin="-5,10,0,0">
+                                    <Button Name="btnMdiFeaturesApply" Content="Apply Changes" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                    <TextBlock Name="txtMdiFeaturesInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current settings first."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Defender for Identity directory services accounts (portal API apiproxy/aatp/odata/directoryServices) -->
+                <Grid Name="panelMdiDirectory" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="140"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Directory services accounts" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="The accounts the sensors use to query Active Directory (Settings > Identities > Directory services accounts). Microsoft recommends a group managed service account (gMSA); this tool only adds gMSAs, so it never handles passwords. Removing accounts is done in the portal."/>
+                            <WrapPanel Margin="-5,0,0,6">
+                                <Button Name="btnMdiDirectoryRead" Content="Read Accounts" Style="{StaticResource PrimaryButton}" Width="160"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtMdiDirectoryInfo" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant, then read its accounts."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgMdiDirectory" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Account" Binding="{Binding Account}" Width="2*"/>
+                                <DataGridTextColumn Header="Domain" Binding="{Binding Domain}" Width="2*"/>
+                                <DataGridTextColumn Header="gMSA" Binding="{Binding Gmsa}" Width="80"/>
+                                <DataGridTextColumn Header="Single-label domain" Binding="{Binding SingleLabel}" Width="140"/>
+                                <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="2*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Add a gMSA" Style="{StaticResource SectionTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="420"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Label Grid.Row="0" Grid.Column="0" Content="Account name:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Name="txtMdiDirectoryAccount" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" ToolTip="The name of the gMSA, as in Active Directory, for example gmsa_MDI"/>
+                                <Label Grid.Row="1" Grid.Column="0" Content="Domain (DNS name):" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Name="txtMdiDirectoryDomain" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" ToolTip="For example contoso.local"/>
+                            </Grid>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnMdiDirectoryAdd" Content="Add gMSA" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
 
                 <!-- Page: Defender XDR unified RBAC roles (Microsoft Graph beta, roleManagement/defender) -->
                 <ScrollViewer Name="panelRbac" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
@@ -1738,9 +1860,9 @@ function Show-Message {
     return [System.Windows.MessageBox]::Show($Form, $Text, $Title, $Buttons, $Icon)
 }
 
-$menuButtons = [ordered]@{ Connect = $btnMenuConnect; Baseline = $btnMenuBaseline; Compare = $btnMenuCompare; Tenant = $btnMenuTenant; Preview = $btnMenuPreview; Groups = $btnMenuGroups; Tags = $btnMenuTags; Mdi = $btnMenuMdi; Rbac = $btnMenuRbac; Auth = $btnMenuAuth; Intune = $btnMenuIntune; IntuneForgotten = $btnMenuIntuneForgotten; IntuneAsr = $btnMenuIntuneAsr; IntuneDocs = $btnMenuIntuneDocs; Exo = $btnMenuExo }
-$panels      = @{ Connect = $panelConnect; Baseline = $panelBaseline; Compare = $panelCompare; Tenant = $panelTenant; Preview = $panelPreview; Groups = $panelGroups; Tags = $panelTags; Mdi = $panelMdi; Rbac = $panelRbac; Auth = $panelAuth; Intune = $panelIntune; IntuneForgotten = $panelIntuneForgotten; IntuneAsr = $panelIntuneAsr; IntuneDocs = $panelIntuneDocs; Exo = $panelExo }
-$pageTitles  = @{ Connect = 'Defender Sign-in'; Baseline = 'Baseline'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Preview = 'Preview Features'; Groups = 'Device Groups'; Tags = 'Device Tags'; Mdi = 'Defender for Identity Action Account'; Rbac = 'Defender XDR Unified RBAC'; Auth = 'Graph Sign-in (Intune and Defender RBAC)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation'; Exo = 'Exchange Online Sign-in' }
+$menuButtons = [ordered]@{ Connect = $btnMenuConnect; Baseline = $btnMenuBaseline; Compare = $btnMenuCompare; Tenant = $btnMenuTenant; Preview = $btnMenuPreview; Groups = $btnMenuGroups; Tags = $btnMenuTags; Mdi = $btnMenuMdi; MdiSensors = $btnMenuMdiSensors; MdiFeatures = $btnMenuMdiFeatures; MdiDirectory = $btnMenuMdiDirectory; Rbac = $btnMenuRbac; Auth = $btnMenuAuth; Intune = $btnMenuIntune; IntuneForgotten = $btnMenuIntuneForgotten; IntuneAsr = $btnMenuIntuneAsr; IntuneDocs = $btnMenuIntuneDocs; Exo = $btnMenuExo }
+$panels      = @{ Connect = $panelConnect; Baseline = $panelBaseline; Compare = $panelCompare; Tenant = $panelTenant; Preview = $panelPreview; Groups = $panelGroups; Tags = $panelTags; Mdi = $panelMdi; MdiSensors = $panelMdiSensors; MdiFeatures = $panelMdiFeatures; MdiDirectory = $panelMdiDirectory; Rbac = $panelRbac; Auth = $panelAuth; Intune = $panelIntune; IntuneForgotten = $panelIntuneForgotten; IntuneAsr = $panelIntuneAsr; IntuneDocs = $panelIntuneDocs; Exo = $panelExo }
+$pageTitles  = @{ Connect = 'Defender Sign-in'; Baseline = 'Baseline'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Preview = 'Preview Features'; Groups = 'Device Groups'; Tags = 'Device Tags'; Mdi = 'Defender for Identity Action Account'; MdiSensors = 'Defender for Identity Sensors'; MdiFeatures = 'Defender for Identity Advanced Features'; MdiDirectory = 'Defender for Identity Directory Services Accounts'; Rbac = 'Defender XDR Unified RBAC'; Auth = 'Graph Sign-in (Intune and Defender RBAC)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation'; Exo = 'Exchange Online Sign-in' }
 function Switch-Panel {
     param([Alias('PanelName')][string]$Name)
     foreach ($key in $panels.Keys) { $panels[$key].Visibility = 'Collapsed'; $menuButtons[$key].Style = $Form.FindResource('MenuButton') }
@@ -1756,6 +1878,9 @@ $btnMenuPreview.Add_Click({ Switch-Panel 'Preview' })
 $btnMenuGroups.Add_Click({ Switch-Panel 'Groups' })
 $btnMenuTags.Add_Click({ Switch-Panel 'Tags' })
 $btnMenuMdi.Add_Click({ Switch-Panel 'Mdi' })
+$btnMenuMdiSensors.Add_Click({ Switch-Panel 'MdiSensors' })
+$btnMenuMdiFeatures.Add_Click({ Switch-Panel 'MdiFeatures' })
+$btnMenuMdiDirectory.Add_Click({ Switch-Panel 'MdiDirectory' })
 $btnMenuRbac.Add_Click({ Switch-Panel 'Rbac' })
 $btnMenuAuth.Add_Click({ Switch-Panel 'Auth' })
 $btnMenuIntune.Add_Click({ Switch-Panel 'Intune' })
@@ -2310,6 +2435,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
+    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -2853,6 +2979,371 @@ $null = Set-XdrIdentityConfigurationRemediationActionAccount -UseLocalSystem ([b
         } else { Show-Message 'The setting was changed and read back.' 'MDI Action Account' | Out-Null }
     }
     catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Action Account' 'Error' | Out-Null } }
+})
+
+# ---------- Defender for Identity sensors (read-only) ----------
+# XDRInternals has no cmdlet for the sensor list, so this uses the portal API of the Sensor Management page through
+# Invoke-XdrRestMethod (GET only): apiproxy/aatp/odata/sensors, odata/healthIssues and api/sensors/domainControllerCoverage.
+$script:MdiSensorState = $null
+$script:MdiSensorsWorker = @'
+$base = 'https://security.microsoft.com/apiproxy/aatp'
+function Get-MdiPaged([string]$Collection) {
+    $all = @(); $skip = 0; $total = $null
+    do {
+        # the portal can return the same page twice in one answer: take the first copy
+        $page = @(Invoke-XdrRestMethod -Uri "$base/odata/$Collection`?`$count=true&`$top=100&`$skip=$skip" -ErrorAction Stop)[0]
+        $items = @($page.value | Where-Object { $_ })
+        $all += $items; $skip += 100
+        if ($page.PSObject.Properties['@odata.count']) { $total = [int]$page.'@odata.count' }
+    } while ($items.Count -eq 100 -and ($null -eq $total -or $all.Count -lt $total) -and $skip -lt 5000)
+    return ,$all
+}
+$sensors = Get-MdiPaged 'sensors'
+$health = @(); $healthError = ''
+try { $health = Get-MdiPaged 'healthIssues' } catch { $healthError = "$($_.Exception.Message)" }
+$coverage = $null; $coverageError = ''
+# sensorsCoverage (what the portal itself reads) also covers AD CS, AD FS and Entra Connect; domainControllerCoverage is the fallback
+try { $coverage = @(Invoke-XdrRestMethod -Uri "$base/api/sensors/sensorsCoverage" -ErrorAction Stop)[0] } catch { $coverageError = "$($_.Exception.Message)" }
+if (-not $coverage -or $null -eq $coverage.PSObject.Properties['DomainControllerCount']) {
+    try { $coverage = @(Invoke-XdrRestMethod -Uri "$base/api/sensors/domainControllerCoverage" -ErrorAction Stop)[0]; $coverageError = '' } catch { $coverageError = "$($_.Exception.Message)" }
+}
+[PSCustomObject]@{
+    Kind = 'MdiSensors'
+    Sensors = (ConvertTo-Json -InputObject @($sensors) -Depth 10 -Compress)
+    Health = (ConvertTo-Json -InputObject @($health) -Depth 10 -Compress)
+    Coverage = $(if ($coverage) { ConvertTo-Json -InputObject $coverage -Depth 5 -Compress } else { '' })
+    HealthError = $healthError; CoverageError = $coverageError
+}
+'@
+
+# 'NotHealthyMedium' -> 'Not healthy (medium)', 'DomainControllerIntegrated' -> 'Domain Controller Integrated'
+function Format-MdiValue {
+    param($Value)
+    $text = "$Value"
+    if (-not $text) { return '' }
+    if ($text -match '^NotHealthy(\w+)$') { return "Not healthy ($($Matches[1].ToLower()))" }
+    return ($text -creplace '(?<=[a-z0-9])(?=[A-Z])', ' ')
+}
+
+# A portal time (DateTime or ISO text) as local time, or '' when there is none
+function Format-MdiTime {
+    param($Value, [switch]$WithAge)
+    if ($null -eq $Value -or "$Value" -eq '') { return '' }
+    $time = if ($Value -is [datetime]) { $Value } else {
+        $parsed = [datetime]::MinValue
+        if (-not [datetime]::TryParse("$Value", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { return "$Value" }
+        $parsed
+    }
+    if ($time.Kind -eq 'Utc') { $time = $time.ToLocalTime() }
+    $text = $time.ToString('yyyy-MM-dd HH:mm')
+    if ($WithAge) {
+        $age = (Get-Date) - $time
+        $text += if ($age.TotalDays -ge 2) { ", $([int][math]::Floor($age.TotalDays)) days ago" } elseif ($age.TotalHours -ge 2) { ", $([int][math]::Floor($age.TotalHours)) hours ago" } else { '' }
+    }
+    return $text
+}
+
+function Clear-MdiSensorsPage {
+    $script:MdiSensorState = $null
+    if (-not $dgSensors) { return }
+    $dgSensors.ItemsSource = $null; $dgSensorHealth.ItemsSource = $null
+    $txtSensorsSummary.Text = if ($script:Connection) { 'Click Read Sensors to read the sensors of this tenant.' } else { 'Connect to a tenant, then read its sensors.' }
+    $txtSensorsWarnings.Text = ''; $txtSensorsWarnings.Visibility = 'Collapsed'
+    $txtSensorHealthDetail.Text = "Select a health issue to see its description and Microsoft's recommendations."
+    $btnSensorsExport.IsEnabled = $false
+}
+
+function Read-MdiSensors {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the Defender for Identity sensors...' -Body $script:MdiSensorsWorker
+        $item = Get-WorkerItem $result 'MdiSensors' 'Reading the Defender for Identity sensors'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        Clear-MdiSensorsPage    # never leave an earlier read on screen as if it were current
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The Defender for Identity sensors could not be read. Is Defender for Identity active in this tenant, and does your account have access to it?`n`nMessage: $message"
+    }
+    # remove duplicates (the portal can send a page twice)
+    $seen = @{}
+    $sensors = @(ConvertFrom-JsonArray $item.Sensors | Where-Object { $key = "$($_.Id)"; if (-not $key) { $true } elseif ($seen.ContainsKey($key)) { $false } else { $seen[$key] = $true; $true } })
+    $seen = @{}
+    $health = @(ConvertFrom-JsonArray $item.Health | Where-Object { $key = "$($_.Id)"; if (-not $key) { $true } elseif ($seen.ContainsKey($key)) { $false } else { $seen[$key] = $true; $true } })
+    $coverage = if ($item.Coverage) { ConvertFrom-Json -InputObject $item.Coverage } else { $null }
+    $script:MdiSensorState = @{ TenantId = $script:Connection.TenantId; ReadAt = Get-Date; Sensors = $sensors; Health = $health; Coverage = $coverage }
+
+    $dgSensors.ItemsSource = @($sensors | Sort-Object { "$($_.DomainName)" }, { "$($_.Name)" } | ForEach-Object {
+        $settings = $_.PSObject.Properties['Settings']
+        $delayed = if ($settings -and $settings.Value -and $null -ne $settings.Value.PSObject.Properties['IsDelayedDeploymentEnabled']) { if ($settings.Value.IsDelayedDeploymentEnabled) { 'Yes' } else { 'No' } } else { '' }
+        [PSCustomObject]@{
+            Name = "$($_.Name)"; Domain = "$($_.DomainName)"; Type = Format-MdiValue $_.SensorType; Version = "$($_.Version)"
+            Status = Format-MdiValue $_.DeploymentStatus; Health = Format-MdiValue $_.SensorHealthStatus; OpenIssues = "$($_.OpenHealthIssuesCount)"
+            ConnectionTime = Format-MdiTime $_.ConnectionTime; OS = "$($_.OperatingSystem)"; DelayedUpdate = $delayed
+        }
+    })
+    $severityOrder = @{ High = 0; Medium = 1; Low = 2 }
+    $dgSensorHealth.ItemsSource = @($health | Sort-Object { if ("$($_.Status)" -eq 'Open') { 0 } else { 1 } }, { $o = $severityOrder["$($_.Severity)"]; if ($null -eq $o) { 9 } else { $o } } | ForEach-Object {
+        $targets = @(@($_.SensorDNSNames) + @($_.DomainNames) | Where-Object { $_ })
+        [PSCustomObject]@{
+            Severity = "$($_.Severity)"; Status = "$($_.Status)"; Title = "$($_.DisplayName)"; Targets = ($targets -join ', ')
+            Created = Format-MdiTime $_.CreatedDateTime; Modified = Format-MdiTime $_.LastModifiedDateTime
+            Description = "$($_.Description)"; Recommendations = @($_.Recommendations | Where-Object { $_ })
+        }
+    })
+    $txtSensorHealthDetail.Text = "Select a health issue to see its description and Microsoft's recommendations."
+
+    # summary and warnings
+    $open = @($health | Where-Object { "$($_.Status)" -eq 'Open' })
+    $parts = @("$($sensors.Count) sensor(s).")
+    # coverage per server role: sensorsCoverage reports Uncovered...Count, domainControllerCoverage MonitoredDomainControllerCount
+    $roles = @()
+    if ($coverage -and $null -ne $coverage.PSObject.Properties['DomainControllerCount']) {
+        foreach ($role in @(@('DomainController', 'domain controller(s)'), @('Adcs', 'AD CS server(s)'), @('Adfs', 'AD FS server(s)'), @('EntraConnect', 'Entra Connect server(s)'))) {
+            $total = $coverage.PSObject.Properties["$($role[0])Count"]
+            if (-not $total) { continue }
+            $uncovered = $coverage.PSObject.Properties["Uncovered$($role[0])Count"]
+            $monitored = if ($uncovered) { [int]$total.Value - [int]$uncovered.Value } elseif ($role[0] -eq 'DomainController' -and $coverage.PSObject.Properties['MonitoredDomainControllerCount']) { [int]$coverage.MonitoredDomainControllerCount } else { continue }
+            if ($role[0] -ne 'DomainController' -and [int]$total.Value -eq 0) { continue }
+            $roles += @{ Name = $role[1]; Total = [int]$total.Value; Monitored = $monitored }
+        }
+        $parts += (($roles | ForEach-Object { "$($_.Monitored) of $($_.Total) $($_.Name) have a sensor" }) -join ', ') + '.'
+    } elseif ($item.CoverageError) { $parts += 'The domain controller coverage could not be read.' }
+    $parts += if ($item.HealthError) { 'The health issues could not be read.' } else { "$($open.Count) open health issue(s)." }
+    $parts += "Read at $((Get-Date).ToString('HH:mm:ss'))."
+    $txtSensorsSummary.Text = $parts -join ' '
+    $warnings = @()
+    foreach ($role in $roles) { if ($role.Monitored -lt $role.Total) { $warnings += "$($role.Total - $role.Monitored) $($role.Name) have no sensor." } }
+    $disconnected = @($sensors | Where-Object { "$($_.DeploymentStatus)" -eq 'Disconnected' })
+    if ($disconnected.Count) { $warnings += "Disconnected: " + (($disconnected | ForEach-Object { "$($_.Name) (no contact since $(Format-MdiTime $_.ConnectionTime -WithAge))" }) -join ', ') + '.' }
+    $unhealthy = @($sensors | Where-Object { "$($_.SensorHealthStatus)" -and "$($_.SensorHealthStatus)" -ne 'Healthy' -and "$($_.DeploymentStatus)" -ne 'Disconnected' })
+    if ($unhealthy.Count) { $warnings += "Not healthy: " + (($unhealthy | ForEach-Object { "$($_.Name) ($((Format-MdiValue $_.SensorHealthStatus) -replace '^Not healthy \((.+)\)$', '$1'))" }) -join ', ') + '.' }
+    if (-not $sensors.Count) { $warnings += 'No sensors are installed in this tenant.' }
+    $txtSensorsWarnings.Text = $warnings -join "`n"
+    $txtSensorsWarnings.Visibility = if ($warnings.Count) { 'Visible' } else { 'Collapsed' }
+    $btnSensorsExport.IsEnabled = $true
+}
+
+$btnSensorsRead.Add_Click({
+    try { Read-MdiSensors }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Sensors' 'Error' | Out-Null } }
+})
+
+$dgSensorHealth.Add_SelectionChanged({
+    $row = $dgSensorHealth.SelectedItem
+    if (-not $row) { return }
+    $text = "$($row.Title)" + $(if ($row.Description) { "`n$($row.Description)" } else { '' })
+    $text += "`n`nSeverity: $($row.Severity), status: $($row.Status). Created $($row.Created)" + $(if ($row.Modified -and $row.Modified -ne $row.Created) { ", last change $($row.Modified)." } else { '.' })
+    if (@($row.Recommendations).Count) { $text += "`n`nRecommendations:`n - " + (@($row.Recommendations) -join "`n - ") }
+    $txtSensorHealthDetail.Text = $text
+})
+
+$btnSensorsExport.Add_Click({
+    try {
+        $state = $script:MdiSensorState
+        if (-not $state) { throw 'Read the sensors first.' }
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'JSON, everything (*.json)|*.json|CSV, sensor list for Excel (*.csv)|*.csv'
+        $dialog.FileName = "mdi-sensors-$($state.TenantId)-$($state.ReadAt.ToString('yyyyMMdd-HHmm'))"
+        if (-not $dialog.ShowDialog($Form)) { return }
+        if ($dialog.FileName -like '*.csv') {
+            $separator = (Get-Culture).TextInfo.ListSeparator
+            $csv = @($dgSensors.ItemsSource) | ConvertTo-Csv -NoTypeInformation -Delimiter $separator
+            [IO.File]::WriteAllText($dialog.FileName, (($csv -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($true)))
+        } else {
+            $export = [ordered]@{
+                type = 'DefenderConfigurator.MdiSensors'; version = 1; tenantId = $state.TenantId; readAt = $state.ReadAt.ToString('o')
+                domainControllerCoverage = $state.Coverage; sensors = @($state.Sensors); healthIssues = @($state.Health)
+            }
+            [IO.File]::WriteAllText($dialog.FileName, ($export | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+        }
+        $txtStatus.Text = "Sensors exported: $($dialog.FileName)"
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'MDI Sensors' 'Error' | Out-Null }
+})
+
+# ---------- Defender for Identity advanced features ----------
+# The portal reads GET api/defensor/defensorConfiguration and saves each switch with a POST of only that field,
+# for example {"IsAutoWindowsAuditingEnabled":false} (answer 204). Recorded from the portal; not documented.
+$script:MdiFeatureNames = [ordered]@{ IsAutoWindowsAuditingEnabled = 'Automatic Windows auditing configuration'; IsAutoActivationEnabled = 'Automatic sensor v3.x activation' }
+$script:MdiFeaturesState = $null
+$script:MdiDefensorUri = 'https://security.microsoft.com/apiproxy/aatp/api/defensor/defensorConfiguration'
+
+function Clear-MdiFeaturesPage {
+    $script:MdiFeaturesState = $null
+    if (-not $chkMdiAutoAuditing) { return }
+    foreach ($box in $chkMdiAutoAuditing, $chkMdiAutoActivation) { $box.IsChecked = $false; $box.IsEnabled = $false }
+    foreach ($label in $lblMdiAutoAuditing, $lblMdiAutoActivation) { Set-Value $label '-' 'Muted' }
+    $btnMdiFeaturesApply.IsEnabled = $false; $txtMdiFeaturesInfo.Text = 'Read the current settings first.'
+}
+
+function Read-MdiFeatures {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the Defender for Identity advanced features...' -Body @"
+`$c = @(Invoke-XdrRestMethod -Uri '$($script:MdiDefensorUri)' -ErrorAction Stop)[0]
+[PSCustomObject]@{ Kind = 'MdiFeatures'; Json = (ConvertTo-Json -InputObject `$c -Depth 5 -Compress) }
+"@
+        $item = Get-WorkerItem $result 'MdiFeatures' 'Reading the Defender for Identity advanced features'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        Clear-MdiFeaturesPage
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The Defender for Identity advanced features could not be read. Is Defender for Identity active in this tenant, and does your account have access to it?`n`nMessage: $message"
+    }
+    $config = if ($item.Json) { ConvertFrom-Json -InputObject $item.Json } else { $null }
+    $state = @{}
+    foreach ($name in $script:MdiFeatureNames.Keys) {
+        $value = if ($config -and $config.PSObject.Properties[$name]) { $config.$name } else { $null }
+        $state[$name] = if ($value -is [bool]) { $value } else { $null }
+    }
+    if ($null -eq $state.IsAutoWindowsAuditingEnabled -and $null -eq $state.IsAutoActivationEnabled) {
+        Clear-MdiFeaturesPage
+        throw "The portal did not return the advanced features in the expected form (answer: $($item.Json)). The portal API may have changed; use the portal for now."
+    }
+    $script:MdiFeaturesState = $state
+    foreach ($pair in @(@('IsAutoWindowsAuditingEnabled', $chkMdiAutoAuditing, $lblMdiAutoAuditing), @('IsAutoActivationEnabled', $chkMdiAutoActivation, $lblMdiAutoActivation))) {
+        $value = $state[$pair[0]]
+        if ($null -eq $value) { $pair[1].IsEnabled = $false; $pair[1].IsChecked = $false; Set-Value $pair[2] 'Not reported by this tenant' 'Muted' }
+        else { $pair[1].IsEnabled = $true; $pair[1].IsChecked = $value; Set-Value $pair[2] "Currently: $(if ($value) { 'On' } else { 'Off' })" $(if ($value) { 'Good' } else { 'Neutral' }) }
+    }
+    $btnMdiFeaturesApply.IsEnabled = $true
+    $txtMdiFeaturesInfo.Text = "Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+$btnMdiFeaturesRead.Add_Click({
+    try { Read-MdiFeatures }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Advanced Features' 'Error' | Out-Null } }
+})
+
+$btnMdiFeaturesApply.Add_Click({
+    try {
+        $state = $script:MdiFeaturesState
+        if (-not $state) { throw 'Read the current settings first.' }
+        $wanted = @{ IsAutoWindowsAuditingEnabled = [bool]$chkMdiAutoAuditing.IsChecked; IsAutoActivationEnabled = [bool]$chkMdiAutoActivation.IsChecked }
+        $changes = @($script:MdiFeatureNames.Keys | Where-Object { $null -ne $state[$_] -and $wanted[$_] -ne $state[$_] })
+        if (-not $changes.Count) { Show-Message 'These are already the current settings; nothing was changed.' 'MDI Advanced Features' | Out-Null; return }
+        $lines = @($changes | ForEach-Object { " - $($script:MdiFeatureNames[$_]): $(if ($state[$_]) { 'On' } else { 'Off' }) -> $(if ($wanted[$_]) { 'On' } else { 'Off' })" })
+        $activating = $changes -contains 'IsAutoActivationEnabled' -and $wanted.IsAutoActivationEnabled
+        $question = "Change these Defender for Identity settings?`n`nTenant: $($script:Connection.TenantId)`n`n$($lines -join "`n")"
+        if ($activating) { $question += "`n`nWARNING: with automatic activation, every eligible server onboarded to Defender for Endpoint is activated with the sensor v3.x, starting within about an hour. Make sure that is what the customer wants." }
+        if ((Show-Message $question 'MDI Advanced Features' $(if ($activating) { 'Warning' } else { 'Question' }) 'YesNo') -ne 'Yes') { return }
+        # one POST per switch, with only that field, as the portal does
+        $bodies = ConvertTo-Json -InputObject @($changes | ForEach-Object { @{ $_ = $wanted[$_] } }) -Compress
+        $result = Invoke-PortalAction -Status 'Saving the Defender for Identity advanced features...' -Params '$BodiesJson' -Arguments @($bodies) -Body @"
+`$errors = @()
+foreach (`$change in @(ConvertFrom-Json -InputObject `$BodiesJson)) {
+    try { [void](Invoke-XdrRestMethod -Uri '$($script:MdiDefensorUri)' -Method POST -Body (ConvertTo-Json -InputObject `$change -Compress) -ContentType 'application/json' -ErrorAction Stop) }
+    catch { `$errors += "`$(`$_.Exception.Message)"; break }
+}
+[PSCustomObject]@{ Kind = 'MdiFeaturesSet'; Errors = @(`$errors) }
+"@
+        $problems = @(@(@($result.Output | Where-Object { $_.Kind -eq 'MdiFeaturesSet' }).Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdiFeatures
+        $notApplied = @($changes | Where-Object { $script:MdiFeaturesState[$_] -ne $wanted[$_] })
+        if ($notApplied.Count -or $problems.Count) {
+            $text = if ($notApplied.Count) { "Not applied: $(($notApplied | ForEach-Object { $script:MdiFeatureNames[$_] }) -join ', ')." } else { 'The settings were read back as requested, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'MDI Advanced Features' 'Warning' | Out-Null
+        } else { Show-Message "The change was saved and read back:`n$($lines -join "`n")" 'MDI Advanced Features' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Advanced Features' 'Error' | Out-Null } }
+})
+
+# ---------- Defender for Identity directory services accounts ----------
+# Read: GET odata/directoryServices (paged). Add: POST odata/directoryServices with the same body the portal sends for a
+# gMSA (answer 201). Removing was not recorded from the portal, so this page does not remove accounts.
+$script:MdiDirectoryUri = 'https://security.microsoft.com/apiproxy/aatp/odata/directoryServices'
+$script:MdiDirectoryAccounts = $null
+$script:MdiDirectoryReadWorker = @'
+$all = @(); $skip = 0
+do {
+    $page = @(Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/aatp/odata/directoryServices?`$count=true&`$top=100&`$skip=$skip" -ErrorAction Stop)[0]
+    $items = @($page.value | Where-Object { $_ }); $all += $items; $skip += 100
+} while ($items.Count -eq 100 -and $skip -lt 5000)
+'@
+
+function Clear-MdiDirectoryPage {
+    $script:MdiDirectoryAccounts = $null
+    if (-not $dgMdiDirectory) { return }
+    $dgMdiDirectory.ItemsSource = $null; $btnMdiDirectoryAdd.IsEnabled = $false
+    $txtMdiDirectoryInfo.Text = if ($script:Connection) { 'Click Read Accounts to read the accounts of this tenant.' } else { 'Connect to a tenant, then read its accounts.' }
+}
+
+# never keep or show anything that looks like a secret
+function Remove-SecretProperty { param($Items) return @($Items | ForEach-Object { $a = $_; foreach ($name in @($a.PSObject.Properties.Name)) { if ($name -match 'password|secret|credential') { $a.PSObject.Properties.Remove($name) } }; $a }) }
+
+function Show-MdiDirectory {
+    param($Accounts)
+    $script:MdiDirectoryAccounts = @($Accounts)
+    $dgMdiDirectory.ItemsSource = @($Accounts | Sort-Object { "$($_.DomainDnsName)" }, { "$($_.AccountName)" } | ForEach-Object {
+        [PSCustomObject]@{ Account = "$($_.AccountName)"; Domain = "$($_.DomainDnsName)"; Gmsa = $(if ($_.IsGroupManagedServiceAccount) { 'Yes' } else { 'No' }); SingleLabel = $(if ($_.IsSingleLabelAccountDomainName) { 'Yes' } else { 'No' }); Id = "$($_.Id)" }
+    })
+    $notGmsa = @($Accounts | Where-Object { -not $_.IsGroupManagedServiceAccount })
+    $txtMdiDirectoryInfo.Text = "$(@($Accounts).Count) account(s)" + $(if ($notGmsa.Count) { ", of which $($notGmsa.Count) with a password (not a gMSA). Microsoft recommends a gMSA." } else { '.' }) + " Read at $((Get-Date).ToString('HH:mm:ss'))."
+    if (-not $txtMdiDirectoryDomain.Text.Trim()) { $txtMdiDirectoryDomain.Text = "$(@($Accounts | Where-Object { $_.DomainDnsName })[0].DomainDnsName)" }
+    $btnMdiDirectoryAdd.IsEnabled = $true
+}
+
+function Read-MdiDirectory {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the directory services accounts...' -Body ($script:MdiDirectoryReadWorker + "`n[PSCustomObject]@{ Kind = 'MdiDirectory'; Json = (ConvertTo-Json -InputObject @(`$all) -Depth 5 -Compress) }")
+        $item = Get-WorkerItem $result 'MdiDirectory' 'Reading the directory services accounts'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        Clear-MdiDirectoryPage
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The directory services accounts could not be read. Is Defender for Identity active in this tenant, and does your account have access to it?`n`nMessage: $message"
+    }
+    Show-MdiDirectory (Remove-SecretProperty (ConvertFrom-JsonArray $item.Json))
+}
+
+$btnMdiDirectoryRead.Add_Click({
+    try { Read-MdiDirectory }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Directory Accounts' 'Error' | Out-Null } }
+})
+
+$btnMdiDirectoryAdd.Add_Click({
+    try {
+        if ($null -eq $script:MdiDirectoryAccounts) { throw 'Read the accounts first.' }
+        $account = $txtMdiDirectoryAccount.Text.Trim(); $domain = $txtMdiDirectoryDomain.Text.Trim().TrimEnd('.')
+        if (-not $account) { throw 'Enter the name of the gMSA.' }
+        if ($account -match '[\\@/\s]') { throw 'Enter only the account name, without a domain (for example gmsa_MDI, not CONTOSO\gmsa_MDI or gmsa_MDI@contoso.local).' }
+        if ($account.EndsWith('$')) { throw 'Enter the name without the $ at the end, as the portal does (for example gmsa_MDI).' }
+        if ($account -notmatch '^[A-Za-z0-9_.\-]{1,64}$') { throw 'The account name may only contain letters, digits, _ . and -.' }
+        if ($domain -notmatch '^[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*$') { throw 'Enter the DNS name of the Active Directory domain, for example contoso.local.' }
+        $id = "$account@$domain".ToLowerInvariant()
+        if (@($script:MdiDirectoryAccounts | Where-Object { "$($_.Id)".ToLowerInvariant() -eq $id }).Count) {
+            Show-Message "The account $account in $domain is already registered; nothing was added." 'MDI Directory Accounts' | Out-Null; return
+        }
+        $singleLabel = -not $domain.Contains('.')
+        $question = "Add this gMSA as a directory services account?`n`nTenant: $($script:Connection.TenantId)`nAccount: $account`nDomain: $domain$(if ($singleLabel) { ' (single-label domain)' })`n`nThe gMSA must exist in Active Directory, and the servers with a sensor must be allowed to retrieve its password."
+        if ((Show-Message $question 'MDI Directory Accounts' 'Question' 'YesNo') -ne 'Yes') { return }
+        # the exact body the portal sends for a gMSA
+        $body = [ordered]@{ Id = ''; AccountName = $account; DomainDnsName = $domain; AccountPassword = $null; IsGroupManagedServiceAccount = $true; IsSingleLabelAccountDomainName = $singleLabel } | ConvertTo-Json -Compress
+        $result = Invoke-PortalAction -Status 'Adding the directory services account...' -Params '$BodyJson, $ExpectedId' -Arguments @($body, $id) -Body ($script:MdiDirectoryReadWorker + @'
+
+# checked again in the same call: never add an account that exists already
+if (@($all | Where-Object { "$($_.Id)".ToLowerInvariant() -eq $ExpectedId }).Count) { [PSCustomObject]@{ Kind = 'MdiDirectoryAdd'; Status = 'Exists'; Errors = @() }; return }
+$errors = @()
+try { [void](Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/aatp/odata/directoryServices' -Method POST -Body $BodyJson -ContentType 'application/json' -ErrorAction Stop) }
+catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdiDirectoryAdd'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@)
+        $outcome = Get-WorkerItem $result 'MdiDirectoryAdd' 'Adding the directory services account'
+        Read-MdiDirectory
+        if ($outcome.Status -eq 'Exists') { Show-Message "The account $account in $domain already exists in the tenant; nothing was added." 'MDI Directory Accounts' | Out-Null; return }
+        $found = @($script:MdiDirectoryAccounts | Where-Object { "$($_.Id)".ToLowerInvariant() -eq $id }).Count -gt 0
+        if ($found -and -not @($outcome.Errors).Count) {
+            $txtMdiDirectoryAccount.Text = ''
+            Show-Message "The gMSA $account was added and read back.`n`nCheck the sensor health issues in a while: a sensor that cannot retrieve the password reports it there." 'MDI Directory Accounts' | Out-Null
+        } else {
+            $text = if ($found) { 'The account is in the list now, but the portal reported a problem.' } else { 'The account was not added.' }
+            if (@($outcome.Errors).Count) { $text += "`n`nMessage from the portal:`n - " + ((@($outcome.Errors) | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'MDI Directory Accounts' 'Warning' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Directory Accounts' 'Error' | Out-Null } }
 })
 
 # ==================== EMAIL AND COLLABORATION (Exchange Online) ====================
