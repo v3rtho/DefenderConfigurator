@@ -342,10 +342,14 @@ $script:MdoMenuXaml = (($script:MdoPages.Keys | ForEach-Object { "              
                 </Border>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Name="navPanel" Margin="0,4,0,10">
+                    <TextBlock Text="AUTHENTICATION" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
+                    <Button Name="btnMenuConnect" Content="&#x1F511;  Defender Sign-in" Style="{StaticResource MenuButtonActive}" ToolTip="Sign in to the Defender portal of the customer tenant (XDRInternals)"/>
+                    <Button Name="btnMenuAuth" Content="&#x1F511;  Graph Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Microsoft Graph for the Intune pages and the Defender RBAC page"/>
+                    <Button Name="btnMenuExo" Content="&#x1F511;  Exchange Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Exchange Online for the email protection pages"/>
+                    <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="DEFENDER PORTAL" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuConnect" Content="&#x1F511;  1. Connect" Style="{StaticResource MenuButtonActive}"/>
-                    <Button Name="btnMenuBaseline" Content="&#x1F4C4;  2. Baseline" Style="{StaticResource MenuButton}"/>
-                    <Button Name="btnMenuCompare" Content="&#x2696;  3. Compare and Apply" Style="{StaticResource MenuButton}"/>
+                    <Button Name="btnMenuBaseline" Content="&#x1F4C4;  1. Baseline" Style="{StaticResource MenuButton}"/>
+                    <Button Name="btnMenuCompare" Content="&#x2696;  2. Compare and Apply" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuTenant" Content="&#x1F3E2;  Tenant Overview" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuPreview" Content="&#x1F9EA;  Preview Features" Style="{StaticResource MenuButton}" ToolTip="Turn preview features on or off per workload"/>
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
@@ -354,14 +358,12 @@ $script:MdoMenuXaml = (($script:MdoPages.Keys | ForEach-Object { "              
                     <Button Name="btnMenuRbac" Content="&#x1F6E1;  Defender RBAC" Style="{StaticResource MenuButton}" ToolTip="Create Defender XDR unified RBAC roles and assign them to groups"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="INTUNE POLICIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuAuth" Content="&#x1F511;  Graph Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Microsoft Graph for the Intune pages and the Defender RBAC page"/>
                     <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
                     <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
                     <Button Name="btnMenuIntuneAsr" Content="&#x1F6A8;  Attack Surface Reduction" Style="{StaticResource MenuButton}" ToolTip="Create attack surface reduction policies in Intune"/>
                     <Button Name="btnMenuIntuneDocs" Content="&#x1F4C4;  Documentation" Style="{StaticResource MenuButton}" ToolTip="Document the endpoint security policies of the tenant"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="EMAIL AND COLLABORATION" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuExo" Content="&#x1F511;  Exchange Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Exchange Online for the email protection pages"/>
 $($script:MdoMenuXaml)
                 </StackPanel>
                 </ScrollViewer>
@@ -381,7 +383,7 @@ $($script:MdoMenuXaml)
                     <Border DockPanel.Dock="Right" Name="tenantPill" Background="#EEF2F7" CornerRadius="12" Padding="12,4" VerticalAlignment="Center">
                         <TextBlock Name="txtTenantPill" Text="Defender portal: not connected" FontFamily="Segoe UI" FontSize="12" Foreground="#5B6472"/>
                     </Border>
-                    <Label Name="lblPageTitle" Content="Connect" FontSize="18" FontWeight="SemiBold" FontFamily="Segoe UI" Foreground="#111827"/>
+                    <Label Name="lblPageTitle" Content="Defender Sign-in" FontSize="18" FontWeight="SemiBold" FontFamily="Segoe UI" Foreground="#111827"/>
                 </DockPanel>
             </Border>
 
@@ -738,7 +740,7 @@ $($script:MdoMenuXaml)
                         <Border Style="{StaticResource SectionBorder}">
                             <StackPanel>
                                 <Label Content="Unified RBAC per workload" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Defender roles only apply to workloads where unified RBAC is active; for the other workloads the old (per product) permissions still apply. The status is read through the Defender portal session (Connect page). Turn unified RBAC on per workload in the Defender portal under System > Permissions."/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Defender roles only apply to workloads where unified RBAC is active; for the other workloads the old (per product) permissions still apply. The status is read through the Defender portal session (Defender Sign-in page). Turn unified RBAC on per workload in the Defender portal under System > Permissions."/>
                                 <WrapPanel Margin="-5,0,0,6">
                                     <Button Name="btnRbacWorkloads" Content="Read Workload Status" Style="{StaticResource ActionButton}" Width="200"/>
                                 </WrapPanel>
@@ -1565,7 +1567,7 @@ function Invoke-Worker {
                 if (-not $manifest) { throw "The ExchangeOnlineManagement module (version $MinimumExoVersion or later) is not installed. Install it on the Exchange Sign-in page first." }
             } else {
                 $manifest = Get-ModuleManifestPath
-                if (-not $manifest) { throw "XDRInternals $PinnedModuleVersion is not installed. Install it on the Connect page first." }
+                if (-not $manifest) { throw "XDRInternals $PinnedModuleVersion is not installed. Install it on the Defender Sign-in page first." }
             }
             [void]$shell.AddScript('param($m) Import-Module $m -Force -ErrorAction Stop').AddArgument($manifest)
             [void]$shell.AddStatement()
@@ -1738,7 +1740,7 @@ function Show-Message {
 
 $menuButtons = [ordered]@{ Connect = $btnMenuConnect; Baseline = $btnMenuBaseline; Compare = $btnMenuCompare; Tenant = $btnMenuTenant; Preview = $btnMenuPreview; Groups = $btnMenuGroups; Tags = $btnMenuTags; Mdi = $btnMenuMdi; Rbac = $btnMenuRbac; Auth = $btnMenuAuth; Intune = $btnMenuIntune; IntuneForgotten = $btnMenuIntuneForgotten; IntuneAsr = $btnMenuIntuneAsr; IntuneDocs = $btnMenuIntuneDocs; Exo = $btnMenuExo }
 $panels      = @{ Connect = $panelConnect; Baseline = $panelBaseline; Compare = $panelCompare; Tenant = $panelTenant; Preview = $panelPreview; Groups = $panelGroups; Tags = $panelTags; Mdi = $panelMdi; Rbac = $panelRbac; Auth = $panelAuth; Intune = $panelIntune; IntuneForgotten = $panelIntuneForgotten; IntuneAsr = $panelIntuneAsr; IntuneDocs = $panelIntuneDocs; Exo = $panelExo }
-$pageTitles  = @{ Connect = 'Connect'; Baseline = 'Baseline'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Preview = 'Preview Features'; Groups = 'Device Groups'; Tags = 'Device Tags'; Mdi = 'Defender for Identity Action Account'; Rbac = 'Defender XDR Unified RBAC'; Auth = 'Graph Sign-in (Intune and Defender RBAC)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation'; Exo = 'Exchange Online Sign-in' }
+$pageTitles  = @{ Connect = 'Defender Sign-in'; Baseline = 'Baseline'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Preview = 'Preview Features'; Groups = 'Device Groups'; Tags = 'Device Tags'; Mdi = 'Defender for Identity Action Account'; Rbac = 'Defender XDR Unified RBAC'; Auth = 'Graph Sign-in (Intune and Defender RBAC)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation'; Exo = 'Exchange Online Sign-in' }
 function Switch-Panel {
     param([Alias('PanelName')][string]$Name)
     foreach ($key in $panels.Keys) { $panels[$key].Visibility = 'Collapsed'; $menuButtons[$key].Style = $Form.FindResource('MenuButton') }
@@ -2014,7 +2016,7 @@ $btnConnect.Add_Click({
         if ($user -and $user -notmatch '^[^@\s]+@[^@\s]+\.[^@\s]+$') { throw 'Enter the user name as an address such as admin@customer.com, or leave it empty.' }
         if (-not (Get-ModuleManifestPath)) { throw "XDRInternals $PinnedModuleVersion is not installed. Use the Install button above first." }
         if ($script:Connection) {
-            $answer = Show-Message "You are connected to tenant $($script:Connection.TenantId).`n`nDisconnect from it and sign in again?" 'Connect' 'Question' 'YesNo'
+            $answer = Show-Message "You are connected to tenant $($script:Connection.TenantId).`n`nDisconnect from it and sign in again?" 'Defender Sign-in' 'Question' 'YesNo'
             if ($answer -ne 'Yes') { return }
         }
         # a new connection always starts from a clean worker, so nothing of the previous tenant is left in memory
@@ -2029,7 +2031,7 @@ $btnConnect.Add_Click({
             $answer = Show-Message ("Defender Configurator runs as administrator. A browser started from it restarts itself without administrator rights, " +
                 "and XDRInternals then loses track of the sign-in window (it reports that the window was closed).`n`n" +
                 "The tool does not need administrator rights. Restart it now without administrator rights?`n`n" +
-                "  Yes = restart (this window closes; nothing has been changed yet)`n  No  = try the sign-in anyway") 'Connect' 'Warning' 'YesNo'
+                "  Yes = restart (this window closes; nothing has been changed yet)`n  No  = try the sign-in anyway") 'Defender Sign-in' 'Warning' 'YesNo'
             if ($answer -eq 'Yes') {
                 if (Restart-WithoutElevation) { $script:Closing = $true; $Form.Close(); return }
             }
@@ -2041,7 +2043,7 @@ $btnConnect.Add_Click({
             $leftover = @(Get-XdrSignInBrowserProcess)
             if ($leftover.Count) {
                 $answer = Show-Message ("A browser window from an earlier sign-in is still open. It uses the separate XDRInternals sign-in profile " +
-                    "($script:XdrBrowserProfile), not your normal browser profile.`n`nThe sign-in only works when that window is closed first. Close it now?") 'Connect' 'Question' 'YesNo'
+                    "($script:XdrBrowserProfile), not your normal browser profile.`n`nThe sign-in only works when that window is closed first. Close it now?") 'Defender Sign-in' 'Question' 'YesNo'
                 if ($answer -ne 'Yes') { throw 'Close the browser window of the earlier sign-in, or tick "Use a private browser session", and connect again.' }
                 foreach ($process in $leftover) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
                 Start-Sleep -Milliseconds 800
@@ -2087,7 +2089,7 @@ $btnConnect.Add_Click({
         if ($message -match 'browser window was closed' -and @(Get-XdrSignInBrowserProcess).Count) {
             $message += "`n`nA sign-in window with the XDRInternals profile is still running. The next Connect offers to close it."
         }
-        if (-not $script:Closing) { Show-Message $message 'Connect' 'Error' | Out-Null }
+        if (-not $script:Closing) { Show-Message $message 'Defender Sign-in' 'Error' | Out-Null }
     }
 })
 
@@ -2129,7 +2131,7 @@ $btnBaselineEdit.Add_Click({
 
 $btnCompare.Add_Click({
     try {
-        if (-not $script:Connection) { throw 'Connect to a tenant on the Connect page first.' }
+        if (-not $script:Connection) { throw 'Connect to a tenant on the Defender Sign-in page first.' }
         if (-not $script:Baseline) { throw 'Load a baseline on the Baseline page first.' }
         Read-Tenant
         $script:LastApply = $null
@@ -2256,7 +2258,7 @@ function Assert-ToolTenant([string]$Expected) {
 # Returns the worker result; drops the connection when the session turned out to belong to another tenant.
 function Invoke-PortalAction {
     param([string]$Status, [string]$Params = '', [string]$Body, [object[]]$Arguments = @())
-    if (-not $script:Connection) { throw 'Connect to a tenant on the Connect page first.' }
+    if (-not $script:Connection) { throw 'Connect to a tenant on the Defender Sign-in page first.' }
     $paramList = if ($Params) { "`$ExpectedTenant, $Params" } else { '$ExpectedTenant' }
     $workerScript = "param($paramList)`n$($script:WorkerTenantGuard)`nAssert-ToolTenant `$ExpectedTenant`n$Body"
     $result = $null; $failure = ''
@@ -5397,7 +5399,7 @@ function Set-RbacTemplate {
     $name = "$($cmbRbacTemplate.SelectedItem)"
     $template = $script:RbacTemplates[$name]
     if (-not $template) { return }
-    $previous = $script:RbacTemplates[$script:RbacLastTemplate]
+    $previous = $(if ($script:RbacLastTemplate) { $script:RbacTemplates[$script:RbacLastTemplate] } else { $null })
     if (-not $txtRbacName.Text.Trim() -or ($script:RbacLastTemplate -and $txtRbacName.Text -eq $script:RbacLastTemplate)) { $txtRbacName.Text = $(if ($template.Permissions.Count) { $name } else { '' }) }
     if (-not $txtRbacDescription.Text.Trim() -or ($previous -and $txtRbacDescription.Text -eq $previous.Description)) { $txtRbacDescription.Text = $template.Description }
     $tick = @($template.Permissions) + @($template.Recommended | Where-Object { $script:RbacCatalogSource -eq 'tenant' -and $script:RbacCatalog.Contains($_) })
@@ -5473,19 +5475,57 @@ function Read-RbacRoles {
 }
 
 # Creates one role (and its assignment). Returns @{ Status; Message; Id; Differences }; never changes an existing role.
+# Graph sometimes answers a Defender POST with a redirect to an http:// address. PowerShell rightly refuses to follow
+# it (the token would travel unencrypted), but the object is usually created. Look for it over the normal https address.
+function Test-InsecureRedirect { param($ErrorRecord) return ("$($ErrorRecord.Exception.Message)" -match 'insecure redirect') }
+function Find-RbacCreated {
+    param([string]$Collection, [scriptblock]$Match)
+    foreach ($attempt in 1..4) {
+        $found = @(Get-IntuneGraphPaged "$($script:RbacBase)/$Collection" | Where-Object $Match)
+        if ($found.Count) { return $found[0] }
+        if ($attempt -lt 4) { Start-Sleep -Seconds 2 }
+    }
+    return $null
+}
+
 function New-RbacRole {
     param([string]$Name, [string]$Description, [string[]]$Permissions, [string[]]$Groups, [string[]]$Scopes)
+    $redirectNote = 'Graph answered with a redirect to an unencrypted (http) address, which is not followed; the result was checked over the normal Graph address instead.'
     $existing = @(Get-IntuneGraphPaged "$($script:RbacBase)/roleDefinitions" | Where-Object { "$($_.displayName)" -eq $Name })
     if ($existing.Count) { return @{ Status = 'Exists'; Message = "A role named '$Name' already exists; nothing was created." } }
-    $body = [ordered]@{ displayName = $Name; description = $Description; isEnabled = $true; rolePermissions = @(@{ allowedResourceActions = @($Permissions) }) }
+    # Only the fields of Microsoft's Defender example: the Defender service cannot read the request when it contains
+    # other fields (such as isEnabled) and then answers 'The roleDefinitionRequest field is required'
+    $body = [ordered]@{ description = $Description; displayName = $Name; rolePermissions = @([ordered]@{ allowedResourceActions = @($Permissions) }) }
+    $redirected = $false; $created = $null
     try { $created = Invoke-IntuneGraph -Method 'POST' -Path "$($script:RbacBase)/roleDefinitions" -Body $body }
-    catch { return @{ Status = 'Failed'; Message = "The role could not be created: $($_.Exception.Message)" } }
+    catch {
+        $failure = $_
+        if (-not (Test-InsecureRedirect $failure)) {
+            $message = "The role could not be created: $($failure.Exception.Message)"
+            if ($message -match 'roleDefinitionRequest') { $message += "`n`nThe Defender service could not read the request. This was sent:`n$($body | ConvertTo-Json -Depth 5 -Compress)" }
+            return @{ Status = 'Failed'; Message = $message }
+        }
+        $created = Find-RbacCreated 'roleDefinitions' { "$($_.displayName)" -eq $Name }
+        if (-not $created) { return @{ Status = 'Failed'; Message = "$redirectNote No role named '$Name' was found, so it was probably not created. Click Read Roles in a minute to check before you try again." } }
+        $redirected = $true
+    }
     $id = "$($created.id)"
-    $result = @{ Status = 'Created'; Message = ''; Id = $id; Differences = @() }
+    $result = @{ Status = 'Created'; Message = ''; Id = $id; Differences = @(); Notes = @() }
+    if ($redirected) { $result.Notes += $redirectNote }
     try {
         $read = Invoke-IntuneGraph -Path "$($script:RbacBase)/roleDefinitions/$id"
         $now = @($read.rolePermissions | ForEach-Object { $_.allowedResourceActions } | Where-Object { $_ })
         $missing = @($Permissions | Where-Object { $now -notcontains $_ }); $extra = @($now | Where-Object { $Permissions -notcontains $_ })
+        # The service converts older names to their current ones, for example
+        # microsoft.xdr/configuration/security/read -> microsoft.xdr/configuration/security/core/read
+        foreach ($old in @($missing)) {
+            $parent = $old.Substring(0, $old.LastIndexOf('/') + 1); $leaf = $old.Substring($old.LastIndexOf('/'))
+            $new = @($extra | Where-Object { $_.StartsWith($parent) -and $_.EndsWith($leaf) })
+            if ($new.Count -eq 1) {
+                $result.Notes += "the service stored $old under its current name $($new[0])"
+                $missing = @($missing | Where-Object { $_ -ne $old }); $extra = @($extra | Where-Object { $_ -ne $new[0] })
+            }
+        }
         if ($missing.Count) { $result.Differences += "missing after creation: $($missing -join ', ')" }
         if ($extra.Count) { $result.Differences += "added by the service: $($extra -join ', ')" }
     } catch { $result.Differences += "the role could not be read back: $($_.Exception.Message)" }
@@ -5493,7 +5533,13 @@ function New-RbacRole {
         $assignment = [ordered]@{ '@odata.type' = '#microsoft.graph.unifiedRoleAssignmentMultiple'; displayName = "$Name assignment"; roleDefinitionId = $id; principalIds = @($Groups); appScopeIds = @($Scopes) }
         try { [void](Invoke-IntuneGraph -Method 'POST' -Path "$($script:RbacBase)/roleAssignments" -Body $assignment); $result.Assigned = $true }
         catch {
-            $message = "The role was created, but the assignment failed: $($_.Exception.Message)"
+            $failure = $_
+            if ((Test-InsecureRedirect $failure) -and (Find-RbacCreated 'roleAssignments' { "$($_.roleDefinitionId)" -eq $id })) {
+                $result.Assigned = $true
+                if (-not $redirected) { $result.Notes += $redirectNote }
+                return $result
+            }
+            $message = "The role was created, but the assignment failed: $($failure.Exception.Message)"
             try { [void](Invoke-IntuneGraph -Method 'DELETE' -Path "$($script:RbacBase)/roleDefinitions/$id"); $message += ' The role was removed again, so nothing was left behind.' }
             catch { $message += " The role could not be removed again ($($_.Exception.Message)); remove it in the Defender portal (System > Permissions)." }
             return @{ Status = 'Failed'; Message = $message }
@@ -5511,6 +5557,7 @@ function Format-RbacOutcome {
     }
     $differences = @($Outcome.Differences | Where-Object { $_ })
     if ($differences.Count) { $line += "`n    Read back: $($differences -join '; ')" }
+    foreach ($note in @($Outcome.Notes | Where-Object { $_ })) { $line += "`n    Note: $note" }
     return $line
 }
 

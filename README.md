@@ -100,7 +100,7 @@ pwsh -File .\DefenderConfigurator.ps1
 pwsh -File .\DefenderConfigurator.ps1 -BaselinePath .\baselines\customer-x.json
 ```
 
-1. **Connect.** Sign in to the customer tenant in a browser window. A private browser session is the default, so a sign-in from another customer is never reused. The tenant you are working on is always shown at the top right.
+1. **Defender Sign-in** (under *Authentication*). Sign in to the customer tenant in a browser window. A private browser session is the default, so a sign-in from another customer is never reused. The tenant you are working on is always shown at the top right.
 2. **Baseline.** Check the loaded baseline, choose another file, or open it in an editor and reload it.
 3. **Compare and Apply.** Read the tenant. Each setting shows *Matches*, *Differs* or *Cannot be set in this tenant* (for example when a licence is missing). Tick the settings to change, or use *Select All Differences*, then click *Apply Selected Settings*.
 4. **Save Report.** This writes an HTML report with the changes made (before and after), the full comparison, and the device groups and workloads of the tenant.
@@ -117,7 +117,7 @@ A setting the portal refuses is shown as *Not applied*.
 
 ### Intune policies
 
-1. **Intune Sign-in.** Sign in to Microsoft Graph with your account or a service principal. This sign-in is separate from the Defender portal session. Tokens and secrets stay in memory only.
+1. **Graph Sign-in** (under *Authentication*). Sign in to Microsoft Graph with your account or a service principal. This sign-in is separate from the Defender portal session. Tokens and secrets stay in memory only.
 2. Open **Defender AV**, **Forgotten Settings** or **Attack Surface Reduction**, check the values, use **Preview** to see every setting, then **Create Policy in Intune**. The confirmation shows the tenant. If the Defender portal pages are connected to a different tenant, it warns you.
 3. **Documentation** lists the policies; select them and save one HTML document with the settings and assignments of each.
 
