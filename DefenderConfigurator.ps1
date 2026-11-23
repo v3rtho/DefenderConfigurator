@@ -354,11 +354,13 @@ $script:MdoMenuXaml = (($script:MdoPages.Keys | ForEach-Object { "              
                     <Button Name="btnMenuPreview" Content="&#x1F9EA;  Preview Features" Style="{StaticResource MenuButton}" ToolTip="Turn preview features on or off per workload"/>
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
                     <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
-                    <Button Name="btnMenuMdi" Content="&#x1F464;  MDI Action Account" Style="{StaticResource MenuButton}" ToolTip="Choose the account Defender for Identity uses for response actions"/>
-                    <Button Name="btnMenuMdiSensors" Content="&#x1F4E1;  MDI Sensors" Style="{StaticResource MenuButton}" ToolTip="Show the Defender for Identity sensors and their health issues (read-only)"/>
-                    <Button Name="btnMenuMdiFeatures" Content="&#x2699;  MDI Advanced Features" Style="{StaticResource MenuButton}" ToolTip="Automatic Windows auditing configuration and automatic sensor v3.x activation"/>
-                    <Button Name="btnMenuMdiDirectory" Content="&#x1F465;  MDI Directory Accounts" Style="{StaticResource MenuButton}" ToolTip="The directory services accounts (gMSA) the sensors use"/>
                     <Button Name="btnMenuRbac" Content="&#x1F6E1;  Defender RBAC" Style="{StaticResource MenuButton}" ToolTip="Create Defender XDR unified RBAC roles and assign them to groups"/>
+                    <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
+                    <TextBlock Text="IDENTITIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
+                    <Button Name="btnMenuMdiSensors" Content="&#x1F4E1;  Sensors" Style="{StaticResource MenuButton}" ToolTip="Show the Defender for Identity sensors and their health issues (read-only)"/>
+                    <Button Name="btnMenuMdiFeatures" Content="&#x2699;  Advanced Features" Style="{StaticResource MenuButton}" ToolTip="Defender for Identity: automatic Windows auditing configuration and automatic sensor v3.x activation"/>
+                    <Button Name="btnMenuMdiDirectory" Content="&#x1F465;  Directory Accounts" Style="{StaticResource MenuButton}" ToolTip="The Defender for Identity directory services accounts (gMSA) the sensors use"/>
+                    <Button Name="btnMenuMdi" Content="&#x1F464;  Action Account" Style="{StaticResource MenuButton}" ToolTip="Choose the account Defender for Identity uses for response actions"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="INTUNE POLICIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
