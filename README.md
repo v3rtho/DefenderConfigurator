@@ -41,6 +41,15 @@ The portal stores all device groups as one list, and `Set-XdrEndpointDeviceRbacG
 
 XDRInternals has no cmdlets for sensors, advanced features or directory services accounts, so these pages call the API behind the portal's own pages (under `https://security.microsoft.com/apiproxy/aatp/`) through `Invoke-XdrRestMethod`. The Sensors page only sends GET requests. The write requests of Advanced Features and Directory Accounts were recorded from the portal itself and are sent exactly as the portal sends them: one `POST` per switch with only that setting, and for a gMSA the same body as the portal's *Add credentials*. Like the other pages, every change checks the tenant in the same call, asks for confirmation and is read back. The API is undocumented, so check the portal when something looks wrong.
 
+**Cloud Apps** (Defender for Cloud Apps, through the Defender portal sign-in)
+
+| Page | How | What you can do |
+| --- | --- | --- |
+| Overview | `Invoke-XdrRestMethod` (portal API under `apiproxy/mcas/cas/api`) | Read the app connectors, the components of the Microsoft 365 connector, the organization and its managed domains, *Enforce app access* and file monitoring, with warnings for what a new tenant often misses (no or disconnected Microsoft 365 connector, components turned off, file monitoring off, no managed domains, enforcement off or no Defender for Endpoint licence). Change the managed domains, turn *Enforce app access* (block apps marked Unsanctioned on devices onboarded to Defender for Endpoint) and file monitoring on or off. Connector components are changed in the portal |
+| IP Address Ranges | `Invoke-XdrRestMethod` (portal API `v1/subnet`) | List the custom ranges (optionally the built-in ones too), add a range with its addresses, category (Corporate, VPN, ...) and tags, and delete selected custom ranges. Warns when a private address is entered, because Defender for Cloud Apps only sees public addresses |
+
+These requests were recorded from the portal and are sent the same way: the settings as the same multipart forms, read again in the same call so only the chosen value changes (when *Enforce app access* is turned off, the portal also asks to remove the app domains it gave to Defender for Endpoint, and so does the tool). The managed domains are only saved when the tenant still has the list that was read. Every change asks for confirmation, checks the tenant in the same call and is read back; a new range is only added when no custom range with that name exists. The API is undocumented, so check the portal when something looks wrong.
+
 **Intune policies**
 
 | Page | Creates |

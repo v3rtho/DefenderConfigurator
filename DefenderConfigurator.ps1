@@ -617,6 +617,10 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuMdiDirectory" Content="&#x1F465;  Directory Accounts" Style="{StaticResource MenuButton}" ToolTip="The Defender for Identity directory services accounts (gMSA) the sensors use"/>
                     <Button Name="btnMenuMdi" Content="&#x1F464;  Action Account" Style="{StaticResource MenuButton}" ToolTip="Choose the account Defender for Identity uses for response actions"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
+                    <TextBlock Text="CLOUD APPS" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
+                    <Button Name="btnMenuMdaOverview" Content="&#x2601;  Overview" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: app connectors, Microsoft 365 connector components, managed domains and file monitoring"/>
+                    <Button Name="btnMenuMdaRanges" Content="&#x1F310;  IP Address Ranges" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: corporate, VPN and other IP address ranges"/>
+                    <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="INTUNE POLICIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
                     <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
@@ -1099,6 +1103,126 @@ $($script:MdoMenuXaml)
                             </Grid>
                             <WrapPanel Margin="-5,10,0,0">
                                 <Button Name="btnMdiDirectoryAdd" Content="Add gMSA" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Page: Defender for Cloud Apps overview (portal API apiproxy/mcas/cas/api, Defender Sign-in) -->
+                <ScrollViewer Name="panelMdaOverview" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Defender for Cloud Apps" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="The settings that are most often missing in a new tenant (Settings > Cloud apps): the app connectors, the components of the Microsoft 365 connector, the managed domains and file monitoring. The data comes from the undocumented portal API behind those pages, through the Defender Sign-in."/>
+                                <WrapPanel Margin="-5,0,0,8">
+                                    <Button Name="btnMdaRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
+                                <TextBlock Name="txtMdaSummary" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant on the Defender Sign-in page, then read its settings."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="App connectors" Style="{StaticResource SectionTitle}"/>
+                                <DataGrid Name="dgMdaConnectors" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="120" CanUserSortColumns="True">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="App" Binding="{Binding Name}" Width="2*"/>
+                                        <DataGridTextColumn Header="Connected" Binding="{Binding Connected}" Width="90"/>
+                                        <DataGridTextColumn Header="Enabled" Binding="{Binding Enabled}" Width="80"/>
+                                        <DataGridTextColumn Header="Last connected" Binding="{Binding LastConnected}" Width="1.5*"/>
+                                        <DataGridTextColumn Header="Accounts" Binding="{Binding Users}" Width="80"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <Label Content="Microsoft 365 connector components" Style="{StaticResource SectionTitle}" Margin="0,10,0,0"/>
+                                <DataGrid Name="dgMdaComponents" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="175" CanUserSortColumns="False">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Component" Binding="{Binding Component}" Width="2*"/>
+                                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="Components are changed in the portal: Settings > Cloud apps > App connectors > Microsoft 365 > Edit settings."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Settings" Style="{StaticResource SectionTitle}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Organization:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="0" Grid.Column="1" Name="lblMdaOrg" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Managed domains:" Style="{StaticResource HeaderLabel}"/>
+                                    <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,5,0,0">
+                                        <Button DockPanel.Dock="Right" Name="btnMdaDomainsSave" Content="Save Domains" Style="{StaticResource ActionButton}" Width="140" IsEnabled="False"/>
+                                        <TextBox Name="txtMdaDomains" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" Text="" ToolTip="The domains of the organization, separated by commas, for example contoso.com, contoso.onmicrosoft.com"/>
+                                    </DockPanel>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Enforce app access:" Style="{StaticResource HeaderLabel}"/>
+                                    <WrapPanel Grid.Row="2" Grid.Column="1" Margin="0,4,0,0">
+                                        <CheckBox Name="chkMdaEnforce" VerticalAlignment="Center" Margin="5,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Block apps marked Unsanctioned on devices onboarded to Defender for Endpoint"/>
+                                        <Button Name="btnMdaEnforceApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
+                                    </WrapPanel>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="File monitoring:" Style="{StaticResource HeaderLabel}"/>
+                                    <WrapPanel Grid.Row="3" Grid.Column="1" Margin="0,4,0,0">
+                                        <CheckBox Name="chkMdaFileMonitoring" VerticalAlignment="Center" Margin="5,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Enable file monitoring (needed for file policies)"/>
+                                        <Button Name="btnMdaFileMonitoringApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
+                                    </WrapPanel>
+                                </Grid>
+                                <TextBlock Name="txtMdaEnforceInfo" Style="{StaticResource Note}" Margin="0,8,0,0" Text="Managed domains decide which users and files count as internal (Settings > Cloud apps > Organization details). Enforce app access needs Defender for Endpoint with network protection in block mode on the devices (Settings > Cloud apps > Microsoft Defender for Endpoint)."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Defender for Cloud Apps IP address ranges (portal API apiproxy/mcas/cas/api/v1/subnet, Defender Sign-in) -->
+                <Grid Name="panelMdaRanges" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="140"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="IP address ranges" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Cloud apps > IP address ranges. Tag the public egress addresses of offices and VPNs (category Corporate or VPN), so activity from them is recognized and does not raise location alerts. Built-in ranges (cloud providers) are maintained by Microsoft."/>
+                            <WrapPanel Margin="-5,0,0,6">
+                                <Button Name="btnMdaRangesRead" Content="Read Ranges" Style="{StaticResource PrimaryButton}" Width="160"/>
+                                <CheckBox Name="chkMdaRangesBuiltIn" VerticalAlignment="Center" Margin="12,0,0,0" FontFamily="Segoe UI" Content="Also show the built-in ranges"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtMdaRangesInfo" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant on the Defender Sign-in page, then read its ranges."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgMdaRanges" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Extended" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="1.5*"/>
+                                <DataGridTextColumn Header="IP address ranges" Binding="{Binding Ranges}" Width="2*"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="120"/>
+                                <DataGridTextColumn Header="Tags" Binding="{Binding Tags}" Width="1.2*"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="80"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Add a range" Style="{StaticResource SectionTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Label Grid.Row="0" Grid.Column="0" Content="Name:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Name="txtMdaRangeName" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" ToolTip="For example: Head office Brussels"/>
+                                <Label Grid.Row="1" Grid.Column="0" Content="IP address ranges:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Name="txtMdaRangeSubnets" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" ToolTip="Public addresses in CIDR notation, separated by commas, for example 203.0.113.0/24, 198.51.100.7/32"/>
+                                <Label Grid.Row="2" Grid.Column="0" Content="Category:" Style="{StaticResource HeaderLabel}"/>
+                                <ComboBox Grid.Row="2" Grid.Column="1" Name="cmbMdaRangeCategory" Margin="0,5,0,0" FontFamily="Segoe UI" SelectedIndex="0" IsEnabled="False">
+                                    <ComboBoxItem Content="Corporate" Tag="1"/>
+                                    <ComboBoxItem Content="VPN" Tag="4"/>
+                                    <ComboBoxItem Content="Administrative" Tag="2"/>
+                                    <ComboBoxItem Content="Risky" Tag="3"/>
+                                    <ComboBoxItem Content="Cloud provider" Tag="5"/>
+                                    <ComboBoxItem Content="Other" Tag="6"/>
+                                </ComboBox>
+                                <Label Grid.Row="3" Grid.Column="0" Content="Tags (optional):" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" Name="txtMdaRangeTags" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" ToolTip="Tag names separated by commas; a tag that does not exist yet is created"/>
+                            </Grid>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnMdaRangeAdd" Content="Add Range" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                <Button Name="btnMdaRangeDelete" Content="Delete Selected" Style="{StaticResource ActionButton}" Width="170" IsEnabled="False" ToolTip="Deletes the custom ranges selected in the list (Ctrl or Shift for more than one); built-in ranges cannot be deleted"/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
@@ -2155,7 +2279,8 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
     $menuButtons["Mdo$mdoKey"].Add_Click({ param($src, $e) Switch-Panel $src.Tag })
 }
 # the four email settings pages
-foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'))) {
+foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'),
+                       @('MdaOverview', 'Cloud Apps: Overview'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -2701,7 +2826,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
-    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
+    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -3610,6 +3735,387 @@ catch { $errors += "$($_.Exception.Message)" }
         }
     }
     catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDI Directory Accounts' 'Error' | Out-Null } }
+})
+
+# ==================== CLOUD APPS (Defender for Cloud Apps, portal API) ====================
+# Through the Defender portal session, under https://security.microsoft.com/apiproxy/mcas/cas/api. Requests recorded from
+# the portal: settings (GET v1/settings/), app connectors (POST v1/app_connectors/), Microsoft 365 connector components
+# (GET oauth/config/?appId=11161), file monitoring (POST v1/settings/file_monitoring/, multipart form), IP address ranges
+# (POST v1/subnet/ paged list, POST v1/subnet/create_rule/, DELETE v1/subnet/<id>/).
+$script:MdaBase = 'https://security.microsoft.com/apiproxy/mcas/cas/api'
+$script:MdaM365AppId = 11161
+$script:MdaComponentNames = [ordered]@{
+    'workloadSelectionStatus.Entities' = 'Microsoft Entra users and groups'; 'workloadSelectionStatus.AADEvents' = 'Microsoft Entra management events'
+    'workloadSelectionStatus.AADLoginsEvents' = 'Microsoft Entra sign-in events'; 'workloadSelectionStatus.Apps' = 'Microsoft Entra apps'
+    'workloadSelectionStatus.Events' = 'Microsoft 365 activities'; 'workloadSelectionStatus.Files' = 'Microsoft 365 files'
+}
+$script:MdaCategories = @{ 1 = 'Corporate'; 2 = 'Administrative'; 3 = 'Risky'; 4 = 'VPN'; 5 = 'Cloud provider'; 6 = 'Other' }
+$script:MdaState = $null
+$script:MdaRanges = $null
+
+function Format-MdaTime { param($Milliseconds) if (-not $Milliseconds) { return '-' }; try { return [DateTimeOffset]::FromUnixTimeMilliseconds([long][double]$Milliseconds).LocalDateTime.ToString('yyyy-MM-dd HH:mm') } catch { return "$Milliseconds" } }
+
+# ---------- Overview ----------
+$script:MdaOverviewWorker = @'
+$base = 'https://security.microsoft.com/apiproxy/mcas/cas/api'
+$settings = Invoke-XdrRestMethod -Uri "$base/v1/settings/" -ErrorAction Stop
+$connectors = @(); $connectorError = ''
+try { $answer = Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/" -Method POST -Body '{"limit":500}' -ContentType 'application/json' -ErrorAction Stop; $connectors = @($answer.data | Where-Object { $_ }) }
+catch { $connectorError = "$($_.Exception.Message)" }
+$m365 = $null; $m365Error = ''
+if (@($connectors | Where-Object { "$($_.appId)" -eq '11161' }).Count) {
+    try { $m365 = Invoke-XdrRestMethod -Uri "$base/oauth/config/?appId=11161" -ErrorAction Stop } catch { $m365Error = "$($_.Exception.Message)" }
+}
+$mdeLicense = $null
+try { $mdeLicense = [bool](Invoke-XdrRestMethod -Uri "$base/v1/MDATP/is_mdatp_license_enabled/" -ErrorAction Stop).isEnabled } catch { }
+$rows = @($connectors | ForEach-Object { [PSCustomObject]@{ AppId = "$($_.appId)"; Name = $(if ("$($_.instanceName)") { "$($_.name) ($($_.instanceName))" } else { "$($_.name)" }); Connected = $_.api.isConnected; Enabled = $_.api.isEnabled; LastConnected = $_.api.lastConnected; Users = $_.api.usersCount } })
+[PSCustomObject]@{ Kind = 'MdaOverview'; Settings = (ConvertTo-Json -InputObject $settings -Depth 6 -Compress); Connectors = (ConvertTo-Json -InputObject @($rows) -Depth 3 -Compress); ConnectorError = $connectorError
+    M365 = $(if ($m365) { ConvertTo-Json -InputObject $m365 -Depth 3 -Compress } else { '' }); M365Error = $m365Error; MdeLicense = $mdeLicense }
+'@
+
+# Settings > Cloud apps saves its settings as a multipart form to v1/settings/ (the answer is the full settings object).
+# The worker reads the settings fresh in the same call and sends the fields the portal sends, with only one value changed.
+$script:MdaFormHelper = @'
+function Read-MdaSettings {
+    $s = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/' -ErrorAction Stop
+    if ($s -is [string] -or -not $s.PSObject.Properties['domains']) { throw 'The portal did not return the settings in the expected form.' }
+    return $s
+}
+function Send-MdaSettingsForm($Fields) {
+    $boundary = '----DefenderConfigurator' + [guid]::NewGuid().ToString('N')
+    $text = [System.Text.StringBuilder]::new()
+    foreach ($key in $Fields.Keys) { [void]$text.Append("--$boundary`r`nContent-Disposition: form-data; name=`"$key`"`r`n`r`n$($Fields[$key])`r`n") }
+    [void]$text.Append("--$boundary--`r`n")
+    return Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/' -Method POST -Body $text.ToString() -ContentType "multipart/form-data; boundary=$boundary" -ErrorAction Stop
+}
+function ConvertTo-FormBool($Value) { if ($Value) { 'true' } else { 'false' } }
+'@
+
+function Clear-MdaOverviewPage {
+    $script:MdaState = $null
+    if (-not $dgMdaConnectors) { return }
+    $dgMdaConnectors.ItemsSource = $null; $dgMdaComponents.ItemsSource = $null
+    Set-Value $lblMdaOrg '-' 'Muted'; $txtMdaDomains.Text = ''
+    $chkMdaFileMonitoring.IsChecked = $false; $chkMdaEnforce.IsChecked = $false
+    foreach ($control in $chkMdaFileMonitoring, $btnMdaFileMonitoringApply, $chkMdaEnforce, $btnMdaEnforceApply, $txtMdaDomains, $btnMdaDomainsSave) { $control.IsEnabled = $false }
+    $txtMdaSummary.Foreground = '#111827'
+    $txtMdaSummary.Text = if ($script:Connection) { 'Click Read Current Settings to read the settings of this tenant.' } else { 'Connect to a tenant on the Defender Sign-in page, then read its settings.' }
+}
+
+function Read-MdaOverview {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the Defender for Cloud Apps settings...' -Body $script:MdaOverviewWorker
+        $item = Get-WorkerItem $result 'MdaOverview' 'Reading the Defender for Cloud Apps settings'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        Clear-MdaOverviewPage
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The Defender for Cloud Apps settings could not be read. Does the tenant have Defender for Cloud Apps, and does your account have access to its settings?`n`nMessage: $message"
+    }
+    $settings = if ($item.Settings) { ConvertFrom-Json -InputObject $item.Settings } else { $null }
+    if (-not $settings -or $settings -is [string] -or $settings.fileMonitoringEnabled -isnot [bool]) {
+        Clear-MdaOverviewPage
+        throw 'The portal did not return the Defender for Cloud Apps settings in the expected form. The portal API may have changed; use the portal for now.'
+    }
+    $connectors = @(ConvertFrom-JsonArray $item.Connectors)
+    $m365Row = @($connectors | Where-Object { $_.AppId -eq "$($script:MdaM365AppId)" })[0]
+    $m365 = if ($item.M365) { ConvertFrom-Json -InputObject $item.M365 } else { $null }
+    $dgMdaConnectors.ItemsSource = @($connectors | ForEach-Object { [PSCustomObject]@{ Name = $_.Name; Connected = (Format-YesNo $_.Connected); Enabled = (Format-YesNo $_.Enabled); LastConnected = (Format-MdaTime $_.LastConnected); Users = $(if ($null -ne $_.Users) { $_.Users } else { '-' }) } })
+    $components = @()
+    if ($m365) {
+        $components = @($m365.PSObject.Properties | Where-Object { $_.Name -like 'workloadSelectionStatus.*' } | ForEach-Object {
+            $on = "$($_.Value)" -eq 'True'
+            [PSCustomObject]@{ Component = $(if ($script:MdaComponentNames.Contains($_.Name)) { $script:MdaComponentNames[$_.Name] } else { $_.Name }); State = $(if ($on) { 'On' } else { 'OFF' }); On = $on }
+        })
+    }
+    $dgMdaComponents.ItemsSource = $components
+    Set-Value $lblMdaOrg $(if ("$($settings.orgDisplayName)") { "$($settings.orgDisplayName)$(if ("$($settings.environmentName)") { " ($($settings.environmentName))" })" } else { '-' }) 'Neutral'
+    $domains = @($settings.domains | Where-Object { $_ } | ForEach-Object { "$_" })
+    $txtMdaDomains.Text = $domains -join ', '
+    $chkMdaFileMonitoring.IsChecked = [bool]$settings.fileMonitoringEnabled
+    $chkMdaEnforce.IsChecked = [bool]$settings.appControlEnabled
+    foreach ($control in $chkMdaFileMonitoring, $btnMdaFileMonitoringApply, $txtMdaDomains, $btnMdaDomainsSave) { $control.IsEnabled = $true }
+    # enforcement needs the Defender for Endpoint licence; without it the switch is shown but cannot be turned on
+    $canEnforce = ($item.MdeLicense -ne $false) -or [bool]$settings.appControlEnabled
+    $chkMdaEnforce.IsEnabled = $canEnforce; $btnMdaEnforceApply.IsEnabled = $canEnforce
+    $script:MdaState = @{ FileMonitoring = [bool]$settings.fileMonitoringEnabled; Enforce = [bool]$settings.appControlEnabled; Domains = $domains; MdeLicense = $item.MdeLicense }
+    # what a new tenant often misses
+    $warnings = @()
+    if ($item.ConnectorError) { $warnings += "The app connectors could not be read: $($item.ConnectorError)" }
+    elseif (-not $m365Row) { $warnings += 'There is no Microsoft 365 app connector: most detections, activity and file policies need it.' }
+    elseif (-not $m365Row.Connected) { $warnings += 'The Microsoft 365 app connector is not connected.' }
+    if ($item.M365Error) { $warnings += "The Microsoft 365 connector components could not be read: $($item.M365Error)" }
+    $off = @($components | Where-Object { -not $_.On } | ForEach-Object { $_.Component })
+    if ($off.Count) { $warnings += "Microsoft 365 connector components turned off: $($off -join ', ')." }
+    if (-not $settings.fileMonitoringEnabled) { $warnings += 'File monitoring is off: file policies and malware detection on files do not work.' }
+    if (-not $domains.Count) { $warnings += 'No managed domains: users and files cannot be told apart as internal or external.' }
+    if ($item.MdeLicense -eq $false) { $warnings += 'Defender for Endpoint is not licensed or not connected: Enforce app access cannot be used.' }
+    elseif (-not $settings.appControlEnabled) { $warnings += 'Enforce app access is off: apps marked Unsanctioned are not blocked on devices.' }
+    $txtMdaSummary.Text = $(if ($warnings.Count) { "Check:`n - $($warnings -join "`n - ")" } else { 'No problems found in these settings.' }) + "`nRead at $((Get-Date).ToString('HH:mm:ss'))."
+    $txtMdaSummary.Foreground = if ($warnings.Count) { '#8A5A00' } else { '#0E700E' }
+}
+
+$btnMdaRead.Add_Click({
+    try { Read-MdaOverview }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+})
+
+$btnMdaFileMonitoringApply.Add_Click({
+    try {
+        if (-not $script:MdaState) { throw 'Read the current settings first.' }
+        $wanted = [bool]$chkMdaFileMonitoring.IsChecked
+        if ($wanted -eq $script:MdaState.FileMonitoring) { Show-Message 'This is already the current setting; nothing was changed.' 'Cloud Apps' | Out-Null; return }
+        $question = "Turn file monitoring $(if ($wanted) { 'on' } else { 'OFF' })?`n`nTenant: $($script:Connection.TenantId)$(if (-not $wanted) { "`n`nFile policies and malware detection on files stop working." } else { "`n`nDefender for Cloud Apps starts scanning the files of the connected apps." })"
+        if ((Show-Message $question 'Cloud Apps' $(if ($wanted) { 'Question' } else { 'Warning' }) 'YesNo') -ne 'Yes') { return }
+        # the portal sends this setting as a multipart form with one field
+        $result = Invoke-PortalAction -Status 'Saving file monitoring...' -Params '$Enable' -Arguments @($wanted) -Body @'
+$boundary = '----DefenderConfigurator' + [guid]::NewGuid().ToString('N')
+$body = "--$boundary`r`nContent-Disposition: form-data; name=`"fileMonitoringEnabled`"`r`n`r`n$(if ($Enable) { 'true' } else { 'false' })`r`n--$boundary--`r`n"
+$errors = @()
+try {
+    $answer = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/file_monitoring/' -Method POST -Body $body -ContentType "multipart/form-data; boundary=$boundary" -ErrorAction Stop
+    if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['status'] -and "$($answer.status)" -ne 'success') { $errors += "The portal answered: $($answer | ConvertTo-Json -Compress)" }
+} catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdaFileMonitoringSet'; Errors = @($errors) }
+'@
+        $outcome = Get-WorkerItem $result 'MdaFileMonitoringSet' 'Saving file monitoring'
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdaOverview
+        if ($script:MdaState.FileMonitoring -ne $wanted -or $problems.Count) {
+            $text = if ($script:MdaState.FileMonitoring -ne $wanted) { 'Not applied: file monitoring.' } else { 'The setting was read back as requested, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'Cloud Apps' 'Warning' | Out-Null
+        } else { Show-Message "File monitoring is now $(if ($wanted) { 'on' } else { 'off' }) (read back)." 'Cloud Apps' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+})
+
+$btnMdaEnforceApply.Add_Click({
+    try {
+        if (-not $script:MdaState) { throw 'Read the current settings first.' }
+        $wanted = [bool]$chkMdaEnforce.IsChecked
+        if ($wanted -eq $script:MdaState.Enforce) { Show-Message 'This is already the current setting; nothing was changed.' 'Cloud Apps' | Out-Null; return }
+        $question = "Turn Enforce app access $(if ($wanted) { 'on' } else { 'OFF' })?`n`nTenant: $($script:Connection.TenantId)`n`n" + $(if ($wanted) { "Apps marked Unsanctioned are then blocked on devices onboarded to Defender for Endpoint (network protection in block mode needed). Check which apps are marked Unsanctioned first: users lose access to them." } else { "Apps marked Unsanctioned are no longer blocked on devices, and the portal removes the blocked app domains it gave to Defender for Endpoint." })
+        if ((Show-Message $question 'Cloud Apps' 'Warning' 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status 'Saving Enforce app access...' -Params '$Enable' -Arguments @($wanted) -Body ($script:MdaFormHelper + @'
+
+# the fields of the Defender for Endpoint page as the portal sends them, with the current values; only appControlEnabled changes
+$s = Read-MdaSettings
+$fields = [ordered]@{ blockAppsURL = "$($s.blockAppsURL)"; customWarnURL = "$($s.customWarnURL)" }
+if ($null -ne $s.mdatpGlobalSeverityLevel) { $fields.mdatpGlobalSeverityLevel = "$($s.mdatpGlobalSeverityLevel)" }
+$fields.generatingAlertsForUnsanctionedApps = ConvertTo-FormBool $s.generatingAlertsForUnsanctionedApps
+$fields.appControlEnabled = ConvertTo-FormBool $Enable
+if (-not $Enable) { $fields.deleteConfiguredDomains = 'true' }    # the portal adds this when enforcement is turned off
+$errors = @()
+try { [void](Send-MdaSettingsForm $fields) } catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdaEnforceSet'; Errors = @($errors) }
+'@)
+        $outcome = Get-WorkerItem $result 'MdaEnforceSet' 'Saving Enforce app access'
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdaOverview
+        if ($script:MdaState.Enforce -ne $wanted -or $problems.Count) {
+            $text = if ($script:MdaState.Enforce -ne $wanted) { 'Not applied: Enforce app access.' } else { 'The setting was read back as requested, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'Cloud Apps' 'Warning' | Out-Null
+        } else { Show-Message "Enforce app access is now $(if ($wanted) { 'on' } else { 'off' }) (read back)." 'Cloud Apps' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+})
+
+$btnMdaDomainsSave.Add_Click({
+    try {
+        if (-not $script:MdaState) { throw 'Read the current settings first.' }
+        $domains = @(Split-InputList $txtMdaDomains.Text | ForEach-Object { $_.ToLowerInvariant().TrimEnd('.') } | Select-Object -Unique)
+        $wrong = @($domains | Where-Object { $_ -notmatch '^(?=.{1,253}$)([a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z0-9\-]{2,63}$' })
+        if ($wrong.Count) { throw "Not a domain name: $($wrong -join ', ')" }
+        $old = @($script:MdaState.Domains | ForEach-Object { "$_".ToLowerInvariant() })
+        $added = @($domains | Where-Object { $old -notcontains $_ }); $removed = @($old | Where-Object { $domains -notcontains $_ })
+        if (-not $added.Count -and -not $removed.Count) { Show-Message 'These are already the managed domains; nothing was changed.' 'Cloud Apps' | Out-Null; return }
+        $lines = @(); if ($added.Count) { $lines += " - Add: $($added -join ', ')" }; if ($removed.Count) { $lines += " - Remove: $($removed -join ', ')" }
+        $question = "Change the managed domains?`n`nTenant: $($script:Connection.TenantId)`n`n$($lines -join "`n")`n`nUsers and files of these domains count as internal; removing a domain makes its users and files external in alerts and policies."
+        if (-not $domains.Count) { $question += "`n`nWARNING: no managed domains are left." }
+        if ((Show-Message $question 'Cloud Apps' $(if ($removed.Count) { 'Warning' } else { 'Question' }) 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status 'Saving the managed domains...' -Params '$Domains, $ExpectedDomains' -Arguments (@(, [string[]]$domains) + @(($old -join ','))) -Body ($script:MdaFormHelper + @'
+
+# the fields of the Organization details page as the portal sends them; only the domains change.
+# The list is checked again in the same call, so a change made meanwhile in the portal is not overwritten.
+$s = Read-MdaSettings
+if ((@($s.domains | ForEach-Object { "$_".ToLowerInvariant() }) -join ',') -ne $ExpectedDomains) { [PSCustomObject]@{ Kind = 'MdaDomainsSet'; Status = 'Changed'; Errors = @() }; return }
+$fields = [ordered]@{ environmentName = "$($s.environmentName)"; orgDisplayName = "$($s.orgDisplayName)"; domains = (@($Domains) -join ',') }
+$errors = @()
+try { [void](Send-MdaSettingsForm $fields) } catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdaDomainsSet'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@)
+        $outcome = Get-WorkerItem $result 'MdaDomainsSet' 'Saving the managed domains'
+        Read-MdaOverview
+        if ($outcome.Status -eq 'Changed') { Show-Message 'The managed domains in the tenant are not the ones read before; nothing was saved. Check the list shown now and try again.' 'Cloud Apps' 'Warning' | Out-Null; return }
+        $now = @($script:MdaState.Domains | ForEach-Object { "$_".ToLowerInvariant() })
+        $missing = @($added | Where-Object { $now -notcontains $_ }); $still = @($removed | Where-Object { $now -contains $_ })
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        if ($missing.Count -or $still.Count -or $problems.Count) {
+            $text = @(); if ($missing.Count) { $text += "Not added: $($missing -join ', ')." }; if ($still.Count) { $text += "Not removed: $($still -join ', ')." }
+            if (-not $text.Count) { $text += 'The domains were read back as requested, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+            Show-Message ($text -join "`n") 'Cloud Apps' 'Warning' | Out-Null
+        } else { Show-Message "The managed domains were saved and read back:`n$($lines -join "`n")" 'Cloud Apps' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+})
+
+# ---------- IP address ranges ----------
+$script:MdaRangesReadWorker = @'
+function Read-Ranges {
+    $all = @(); $skip = 0
+    do {
+        $request = [ordered]@{ skip = $skip; limit = 20; filters = @{}; performAsyncTotal = $false; sortDirection = 'asc'; sortField = 'name' } | ConvertTo-Json -Compress
+        $page = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/subnet/' -Method POST -Body $request -ContentType 'application/json' -ErrorAction Stop
+        if ($page -is [string] -or -not $page.PSObject.Properties['data']) { throw "The portal did not answer in the expected form: $("$page".Substring(0, [Math]::Min(200, "$page".Length)))" }
+        $items = @($page.data | Where-Object { $_ }); $all += $items; $skip += 20
+    } while ($page.hasNext -and $items.Count -and $skip -lt 5000)
+    # pages can overlap while the list changes; keep each range once
+    $seen = @{}; return @($all | Where-Object { $id = "$($_._id)"; if ($seen.ContainsKey($id)) { $false } else { $seen[$id] = $true; $true } })
+}
+'@
+
+function Clear-MdaRangesPage {
+    $script:MdaRanges = $null
+    if (-not $dgMdaRanges) { return }
+    $dgMdaRanges.ItemsSource = $null
+    foreach ($control in $txtMdaRangeName, $txtMdaRangeSubnets, $cmbMdaRangeCategory, $txtMdaRangeTags, $btnMdaRangeAdd, $btnMdaRangeDelete) { $control.IsEnabled = $false }
+    $txtMdaRangesInfo.Text = if ($script:Connection) { 'Click Read Ranges to read the ranges of this tenant.' } else { 'Connect to a tenant on the Defender Sign-in page, then read its ranges.' }
+}
+
+function Show-MdaRanges {
+    $ranges = @($script:MdaRanges)
+    $custom = @($ranges | Where-Object { -not $_.builtIn })
+    $shown = if ($chkMdaRangesBuiltIn.IsChecked) { $ranges } else { $custom }
+    $dgMdaRanges.ItemsSource = @($shown | Sort-Object { [bool]$_.builtIn }, { "$($_.name)" } | ForEach-Object {
+        $subnets = if ($_.builtIn) { $(if (@($_.sourceIsps).Count) { "Provider: $(@($_.sourceIsps | Select-Object -First 2) -join ', ')" } else { '(maintained by Microsoft)' }) } else { @($_.subnets | ForEach-Object { if ("$($_.originalString)") { "$($_.originalString)" } else { "$($_.address)/$($_.mask)" } }) -join ', ' }
+        $category = if ($null -ne $_.category -and $script:MdaCategories.ContainsKey([int]$_.category)) { $script:MdaCategories[[int]$_.category] } else { "$($_.category)" }
+        [PSCustomObject]@{ Name = "$($_.name)"; Ranges = $subnets; Category = $category; Tags = (@($_.tags | ForEach-Object { "$($_.name)" } | Where-Object { $_ }) -join ', '); Type = $(if ($_.builtIn) { 'Built-in' } else { 'Custom' }); Id = "$($_._id)"; BuiltIn = [bool]$_.builtIn }
+    })
+    $corporate = @($custom | Where-Object { [int]$_.category -in 1, 4 }).Count
+    $txtMdaRangesInfo.Text = "$($custom.Count) custom range(s), of which $corporate Corporate or VPN; $($ranges.Count - $custom.Count) built-in.$(if (-not $corporate) { ' No office or VPN addresses are tagged yet.' }) Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+function Read-MdaRanges {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the IP address ranges...' -Body ($script:MdaRangesReadWorker + "`n[PSCustomObject]@{ Kind = 'MdaRanges'; Json = (ConvertTo-Json -InputObject @(Read-Ranges) -Depth 6 -Compress) }")
+        $item = Get-WorkerItem $result 'MdaRanges' 'Reading the IP address ranges'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        Clear-MdaRangesPage
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The IP address ranges could not be read. Does the tenant have Defender for Cloud Apps, and does your account have access to its settings?`n`nMessage: $message"
+    }
+    $script:MdaRanges = @(ConvertFrom-JsonArray $item.Json)
+    Show-MdaRanges
+    foreach ($control in $txtMdaRangeName, $txtMdaRangeSubnets, $cmbMdaRangeCategory, $txtMdaRangeTags, $btnMdaRangeAdd, $btnMdaRangeDelete) { $control.IsEnabled = $true }
+}
+
+# '203.0.113.0/24' or a single address; returns the normalized text or $null
+function ConvertTo-MdaSubnet {
+    param([string]$Text)
+    $parts = $Text.Trim().Split('/')
+    if ($parts.Count -gt 2) { return $null }
+    $address = $null
+    if (-not [System.Net.IPAddress]::TryParse($parts[0], [ref]$address)) { return $null }
+    $max = if ($address.AddressFamily -eq 'InterNetworkV6') { 128 } else { 32 }
+    if ($address.AddressFamily -eq 'InterNetwork' -and $parts[0].Split('.').Count -ne 4) { return $null }
+    $prefix = $max
+    if ($parts.Count -eq 2) { if (-not [int]::TryParse($parts[1], [ref]$prefix) -or $prefix -lt 1 -or $prefix -gt $max) { return $null } }
+    return "$address/$prefix"
+}
+
+$btnMdaRangesRead.Add_Click({
+    try { Read-MdaRanges }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'IP Address Ranges' 'Error' | Out-Null } }
+})
+$chkMdaRangesBuiltIn.Add_Click({ if ($null -ne $script:MdaRanges) { Show-MdaRanges } })
+
+$btnMdaRangeAdd.Add_Click({
+    try {
+        if ($null -eq $script:MdaRanges) { throw 'Read the ranges first.' }
+        $name = $txtMdaRangeName.Text.Trim()
+        if (-not $name) { throw 'Enter a name for the range, for example Head office Brussels.' }
+        if ($name.Length -gt 100 -or $name -match '[<>"\\]') { throw 'Use a name of at most 100 characters, without < > " or \.' }
+        $inputs = @(Split-InputList $txtMdaRangeSubnets.Text)
+        if (-not $inputs.Count) { throw 'Enter one or more IP address ranges, for example 203.0.113.0/24.' }
+        $subnets = @(); $wrong = @()
+        foreach ($text in $inputs) { $subnet = ConvertTo-MdaSubnet $text; if ($subnet) { $subnets += $subnet } else { $wrong += $text } }
+        if ($wrong.Count) { throw "Not an IP address or range in CIDR notation: $($wrong -join ', ')" }
+        $private = @($subnets | Where-Object { $_ -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|fc|fd|fe80)' })
+        $tags = @(Split-InputList $txtMdaRangeTags.Text)
+        $category = [int]$cmbMdaRangeCategory.SelectedItem.Tag
+        if (@($script:MdaRanges | Where-Object { -not $_.builtIn -and "$($_.name)" -ieq $name }).Count) { Show-Message "A range named '$name' already exists; nothing was added." 'IP Address Ranges' | Out-Null; return }
+        $question = "Add this IP address range?`n`nTenant: $($script:Connection.TenantId)`nName: $name`nRanges: $($subnets -join ', ')`nCategory: $($script:MdaCategories[$category])`nTags: $(if ($tags.Count) { $tags -join ', ' } else { '(none)' })"
+        if ($private.Count) { $question += "`n`nWARNING: $($private -join ', ') $(if ($private.Count -gt 1) { 'are private addresses' } else { 'is a private address' }). Defender for Cloud Apps sees the public addresses your users connect from; private addresses normally never appear." }
+        if ((Show-Message $question 'IP Address Ranges' $(if ($private.Count) { 'Warning' } else { 'Question' }) 'YesNo') -ne 'Yes') { return }
+        # the body the portal sends
+        $body = [ordered]@{ tags = @($tags); subnets = @($subnets); overrideOrganization = $false; overrideLocation = $false; name = $name; category = $category } | ConvertTo-Json -Compress
+        $result = Invoke-PortalAction -Status 'Adding the IP address range...' -Params '$BodyJson, $RangeName' -Arguments @($body, $name) -Body ($script:MdaRangesReadWorker + @'
+
+# checked again in the same call: never add a second custom range with the same name
+if (@(Read-Ranges | Where-Object { -not $_.builtIn -and "$($_.name)" -ieq $RangeName }).Count) { [PSCustomObject]@{ Kind = 'MdaRangeAdd'; Status = 'Exists'; Errors = @(); Id = '' }; return }
+$errors = @(); $id = ''
+try { $answer = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/subnet/create_rule/' -Method POST -Body $BodyJson -ContentType 'application/json' -ErrorAction Stop; $id = "$answer".Trim('"') }
+catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdaRangeAdd'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors); Id = $id }
+'@)
+        $outcome = Get-WorkerItem $result 'MdaRangeAdd' 'Adding the IP address range'
+        Read-MdaRanges
+        if ($outcome.Status -eq 'Exists') { Show-Message "A range named '$name' already exists in the tenant; nothing was added." 'IP Address Ranges' | Out-Null; return }
+        $found = @($script:MdaRanges | Where-Object { -not $_.builtIn -and "$($_.name)" -ieq $name })[0]
+        $missing = if ($found) { @($subnets | Where-Object { $s = $_; -not @($found.subnets | Where-Object { (ConvertTo-MdaSubnet "$($_.originalString)") -eq $s }).Count }) } else { @() }
+        if ($found -and -not $missing.Count -and -not @($outcome.Errors).Count) {
+            $txtMdaRangeName.Text = ''; $txtMdaRangeSubnets.Text = ''; $txtMdaRangeTags.Text = ''
+            Show-Message "The range '$name' was added and read back." 'IP Address Ranges' | Out-Null
+        } else {
+            $text = if (-not $found) { 'The range was not added.' } elseif ($missing.Count) { "The range was added, but without: $($missing -join ', ')." } else { 'The range is in the list now, but the portal reported a problem.' }
+            if (@($outcome.Errors).Count) { $text += "`n`nMessage from the portal:`n - " + ((@($outcome.Errors) | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'IP Address Ranges' 'Warning' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'IP Address Ranges' 'Error' | Out-Null } }
+})
+
+$btnMdaRangeDelete.Add_Click({
+    try {
+        $selected = @($dgMdaRanges.SelectedItems | Where-Object { $_.Id })
+        if (-not $selected.Count) { throw 'Select the ranges to delete in the list first (Ctrl or Shift for more than one).' }
+        $builtIn = @($selected | Where-Object { $_.BuiltIn })
+        if ($builtIn.Count) { throw "Built-in ranges cannot be deleted: $(($builtIn | ForEach-Object { $_.Name }) -join ', ')" }
+        $question = "Delete these IP address ranges?`n`nTenant: $($script:Connection.TenantId)`n`n - $(($selected | ForEach-Object { "$($_.Name) ($($_.Ranges), $($_.Category))" }) -join "`n - ")`n`nActivity from these addresses is no longer recognized as $(if (@($selected | Where-Object { $_.Category -in 'Corporate', 'VPN' }).Count) { 'corporate or VPN traffic' } else { 'belonging to these ranges' })."
+        if ((Show-Message $question 'IP Address Ranges' 'Warning' 'YesNo') -ne 'Yes') { return }
+        $ids = [string[]]@($selected | ForEach-Object { $_.Id })
+        $result = Invoke-PortalAction -Status 'Deleting the IP address ranges...' -Params '$Ids' -Arguments @(, $ids) -Body ($script:MdaRangesReadWorker + @'
+
+# checked again in the same call: only existing custom ranges are deleted
+$current = @(Read-Ranges)
+$results = foreach ($id in @($Ids)) {
+    $range = @($current | Where-Object { "$($_._id)" -eq $id })[0]
+    if (-not $range) { [PSCustomObject]@{ Id = $id; Status = 'Already gone'; Message = '' }; continue }
+    if ($range.builtIn) { [PSCustomObject]@{ Id = $id; Status = 'Built-in, not deleted'; Message = '' }; continue }
+    if ($id -notmatch '^[0-9a-fA-F]{24}$') { [PSCustomObject]@{ Id = $id; Status = 'Not deleted'; Message = 'unexpected ID' }; continue }
+    try { [void](Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/mcas/cas/api/v1/subnet/$id/" -Method DELETE -ErrorAction Stop); [PSCustomObject]@{ Id = $id; Status = 'Sent'; Message = '' } }
+    catch { [PSCustomObject]@{ Id = $id; Status = 'Failed'; Message = "$($_.Exception.Message)" } }
+}
+[PSCustomObject]@{ Kind = 'MdaRangeDelete'; Results = (ConvertTo-Json -InputObject @($results) -Compress) }
+'@)
+        $outcome = Get-WorkerItem $result 'MdaRangeDelete' 'Deleting the IP address ranges'
+        $results = @(ConvertFrom-JsonArray $outcome.Results)
+        Read-MdaRanges
+        $left = @($script:MdaRanges | ForEach-Object { "$($_._id)" })
+        $lines = @($selected | ForEach-Object {
+            $row = $_; $r = @($results | Where-Object { $_.Id -eq $row.Id })[0]
+            $status = if ($left -notcontains $row.Id) { $(if ($r -and $r.Status -eq 'Already gone') { 'already gone' } else { 'deleted' }) } else { "NOT deleted$(if ($r -and $r.Message) { " ($($r.Message))" })" }
+            " - $($row.Name): $status"
+        })
+        Show-Message "Result (read back):`n$($lines -join "`n")" 'IP Address Ranges' $(if (@($lines | Where-Object { $_ -match 'NOT deleted' }).Count) { 'Warning' } else { 'Information' }) | Out-Null
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'IP Address Ranges' 'Error' | Out-Null } }
 })
 
 # ==================== EMAIL AND COLLABORATION (Exchange Online) ====================
