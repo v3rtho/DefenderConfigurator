@@ -86,6 +86,17 @@ Each page offers Microsoft's **Standard** or **Strict** values from [Recommendat
 - **settings**: parameter names of the matching `New-<kind>Policy` cmdlet, with text, numbers, true/false or lists as values.
 - **rule.domains**: used when they are accepted domains of the tenant; otherwise the page's *Apply to domains* are used (for example for a file from another tenant). Only domain conditions are supported, and imported rules start turned off unless *Turn the policy on now* is ticked.
 
+**Email and collaboration settings.** These pages change existing tenant settings instead of creating policies. Each reads the current state, asks for confirmation (with the tenant), checks the tenant again in the same call and reads the result back.
+
+| Page | How | What you can do |
+| --- | --- | --- |
+| User Reported Settings | `Get-`/`Set-ReportSubmissionPolicy` and the report submission rule (Exchange) | See where messages reported in Outlook and Teams go. Send Outlook reports to *Microsoft only*, *Microsoft and my reporting mailbox* or *My reporting mailbox only*, with the parameter combinations Microsoft documents; the reporting mailbox must be a user or shared mailbox of the tenant, and the same address is set in the policy and the rule. Turn reporting in Teams on or off, and send Teams reports to the mailbox. A third-party tool or turning reporting off is done in the portal |
+| Teams Protection | `Get-`/`Set-TeamsProtectionPolicy` (Exchange) | Turn zero-hour auto purge (ZAP) for Teams on or off and choose the quarantine policies for malware and high-confidence phishing. Exclusions are shown for information. Needs Defender for Office 365 Plan 2 |
+| Priority Accounts | `Get-`/`Set-EmailTenantSettings`, `Get-User -IsVIP`, `Set-User -VIP` (Exchange) | Turn priority account protection on or off; list the priority accounts, add users (at most 250) and remove the selected ones |
+| User Tags | `Invoke-XdrRestMethod` (portal API `di/Find/CustomTag` and `di/Save/CustomTag`, Defender Sign-in) | List the user tags with their users and create a tag. Adding users to a custom tag, editing and deleting tags is done in the portal |
+
+The Exchange session loads only the cmdlets the tool uses. After updating the tool, sign in to Exchange again before you use these pages; the pages say so when the session lacks a cmdlet. The User Tags requests were recorded from the portal and are sent the same way; the API is undocumented, so check the portal when something looks wrong.
+
 ## Requirements
 
 - Windows with **PowerShell 7** (`pwsh`). Windows PowerShell 5.1 is not supported, because XDRInternals itself needs PowerShell 7.

@@ -191,6 +191,207 @@ function New-MdoPageXaml {
 }
 $script:MdoPagesXaml = (($script:MdoPages.Keys | ForEach-Object { New-MdoPageXaml $_ $script:MdoPages[$_] }) -join "`r`n")
 $script:MdoMenuXaml = (($script:MdoPages.Keys | ForEach-Object { "                    <Button Name=`"btnMenuMdo$_`" Content=`"$($script:MdoPages[$_].Menu)`" Style=`"{StaticResource MenuButton}`"/>" }) -join "`r`n")
+$script:MdoMenuXaml += "`r`n" + @'
+                    <Button Name="btnMenuMdoReported" Content="&#x1F6A9;  User Reported Settings" Style="{StaticResource MenuButton}" ToolTip="Where messages that users report in Outlook and Teams go"/>
+                    <Button Name="btnMenuMdoTeams" Content="&#x1F4AC;  Teams Protection" Style="{StaticResource MenuButton}" ToolTip="Zero-hour auto purge (ZAP) for Microsoft Teams"/>
+                    <Button Name="btnMenuMdoPriority" Content="&#x2B50;  Priority Accounts" Style="{StaticResource MenuButton}" ToolTip="Priority account protection and the users tagged as priority account"/>
+                    <Button Name="btnMenuMdoUserTags" Content="&#x1F3F7;  User Tags" Style="{StaticResource MenuButton}" ToolTip="The user tags of Defender for Office 365 (through the Defender Sign-in)"/>
+'@
+
+# The four settings pages under Email and collaboration that change existing settings (not policy creation).
+# Exchange-based pages: User Reported Settings, Teams Protection, Priority Accounts. Portal API: User Tags.
+$script:MdoSettingsXaml = @'
+                <!-- Page: user reported settings (Get-/Set-ReportSubmissionPolicy and the report submission rule) -->
+                <ScrollViewer Name="panelMdoReported" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="btnMdoReportedGoToSignIn" Content="Open Exchange Sign-in" Style="{StaticResource ActionButton}" Width="200"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <Label Content="Exchange Online connection" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                    <TextBlock Name="txtMdoReportedConnection" Text="Not connected. Sign in on the Exchange Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Current settings" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Email &amp; collaboration > User reported settings: where messages go that users report with the built-in Report button in Outlook, and messages reported in Teams. Read from the report submission policy (DefaultReportSubmissionPolicy) and its rule."/>
+                                <WrapPanel Margin="-5,0,0,8">
+                                    <Button Name="btnMdoReportedRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
+                                <DataGrid Name="dgMdoReported" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="250" CanUserSortColumns="False" HeadersVisibility="Column">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="300"/>
+                                        <DataGridTextColumn Header="Value" Binding="{Binding Value}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Change" Style="{StaticResource SectionTitle}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Outlook: send reported messages to:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" Name="cmbMdoReportedDestination" Margin="0,5,0,0" FontFamily="Segoe UI" SelectedIndex="0" IsEnabled="False">
+                                        <ComboBoxItem Content="Leave as it is" Tag="Keep"/>
+                                        <ComboBoxItem Content="Microsoft only" Tag="Microsoft"/>
+                                        <ComboBoxItem Content="Microsoft and my reporting mailbox (recommended)" Tag="Both"/>
+                                        <ComboBoxItem Content="My reporting mailbox only" Tag="Mailbox"/>
+                                    </ComboBox>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Reporting mailbox:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Name="txtMdoReportedMailbox" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" ToolTip="An Exchange Online mailbox of this tenant (a user or shared mailbox, not a group or an external address), for example reportedmessages@contoso.com"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Teams:" Style="{StaticResource HeaderLabel}"/>
+                                    <CheckBox Grid.Row="2" Grid.Column="1" Name="chkMdoReportedTeams" Margin="0,10,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Users can report messages and calls in Teams"/>
+                                    <CheckBox Grid.Row="3" Grid.Column="1" Name="chkMdoReportedTeamsMailbox" Margin="0,8,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Also send Teams reports to the reporting mailbox"/>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,10,0,0" Text="The tool uses the parameter combinations Microsoft documents for Set-ReportSubmissionPolicy. With a reporting mailbox, the same address is set in the policy and in the rule (DefaultReportSubmissionRule, created when it does not exist). With Microsoft only, the rule is removed. A third-party tool or turning reporting off is done in the portal."/>
+                                <WrapPanel Margin="-5,10,0,0">
+                                    <Button Name="btnMdoReportedApply" Content="Apply Changes" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                    <TextBlock Name="txtMdoReportedInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current settings first."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Teams protection (Get-/Set-TeamsProtectionPolicy) -->
+                <ScrollViewer Name="panelMdoTeams" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="btnMdoTeamsGoToSignIn" Content="Open Exchange Sign-in" Style="{StaticResource ActionButton}" Width="200"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <Label Content="Exchange Online connection" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                    <TextBlock Name="txtMdoTeamsConnection" Text="Not connected. Sign in on the Exchange Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Microsoft Teams protection" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Zero-hour auto purge (ZAP) for Teams removes chat messages that turn out to contain malware or high-confidence phishing, and quarantines them with the chosen quarantine policy. There is one Teams protection policy per tenant. Needs Defender for Office 365 Plan 2."/>
+                                <WrapPanel Margin="-5,0,0,10">
+                                    <Button Name="btnMdoTeamsRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Zero-hour auto purge (ZAP):" Style="{StaticResource HeaderLabel}"/>
+                                    <CheckBox Grid.Row="0" Grid.Column="1" Name="chkMdoTeamsZap" Margin="0,10,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Turn on ZAP for Teams (recommended)"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Quarantine policy for malware:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" Name="cmbMdoTeamsMalware" Margin="0,5,0,0" FontFamily="Segoe UI" IsEnabled="False"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Quarantine policy for high-confidence phishing:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" Name="cmbMdoTeamsPhish" Margin="0,5,0,0" FontFamily="Segoe UI" IsEnabled="False"/>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="Excluded from ZAP:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Name="txtMdoTeamsExceptions" Margin="0,10,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="-"/>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,10,0,0" Text="Microsoft recommends AdminOnlyAccessPolicy for both. Exclusions (users, groups, domains) are shown for information and are changed in the portal."/>
+                                <WrapPanel Margin="-5,10,0,0">
+                                    <Button Name="btnMdoTeamsApply" Content="Apply Changes" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                    <TextBlock Name="txtMdoTeamsInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current settings first."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: priority accounts (Get-/Set-EmailTenantSettings, Get-User -IsVIP, Set-User -VIP) -->
+                <Grid Name="panelMdoPriority" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="140"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Name="btnMdoPriorityGoToSignIn" Content="Open Exchange Sign-in" Style="{StaticResource ActionButton}" Width="200"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <Label Content="Exchange Online connection" Style="{StaticResource SectionTitle}" Margin="0"/>
+                                <TextBlock Name="txtMdoPriorityConnection" Text="Not connected. Sign in on the Exchange Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Priority account protection" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Extra protection for the users tagged as priority account (executives and other high-value targets), and their own views in alerts, reports and Threat Explorer. On by default; needs Defender for Office 365 Plan 2. At most 250 priority accounts; a new tag can take up to eight hours to apply everywhere."/>
+                            <WrapPanel Margin="-5,0,0,6">
+                                <Button Name="btnMdoPriorityRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                <CheckBox Name="chkMdoPriorityProtection" VerticalAlignment="Center" Margin="12,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Priority account protection is on"/>
+                                <Button Name="btnMdoPriorityApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtMdoPriorityInfo" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Read the current settings first."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgMdoPriority" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Extended" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="User principal name" Binding="{Binding Upn}" Width="2*"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="160"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="3" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Priority accounts" Style="{StaticResource SectionTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                <Label Grid.Column="0" Content="Users to add:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Column="1" Name="txtMdoPriorityAdd" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" ToolTip="Email addresses or user principal names of users in this tenant, separated by commas"/>
+                            </Grid>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnMdoPriorityAdd" Content="Add as Priority Account" Style="{StaticResource PrimaryButton}" Width="210" IsEnabled="False"/>
+                                <Button Name="btnMdoPriorityRemove" Content="Remove Selected" Style="{StaticResource ActionButton}" Width="170" IsEnabled="False" ToolTip="Removes the priority account tag from the users selected in the list (Ctrl or Shift for more than one)"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Page: user tags (portal API apiproxy/di/Find/CustomTag and Save/CustomTag, through the Defender Sign-in) -->
+                <Grid Name="panelMdoUserTags" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="140"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="User tags" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Email &amp; collaboration > User tags: tags that add context to users in investigations, reports and policies. This page uses the Defender Sign-in (not Exchange) and an undocumented portal API. The members of the built-in Priority account tag are managed on the Priority Accounts page; adding users to a custom tag, editing and deleting tags is done in the portal."/>
+                            <WrapPanel Margin="-5,0,0,6">
+                                <Button Name="btnMdoUserTagsRead" Content="Read Tags" Style="{StaticResource PrimaryButton}" Width="160"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtMdoUserTagsInfo" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant on the Defender Sign-in page, then read its tags."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgMdoUserTags" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True">
+                            <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Tip}"/></Style></DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Tag" Binding="{Binding Tag}" Width="160"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="70"/>
+                                <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="1.5*"/>
+                                <DataGridTextColumn Header="Applied to" Binding="{Binding AppliedTo}" Width="2*"/>
+                                <DataGridTextColumn Header="Created" Binding="{Binding Created}" Width="130"/>
+                                <DataGridTextColumn Header="Created by" Binding="{Binding CreatedBy}" Width="1.2*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Content="Create a tag" Style="{StaticResource SectionTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Label Grid.Row="0" Grid.Column="0" Content="Tag name:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Name="txtMdoUserTagName" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False"/>
+                                <Label Grid.Row="1" Grid.Column="0" Content="Description (optional):" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Name="txtMdoUserTagDescription" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False"/>
+                            </Grid>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnMdoUserTagCreate" Content="Create Tag" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                <TextBlock VerticalAlignment="Center" Margin="10,0" FontFamily="Segoe UI" Foreground="#5B6472" Text="The tag is created without users."/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+'@
 
 [xml]$xaml = @"
 <Window
@@ -1429,6 +1630,7 @@ $($script:MdoMenuXaml)
                 </ScrollViewer>
 
 $($script:MdoPagesXaml)
+$($script:MdoSettingsXaml)
             </Grid>
 
             <!-- Status bar -->
@@ -1899,6 +2101,14 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
     $pageTitles["Mdo$mdoKey"] = "Email: $($script:MdoPages[$mdoKey].Title)"
     $menuButtons["Mdo$mdoKey"].Tag = "Mdo$mdoKey"
     $menuButtons["Mdo$mdoKey"].Add_Click({ param($src, $e) Switch-Panel $src.Tag })
+}
+# the four email settings pages
+foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'))) {
+    $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
+    $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
+    $pageTitles[$page[0]] = $page[1]
+    $menuButtons[$page[0]].Tag = $page[0]
+    $menuButtons[$page[0]].Add_Click({ param($src, $e) Switch-Panel $src.Tag })
 }
 $btnCancel.Add_Click({ $script:CancelRequested = $true })
 
@@ -2439,7 +2649,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
-    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
+    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -3356,7 +3566,11 @@ catch { $errors += "$($_.Exception.Message)" }
 $script:ExoCommands = @('Get-AcceptedDomain', 'Get-AtpPolicyForO365', 'Set-AtpPolicyForO365') + @(
     foreach ($noun in 'AntiPhish', 'HostedContentFilter', 'HostedOutboundSpamFilter', 'MalwareFilter', 'SafeAttachment', 'SafeLinks') {
         foreach ($verb in 'Get', 'New', 'Remove') { "$verb-$($noun)Policy"; "$verb-$($noun)Rule" }
-    })
+    }) + @(
+    # User Reported Settings, Teams Protection and Priority Accounts pages
+    'Get-ReportSubmissionPolicy', 'Set-ReportSubmissionPolicy', 'Get-ReportSubmissionRule', 'New-ReportSubmissionRule', 'Set-ReportSubmissionRule', 'Remove-ReportSubmissionRule',
+    'Get-TeamsProtectionPolicy', 'Set-TeamsProtectionPolicy', 'Get-TeamsProtectionPolicyRule', 'Get-QuarantinePolicy',
+    'Get-EmailTenantSettings', 'Set-EmailTenantSettings', 'Get-User', 'Set-User', 'Get-Recipient')
 
 $script:ExoGuard = @'
 function Assert-ExoTenant([string]$Expected) {
@@ -3406,6 +3620,8 @@ function Update-ExoStatus {
             $banner.Foreground = '#B10E1C'
         }
     }
+    # the settings pages: what they read belongs to the previous session
+    if (Get-Command Update-MdoSettingsPages -ErrorAction SilentlyContinue) { Update-MdoSettingsPages }
     # a loaded policy file was checked in the previous session; those checks no longer apply
     foreach ($key in @($script:MdoImports.Keys)) {
         foreach ($item in $script:MdoImports[$key].Items) { $item.Check = '' }
@@ -4098,6 +4314,605 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
     $domainsBox.Tag = $mdoKey
     $domainsBox.Add_LostFocus({ param($src, $e) if ($script:MdoImports[$src.Tag]) { Show-MdoImport $src.Tag } })
 }
+
+# ==================== EMAIL AND COLLABORATION: SETTINGS PAGES ====================
+# User Reported Settings, Teams Protection and Priority Accounts change existing tenant settings with documented Exchange
+# Online cmdlets (in the Exchange session, tenant checked in the same call). User Tags uses the portal API behind
+# Settings > Email & collaboration > User tags, through the Defender portal session; its requests were recorded from the
+# portal (read: di/Find/CustomTag, create: di/Save/CustomTag). Every change asks for confirmation and is read back.
+$script:MdoReportedState = $null
+$script:MdoTeamsState = $null
+$script:MdoPriorityState = $null
+$script:MdoUserTags = $null
+$script:MdoPriorityLimit = 250
+
+function Format-YesNo { param($Value) if ($null -eq $Value) { return '-' }; if ($Value) { return 'Yes' }; return 'No' }
+function Test-MailAddress { param([string]$Text) return ($Text -match '^[^@\s,;<>]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+$') }
+
+# The output item of a kind from an Exchange action; a 'MdoMissing' item means the session lacks the cmdlets
+function Get-MdoWorkerItem {
+    param($Result, [string]$Kind, [string]$What)
+    $missing = @($Result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'MdoMissing' })[0]
+    if ($missing) {
+        throw "$What is not possible in this Exchange session: it does not have $(@($missing.Names) -join ', ').`n`nSign in to Exchange again on the Exchange Sign-in page (a session started before this tool version does not load these cmdlets). If it still fails, the tenant does not have the licence for this feature (Defender for Office 365 Plan 2), or your account lacks the role."
+    }
+    $item = @($Result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq $Kind })[-1]
+    if (-not $item) {
+        $messages = @($Result.Errors | Select-Object -First 4)
+        throw "$What failed." + $(if ($messages.Count) { "`n`nMessage from Exchange Online:`n - " + ($messages -join "`n - ") } else { '' })
+    }
+    return $item
+}
+
+# Connection banners of the three Exchange pages; what they read belongs to the previous session
+function Update-MdoSettingsPages {
+    $c = $script:ExoConnection
+    foreach ($key in 'Reported', 'Teams', 'Priority') {
+        $banner = Get-Variable -Name "txtMdo$($key)Connection" -ValueOnly -ErrorAction SilentlyContinue
+        if (-not $banner) { continue }
+        if ($c) { $banner.Text = "Connected as $($c.UserName)  |  tenant $($c.TenantId)"; $banner.Foreground = '#0E700E' }
+        else { $banner.Text = 'Not connected. Sign in on the Exchange Sign-in page first.'; $banner.Foreground = '#B10E1C' }
+    }
+    Clear-MdoReportedPage; Clear-MdoTeamsPage; Clear-MdoPriorityPage
+}
+
+# ---------- User reported settings ----------
+# The policy parameter combinations are the ones Microsoft documents for Set-ReportSubmissionPolicy (examples 1 to 3):
+# Microsoft only (rule removed), Microsoft and my reporting mailbox, my reporting mailbox only (rule with the same address).
+$script:MdoReportedDestinations = [ordered]@{
+    Microsoft = 'Microsoft only'; Both = 'Microsoft and my reporting mailbox'; Mailbox = 'My reporting mailbox only'
+    ThirdParty = 'A third-party tool'; Off = 'Reporting in Outlook turned off'; Other = 'Another combination (check in the portal)'; None = 'Not set up yet'
+}
+$script:MdoReportedReadWorker = @'
+$missing = @('Get-ReportSubmissionPolicy', 'Get-ReportSubmissionRule' | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+if ($missing.Count) { [PSCustomObject]@{ Kind = 'MdoMissing'; Names = $missing }; return }
+$policy = @(Get-ReportSubmissionPolicy -ErrorAction Stop)[0]
+$rules = @(Get-ReportSubmissionRule -ErrorAction Stop | Where-Object { $_ })
+$names = 'Name', 'EnableReportToMicrosoft', 'EnableThirdPartyAddress', 'ThirdPartyReportAddresses', 'ReportJunkToCustomizedAddress', 'ReportNotJunkToCustomizedAddress',
+         'ReportPhishToCustomizedAddress', 'ReportJunkAddresses', 'ReportNotJunkAddresses', 'ReportPhishAddresses', 'ReportChatMessageEnabled',
+         'ReportChatMessageToCustomizedAddressEnabled', 'ReportChatMessageAddresses', 'EnableUserEmailNotification', 'DisableQuarantineReportingOption', 'WhenChanged'
+$p = $null
+if ($policy) {
+    $p = [ordered]@{}
+    foreach ($n in $names) {
+        if (-not $policy.PSObject.Properties[$n]) { continue }
+        $v = $policy.$n
+        $p[$n] = if ($null -eq $v -or $v -is [bool]) { $v } elseif ($v -is [System.Collections.IEnumerable] -and $v -isnot [string]) { @($v | ForEach-Object { "$_" } | Where-Object { $_ }) } else { "$v" }
+    }
+}
+$r = @($rules | ForEach-Object { [ordered]@{ Name = "$($_.Name)"; Identity = "$($_.Identity)"; State = "$($_.State)"; SentTo = @($_.SentTo | ForEach-Object { "$_" } | Where-Object { $_ }) } })
+[PSCustomObject]@{ Kind = 'MdoReported'; Policy = $(if ($p) { ConvertTo-Json -InputObject $p -Depth 4 -Compress } else { '' }); Rules = (ConvertTo-Json -InputObject @($r) -Depth 4 -Compress) }
+'@
+
+$script:MdoReportedApplyWorker = @'
+$errors = @(); $steps = @()
+function Write-Outcome { [PSCustomObject]@{ Kind = 'MdoReportedSet'; Errors = @($errors); Steps = @($steps) } }
+$missing = @('Get-ReportSubmissionPolicy', 'Set-ReportSubmissionPolicy', 'Get-ReportSubmissionRule', 'New-ReportSubmissionRule', 'Set-ReportSubmissionRule', 'Remove-ReportSubmissionRule', 'Get-Recipient' | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+if ($missing.Count) { [PSCustomObject]@{ Kind = 'MdoMissing'; Names = $missing }; return }
+$policy = @(Get-ReportSubmissionPolicy -ErrorAction Stop)[0]
+if (-not $policy) { $errors += 'There is no report submission policy yet. Open Settings > Email & collaboration > User reported settings in the portal once; that creates it.'; Write-Outcome; return }
+$policyName = if ("$($policy.Name)") { "$($policy.Name)" } else { 'DefaultReportSubmissionPolicy' }
+$teams = if ($TeamsJson) { ConvertFrom-Json -InputObject $TeamsJson } else { $null }
+$address = ''
+if ($Dest -in 'Both', 'Mailbox' -or ($teams -and $teams.ToMailbox)) {
+    # Microsoft allows only an Exchange Online mailbox of the tenant: no group, no external or on-premises address
+    $recipient = $null
+    try { $recipient = @(Get-Recipient -Identity $Mailbox -ErrorAction Stop)[0] } catch { $errors += "The reporting mailbox $Mailbox was not found in this tenant: $($_.Exception.Message)" }
+    if ($recipient -and "$($recipient.RecipientTypeDetails)" -notmatch '^(UserMailbox|SharedMailbox)$') { $errors += "$Mailbox is a $($recipient.RecipientTypeDetails), not a user or shared mailbox. Microsoft does not allow a group, an external or an on-premises address as the reporting mailbox." }
+    if ($errors.Count) { Write-Outcome; return }
+    $address = if ("$($recipient.PrimarySmtpAddress)") { "$($recipient.PrimarySmtpAddress)" } else { $Mailbox }
+}
+$p = @{ Identity = $policyName; ErrorAction = 'Stop' }
+if ($Dest -eq 'Microsoft') {
+    $p += @{ EnableReportToMicrosoft = $true; EnableThirdPartyAddress = $false; ThirdPartyReportAddresses = $null; ReportJunkToCustomizedAddress = $false; ReportJunkAddresses = $null
+             ReportNotJunkToCustomizedAddress = $false; ReportNotJunkAddresses = $null; ReportPhishToCustomizedAddress = $false; ReportPhishAddresses = $null }
+} elseif ($Dest -in 'Both', 'Mailbox') {
+    $p += @{ EnableReportToMicrosoft = ($Dest -eq 'Both'); EnableThirdPartyAddress = $false; ThirdPartyReportAddresses = $null; ReportJunkToCustomizedAddress = $true; ReportJunkAddresses = $address
+             ReportNotJunkToCustomizedAddress = $true; ReportNotJunkAddresses = $address; ReportPhishToCustomizedAddress = $true; ReportPhishAddresses = $address }
+}
+if ($teams) {
+    $p.ReportChatMessageEnabled = [bool]$teams.Enabled
+    $p.ReportChatMessageToCustomizedAddressEnabled = [bool]$teams.ToMailbox
+    if ($teams.ToMailbox) { $p.ReportChatMessageAddresses = $address }
+}
+try { Set-ReportSubmissionPolicy @p; $steps += "Set-ReportSubmissionPolicy -Identity $policyName" }
+catch { $errors += "Set-ReportSubmissionPolicy: $($_.Exception.Message)"; Write-Outcome; return }
+if ($Dest -eq 'Microsoft') {
+    foreach ($rule in @(Get-ReportSubmissionRule -ErrorAction Stop | Where-Object { $_ })) {
+        try { Remove-ReportSubmissionRule -Identity "$($rule.Identity)" -Confirm:$false -ErrorAction Stop; $steps += "Remove-ReportSubmissionRule -Identity $($rule.Name)" }
+        catch { $errors += "Remove-ReportSubmissionRule $($rule.Name): $($_.Exception.Message)" }
+    }
+} elseif ($Dest -in 'Both', 'Mailbox') {
+    $rule = @(Get-ReportSubmissionRule -ErrorAction Stop | Where-Object { $_ })[0]
+    try {
+        if ($rule) { Set-ReportSubmissionRule -Identity "$($rule.Identity)" -SentTo $address -ErrorAction Stop; $steps += "Set-ReportSubmissionRule -Identity $($rule.Name) -SentTo $address" }
+        else { New-ReportSubmissionRule -Name 'DefaultReportSubmissionRule' -ReportSubmissionPolicy $policyName -SentTo $address -ErrorAction Stop | Out-Null; $steps += "New-ReportSubmissionRule -Name DefaultReportSubmissionRule -SentTo $address" }
+    } catch { $errors += "Report submission rule: $($_.Exception.Message)" }
+}
+Write-Outcome
+'@
+
+function Get-MdoReportedDestination {
+    param($Policy)
+    if (-not $Policy) { return 'None' }
+    $flags = @($Policy.ReportJunkToCustomizedAddress, $Policy.ReportNotJunkToCustomizedAddress, $Policy.ReportPhishToCustomizedAddress)
+    $all = -not @($flags | Where-Object { -not $_ }).Count; $any = [bool]@($flags | Where-Object { $_ }).Count
+    if ($Policy.EnableThirdPartyAddress -and @($Policy.ThirdPartyReportAddresses).Count) { return 'ThirdParty' }
+    if ($all -and $Policy.EnableReportToMicrosoft) { return 'Both' }
+    if ($all) { return 'Mailbox' }
+    if (-not $any -and $Policy.EnableReportToMicrosoft) { return 'Microsoft' }
+    if (-not $any -and -not $Policy.EnableThirdPartyAddress) { return 'Off' }
+    return 'Other'
+}
+
+function Clear-MdoReportedPage {
+    $script:MdoReportedState = $null
+    if (-not $dgMdoReported) { return }
+    $dgMdoReported.ItemsSource = $null
+    foreach ($control in $cmbMdoReportedDestination, $txtMdoReportedMailbox, $chkMdoReportedTeams, $chkMdoReportedTeamsMailbox, $btnMdoReportedApply) { $control.IsEnabled = $false }
+    $cmbMdoReportedDestination.SelectedIndex = 0; $txtMdoReportedMailbox.Text = ''; $chkMdoReportedTeams.IsChecked = $false; $chkMdoReportedTeamsMailbox.IsChecked = $false
+    $txtMdoReportedInfo.Text = 'Read the current settings first.'
+}
+
+function Read-MdoReported {
+    try {
+        $result = Invoke-ExoAction -Status 'Reading the user reported settings...' -Body $script:MdoReportedReadWorker
+        $item = Get-MdoWorkerItem $result 'MdoReported' 'Reading the user reported settings'
+    } catch { Clear-MdoReportedPage; throw }
+    $policy = if ($item.Policy) { ConvertFrom-Json -InputObject $item.Policy } else { $null }
+    $rules = @(ConvertFrom-JsonArray $item.Rules)
+    $destination = Get-MdoReportedDestination $policy
+    $address = if ($policy) { @($policy.ReportPhishAddresses)[0] } else { '' }
+    $rows = [System.Collections.Generic.List[object]]::new()
+    $add = { param($Setting, $Value) $rows.Add([PSCustomObject]@{ Setting = $Setting; Value = "$Value" }) }
+    & $add 'Outlook: reported messages go to' $script:MdoReportedDestinations[$destination]
+    if ($policy) {
+        $mailboxes = @(@($policy.ReportJunkAddresses) + @($policy.ReportNotJunkAddresses) + @($policy.ReportPhishAddresses) | Where-Object { $_ } | Sort-Object -Unique)
+        & $add 'Reporting mailbox (policy)' $(if ($mailboxes.Count) { $mailboxes -join ', ' } else { '(none)' })
+        if ($mailboxes.Count -gt 1) { & $add 'Warning' 'The junk, not junk and phishing addresses differ; Microsoft requires the same address for all three.' }
+    }
+    if ($rules.Count) { foreach ($rule in $rules) { & $add "Rule $($rule.Name)" "$($rule.State), sent to $(if (@($rule.SentTo).Count) { @($rule.SentTo) -join ', ' } else { '(nobody)' })" } }
+    else { & $add 'Report submission rule' '(none)' }
+    if ($destination -in 'Both', 'Mailbox') {
+        $sentTo = @($rules | ForEach-Object { @($_.SentTo) })
+        if (-not $rules.Count) { & $add 'Warning' 'Reports should go to a mailbox, but there is no report submission rule. Apply the setting again to create it.' }
+        elseif (@($rules | Where-Object { "$($_.State)" -eq 'Disabled' }).Count) { & $add 'Warning' 'The report submission rule is turned off.' }
+        elseif ($address -and -not @($sentTo | Where-Object { "$_" -eq $address -or "$_" -like "$($address.Split('@')[0])*" }).Count) { & $add 'Note' "The rule sends to $($sentTo -join ', '), the policy to $address. Microsoft advises the same address in both." }
+    }
+    if ($policy) {
+        if ($policy.EnableThirdPartyAddress) { & $add 'Third-party tool addresses' (@($policy.ThirdPartyReportAddresses) -join ', ') }
+        & $add 'Teams: users can report messages' (Format-YesNo $policy.ReportChatMessageEnabled)
+        & $add 'Teams: reports also go to the mailbox' ("$(Format-YesNo $policy.ReportChatMessageToCustomizedAddressEnabled)$(if (@($policy.ReportChatMessageAddresses).Count) { " ($(@($policy.ReportChatMessageAddresses) -join ', '))" })")
+        & $add 'Email notification to the user after review' (Format-YesNo $policy.EnableUserEmailNotification)
+        if ($policy.PSObject.Properties['DisableQuarantineReportingOption']) { & $add 'Report from quarantine' $(if ($policy.DisableQuarantineReportingOption) { 'Turned off' } else { 'Allowed' }) }
+        & $add 'Last changed' $policy.WhenChanged
+    }
+    $dgMdoReported.ItemsSource = $rows
+    $script:MdoReportedState = @{ Policy = $policy; Rules = $rules; Destination = $destination; Address = "$address" }
+    $cmbMdoReportedDestination.SelectedIndex = 0
+    $txtMdoReportedMailbox.Text = if ($address) { $address } elseif ($policy -and @($policy.ReportChatMessageAddresses).Count) { @($policy.ReportChatMessageAddresses)[0] } elseif ($rules.Count) { "$(@($rules[0].SentTo)[0])" } else { '' }
+    $chkMdoReportedTeams.IsChecked = [bool]($policy -and $policy.ReportChatMessageEnabled)
+    $chkMdoReportedTeamsMailbox.IsChecked = [bool]($policy -and $policy.ReportChatMessageToCustomizedAddressEnabled)
+    $editable = [bool]$policy
+    foreach ($control in $cmbMdoReportedDestination, $txtMdoReportedMailbox, $chkMdoReportedTeams, $chkMdoReportedTeamsMailbox, $btnMdoReportedApply) { $control.IsEnabled = $editable }
+    $txtMdoReportedInfo.Text = if ($policy) { "Read at $((Get-Date).ToString('HH:mm:ss'))." } else { 'There is no report submission policy yet. Open Settings > Email & collaboration > User reported settings in the portal once; that creates it.' }
+}
+
+$btnMdoReportedRead.Add_Click({
+    try { Read-MdoReported }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Reported Settings' 'Error' | Out-Null } }
+})
+
+$btnMdoReportedApply.Add_Click({
+    try {
+        $state = $script:MdoReportedState
+        if (-not $state -or -not $state.Policy) { throw 'Read the current settings first.' }
+        $policy = $state.Policy
+        $dest = "$($cmbMdoReportedDestination.SelectedItem.Tag)"
+        $mailbox = $txtMdoReportedMailbox.Text.Trim()
+        $mailboxChanged = $mailbox -and $mailbox -ne $state.Address
+        # "Leave as it is" with another address while reports already go to a mailbox: change only the address
+        if ($dest -eq 'Keep' -and $mailboxChanged -and $state.Destination -in 'Both', 'Mailbox') { $dest = $state.Destination }
+        $outlookChange = $false
+        if ($dest -eq 'Microsoft') { $outlookChange = $state.Destination -ne 'Microsoft' -or $state.Rules.Count -gt 0 }
+        elseif ($dest -in 'Both', 'Mailbox') {
+            $ruleOk = @($state.Rules | Where-Object { @($_.SentTo) -contains $mailbox }).Count -gt 0
+            $outlookChange = $state.Destination -ne $dest -or $mailboxChanged -or -not $ruleOk
+        }
+        $teamsOn = [bool]$chkMdoReportedTeams.IsChecked; $teamsMailbox = [bool]$chkMdoReportedTeamsMailbox.IsChecked
+        $teamsAddress = @($policy.ReportChatMessageAddresses)[0]
+        $teamsChange = $teamsOn -ne [bool]$policy.ReportChatMessageEnabled -or $teamsMailbox -ne [bool]$policy.ReportChatMessageToCustomizedAddressEnabled -or ($teamsMailbox -and $mailbox -ne "$teamsAddress")
+        if (-not $outlookChange -and -not $teamsChange) { Show-Message 'These are already the current settings; nothing was changed.' 'User Reported Settings' | Out-Null; return }
+        if (($outlookChange -and $dest -in 'Both', 'Mailbox') -or ($teamsChange -and $teamsMailbox)) {
+            if (-not (Test-MailAddress $mailbox)) { throw 'Enter the address of the reporting mailbox, for example reportedmessages@contoso.com.' }
+        }
+        $lines = @()
+        if ($outlookChange) {
+            $lines += " - Outlook: $($script:MdoReportedDestinations[$state.Destination]) -> $($script:MdoReportedDestinations[$dest])$(if ($dest -in 'Both', 'Mailbox') { " ($mailbox)" })"
+            $lines += $(if ($dest -eq 'Microsoft') { ' - The report submission rule is removed.' } else { " - The report submission rule sends to $mailbox (created when it does not exist)." })
+        }
+        if ($teamsChange) { $lines += " - Teams reporting: $(if ($teamsOn) { 'on' } else { 'off' }), reports to the mailbox: $(if ($teamsMailbox) { "yes ($mailbox)" } else { 'no' })" }
+        $question = "Change the user reported settings?`n`nTenant: $($script:ExoConnection.TenantId)`n`n$($lines -join "`n")$(Get-ExoTenantWarning $script:ExoConnection.TenantId)"
+        if ((Show-Message $question 'User Reported Settings' 'Question' 'YesNo') -ne 'Yes') { return }
+        $teamsJson = if ($teamsChange) { ConvertTo-Json -InputObject @{ Enabled = $teamsOn; ToMailbox = $teamsMailbox } -Compress } else { '' }
+        $result = Invoke-ExoAction -Status 'Saving the user reported settings...' -Params '$Dest, $Mailbox, $TeamsJson' -Arguments @($(if ($outlookChange) { $dest } else { 'Keep' }), $mailbox, $teamsJson) -Body $script:MdoReportedApplyWorker
+        $outcome = Get-MdoWorkerItem $result 'MdoReportedSet' 'Saving the user reported settings'
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdoReported
+        $now = $script:MdoReportedState
+        $notApplied = @()
+        if ($outlookChange -and -not @($outcome.Errors).Count) {
+            if ($now.Destination -ne $dest) { $notApplied += "Outlook destination (now: $($script:MdoReportedDestinations[$now.Destination]))" }
+            elseif ($dest -in 'Both', 'Mailbox' -and $now.Address -ne $mailbox -and -not "$($now.Address)".StartsWith($mailbox.Split('@')[0], 'OrdinalIgnoreCase')) { $notApplied += "reporting mailbox (now: $($now.Address))" }
+            if ($dest -eq 'Microsoft' -and $now.Rules.Count) { $notApplied += 'removing the report submission rule' }
+        }
+        if ($teamsChange -and $now.Policy -and ([bool]$now.Policy.ReportChatMessageEnabled -ne $teamsOn -or [bool]$now.Policy.ReportChatMessageToCustomizedAddressEnabled -ne $teamsMailbox)) { $notApplied += 'Teams reporting' }
+        if ($notApplied.Count -or $problems.Count) {
+            $text = if ($notApplied.Count) { "Not applied: $($notApplied -join ', ')." } elseif (@($outcome.Errors).Count) { 'The change was not saved completely.' } else { 'The settings were read back as requested, but Exchange Online reported a problem.' }
+            if (@($outcome.Steps).Count) { $text += "`n`nDone:`n - " + (@($outcome.Steps) -join "`n - ") }
+            if ($problems.Count) { $text += "`n`nMessages from Exchange Online:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'User Reported Settings' 'Warning' | Out-Null
+        } else { Show-Message "The change was saved and read back:`n$($lines -join "`n")" 'User Reported Settings' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Reported Settings' 'Error' | Out-Null } }
+})
+
+# ---------- Microsoft Teams protection ----------
+$script:MdoTeamsReadWorker = @'
+$missing = @('Get-TeamsProtectionPolicy', 'Get-QuarantinePolicy' | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+if ($missing.Count) { [PSCustomObject]@{ Kind = 'MdoMissing'; Names = $missing }; return }
+$policy = @(Get-TeamsProtectionPolicy -ErrorAction Stop)[0]
+$exceptions = @()
+if (Get-Command Get-TeamsProtectionPolicyRule -ErrorAction SilentlyContinue) {
+    $rule = @(Get-TeamsProtectionPolicyRule -ErrorAction SilentlyContinue)[0]
+    if ($rule) {
+        foreach ($pair in @(@('ExceptIfSentTo', 'Users'), @('ExceptIfSentToMemberOf', 'Groups'), @('ExceptIfRecipientDomainIs', 'Domains'))) {
+            $values = @($rule.($pair[0]) | ForEach-Object { "$_" } | Where-Object { $_ })
+            if ($values.Count) { $exceptions += "$($pair[1]): $($values -join ', ')" }
+        }
+    }
+}
+$quarantine = @(Get-QuarantinePolicy -ErrorAction Stop | Where-Object { "$($_.QuarantinePolicyType)" -ne 'GlobalQuarantinePolicy' } | ForEach-Object { "$($_.Name)" } | Where-Object { $_ } | Sort-Object -Unique)
+[PSCustomObject]@{ Kind = 'MdoTeams'; Exists = [bool]$policy; Name = "$($policy.Name)"; ZapEnabled = $(if ($policy) { [bool]$policy.ZapEnabled } else { $null })
+    Malware = "$($policy.MalwareQuarantineTag)"; Phish = "$($policy.HighConfidencePhishQuarantineTag)"; Exceptions = @($exceptions); Quarantine = @($quarantine); Changed = "$($policy.WhenChanged)" }
+'@
+
+$script:MdoTeamsApplyWorker = @'
+$missing = @('Set-TeamsProtectionPolicy' | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+if ($missing.Count) { [PSCustomObject]@{ Kind = 'MdoMissing'; Names = $missing }; return }
+$errors = @()
+$p = @{ Identity = $PolicyName; ErrorAction = 'Stop' }
+$changes = ConvertFrom-Json -InputObject $ChangesJson
+foreach ($name in 'ZapEnabled', 'MalwareQuarantineTag', 'HighConfidencePhishQuarantineTag') { if ($changes.PSObject.Properties[$name]) { $p[$name] = $changes.$name } }
+try { Set-TeamsProtectionPolicy @p } catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdoTeamsSet'; Errors = @($errors) }
+'@
+
+function Clear-MdoTeamsPage {
+    $script:MdoTeamsState = $null
+    if (-not $chkMdoTeamsZap) { return }
+    $chkMdoTeamsZap.IsChecked = $false
+    foreach ($control in $chkMdoTeamsZap, $cmbMdoTeamsMalware, $cmbMdoTeamsPhish, $btnMdoTeamsApply) { $control.IsEnabled = $false }
+    foreach ($combo in $cmbMdoTeamsMalware, $cmbMdoTeamsPhish) { $combo.Items.Clear() }
+    $txtMdoTeamsExceptions.Text = '-'; $txtMdoTeamsInfo.Text = 'Read the current settings first.'
+}
+
+function Set-MdoQuarantineChoices {
+    param($Combo, [string[]]$Names, [string]$Current)
+    $Combo.Items.Clear()
+    $choices = [System.Collections.Generic.List[object]]::new()
+    if (-not $Current) { $choices.Add(@('(not set: AdminOnlyAccessPolicy is used)', '')) }
+    elseif ($Names -notcontains $Current) { $choices.Add(@($Current, $Current)) }
+    foreach ($name in $Names) { $choices.Add(@($name, $name)) }
+    foreach ($choice in $choices) {
+        $entry = New-Object System.Windows.Controls.ComboBoxItem
+        $entry.Content = $choice[0]; $entry.Tag = $choice[1]
+        [void]$Combo.Items.Add($entry)
+        if ($choice[1] -eq $Current) { $Combo.SelectedItem = $entry }
+    }
+}
+
+function Read-MdoTeams {
+    try {
+        $result = Invoke-ExoAction -Status 'Reading the Teams protection policy...' -Body $script:MdoTeamsReadWorker
+        $item = Get-MdoWorkerItem $result 'MdoTeams' 'Reading the Teams protection policy'
+    } catch { Clear-MdoTeamsPage; throw }
+    if (-not $item.Exists) {
+        Clear-MdoTeamsPage
+        $txtMdoTeamsInfo.Text = 'This tenant has no Teams protection policy. It needs Defender for Office 365 Plan 2.'
+        return
+    }
+    $script:MdoTeamsState = @{ Name = "$($item.Name)"; ZapEnabled = [bool]$item.ZapEnabled; Malware = "$($item.Malware)"; Phish = "$($item.Phish)" }
+    $chkMdoTeamsZap.IsChecked = [bool]$item.ZapEnabled
+    Set-MdoQuarantineChoices $cmbMdoTeamsMalware @($item.Quarantine) "$($item.Malware)"
+    Set-MdoQuarantineChoices $cmbMdoTeamsPhish @($item.Quarantine) "$($item.Phish)"
+    $txtMdoTeamsExceptions.Text = if (@($item.Exceptions).Count) { @($item.Exceptions) -join "`n" } else { 'Nobody' }
+    foreach ($control in $chkMdoTeamsZap, $cmbMdoTeamsMalware, $cmbMdoTeamsPhish, $btnMdoTeamsApply) { $control.IsEnabled = $true }
+    $txtMdoTeamsInfo.Text = "Policy '$($item.Name)': ZAP is $(if ($item.ZapEnabled) { 'on' } else { 'off' }). Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+$btnMdoTeamsRead.Add_Click({
+    try { Read-MdoTeams }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Teams Protection' 'Error' | Out-Null } }
+})
+
+$btnMdoTeamsApply.Add_Click({
+    try {
+        $state = $script:MdoTeamsState
+        if (-not $state) { throw 'Read the current settings first.' }
+        $changes = [ordered]@{}; $lines = @()
+        $zap = [bool]$chkMdoTeamsZap.IsChecked
+        if ($zap -ne $state.ZapEnabled) { $changes.ZapEnabled = $zap; $lines += " - ZAP for Teams: $(if ($state.ZapEnabled) { 'on' } else { 'off' }) -> $(if ($zap) { 'on' } else { 'off' })" }
+        foreach ($pair in @(@($cmbMdoTeamsMalware, 'Malware', 'MalwareQuarantineTag', 'Quarantine policy for malware'), @($cmbMdoTeamsPhish, 'Phish', 'HighConfidencePhishQuarantineTag', 'Quarantine policy for high-confidence phishing'))) {
+            $chosen = "$($pair[0].SelectedItem.Tag)"
+            if ($chosen -and $chosen -ne $state[$pair[1]]) { $changes[$pair[2]] = $chosen; $lines += " - $($pair[3]): $(if ($state[$pair[1]]) { $state[$pair[1]] } else { '(not set)' }) -> $chosen" }
+        }
+        if (-not $changes.Count) { Show-Message 'These are already the current settings; nothing was changed.' 'Teams Protection' | Out-Null; return }
+        $question = "Change the Teams protection policy?`n`nTenant: $($script:ExoConnection.TenantId)`nPolicy: $($state.Name)`n`n$($lines -join "`n")$(Get-ExoTenantWarning $script:ExoConnection.TenantId)"
+        if ((Show-Message $question 'Teams Protection' 'Question' 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-ExoAction -Status 'Saving the Teams protection policy...' -Params '$PolicyName, $ChangesJson' -Arguments @($state.Name, (ConvertTo-Json -InputObject $changes -Compress)) -Body $script:MdoTeamsApplyWorker
+        $outcome = Get-MdoWorkerItem $result 'MdoTeamsSet' 'Saving the Teams protection policy'
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdoTeams
+        $now = $script:MdoTeamsState
+        $map = @{ ZapEnabled = 'ZapEnabled'; MalwareQuarantineTag = 'Malware'; HighConfidencePhishQuarantineTag = 'Phish' }
+        $notApplied = @($changes.Keys | Where-Object { -not $now -or "$($now[$map[$_]])" -ne "$($changes[$_])" })
+        if ($notApplied.Count -or $problems.Count) {
+            $text = if ($notApplied.Count) { "Not applied: $($notApplied -join ', ')." } else { 'The settings were read back as requested, but Exchange Online reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from Exchange Online:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'Teams Protection' 'Warning' | Out-Null
+        } else { Show-Message "The change was saved and read back:`n$($lines -join "`n")" 'Teams Protection' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Teams Protection' 'Error' | Out-Null } }
+})
+
+# ---------- Priority accounts ----------
+$script:MdoPriorityReadWorker = @'
+$missing = @('Get-User' | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+if ($missing.Count) { [PSCustomObject]@{ Kind = 'MdoMissing'; Names = $missing }; return }
+$protection = $null; $protectionNote = ''
+if (Get-Command Get-EmailTenantSettings -ErrorAction SilentlyContinue) {
+    try { $settings = @(Get-EmailTenantSettings -ErrorAction Stop)[0]; if ($settings -and $settings.PSObject.Properties['EnablePriorityAccountProtection']) { $protection = [bool]$settings.EnablePriorityAccountProtection } }
+    catch { $protectionNote = "$($_.Exception.Message)" }
+} else { $protectionNote = 'Get-EmailTenantSettings is not available in this session' }
+$users = @(Get-User -IsVIP -ResultSize Unlimited -ErrorAction Stop | ForEach-Object {
+    [PSCustomObject]@{ Name = $(if ("$($_.DisplayName)") { "$($_.DisplayName)" } else { "$($_.Name)" }); Upn = "$($_.UserPrincipalName)"; Type = "$($_.RecipientTypeDetails)"; Id = $(if ("$($_.UserPrincipalName)") { "$($_.UserPrincipalName)" } else { "$($_.Identity)" }) }
+})
+[PSCustomObject]@{ Kind = 'MdoPriority'; Protection = $protection; ProtectionNote = $protectionNote; Users = (ConvertTo-Json -InputObject @($users) -Depth 3 -Compress) }
+'@
+
+$script:MdoPriorityProtectionWorker = @'
+$missing = @('Set-EmailTenantSettings' | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+if ($missing.Count) { [PSCustomObject]@{ Kind = 'MdoMissing'; Names = $missing }; return }
+$errors = @()
+try { Set-EmailTenantSettings -EnablePriorityAccountProtection:([bool]$Enable) -ErrorAction Stop } catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdoPrioritySet'; Errors = @($errors) }
+'@
+
+# $Users: the users to change; $Vip: $true to add the tag, $false to remove it. Adding checks the limit in the same call.
+$script:MdoPriorityUsersWorker = @'
+$missing = @('Get-User', 'Set-User' | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+if ($missing.Count) { [PSCustomObject]@{ Kind = 'MdoMissing'; Names = $missing }; return }
+$results = @()
+$count = @(Get-User -IsVIP -ResultSize Unlimited -ErrorAction Stop).Count
+foreach ($name in @($Users)) {
+    $user = $null
+    try { $user = @(Get-User -Identity $name -ErrorAction Stop)[0] } catch { $results += [PSCustomObject]@{ User = $name; Status = 'Not found'; Message = "$($_.Exception.Message)" }; continue }
+    $isVip = [bool]($user.PSObject.Properties['IsVIP'] -and $user.IsVIP)
+    if ($Vip -and $isVip) { $results += [PSCustomObject]@{ User = $name; Status = 'Already a priority account'; Message = '' }; continue }
+    if ($Vip -and $count -ge $Limit) { $results += [PSCustomObject]@{ User = $name; Status = 'Not added'; Message = "The tenant already has $count priority accounts (maximum $Limit)." }; continue }
+    try {
+        Set-User -Identity $name -VIP:([bool]$Vip) -Confirm:$false -ErrorAction Stop
+        if ($Vip) { $count++ } else { $count-- }
+        $results += [PSCustomObject]@{ User = $name; Status = $(if ($Vip) { 'Added' } else { 'Removed' }); Message = '' }
+    } catch { $results += [PSCustomObject]@{ User = $name; Status = 'Failed'; Message = "$($_.Exception.Message)" } }
+}
+[PSCustomObject]@{ Kind = 'MdoPriorityUsers'; Results = (ConvertTo-Json -InputObject @($results) -Depth 3 -Compress) }
+'@
+
+function Clear-MdoPriorityPage {
+    $script:MdoPriorityState = $null
+    if (-not $dgMdoPriority) { return }
+    $dgMdoPriority.ItemsSource = $null; $chkMdoPriorityProtection.IsChecked = $false
+    foreach ($control in $chkMdoPriorityProtection, $btnMdoPriorityApply, $txtMdoPriorityAdd, $btnMdoPriorityAdd, $btnMdoPriorityRemove) { $control.IsEnabled = $false }
+    $txtMdoPriorityInfo.Text = 'Read the current settings first.'
+}
+
+function Read-MdoPriority {
+    try {
+        $result = Invoke-ExoAction -Status 'Reading the priority accounts...' -Body $script:MdoPriorityReadWorker
+        $item = Get-MdoWorkerItem $result 'MdoPriority' 'Reading the priority accounts'
+    } catch { Clear-MdoPriorityPage; throw }
+    $users = @(ConvertFrom-JsonArray $item.Users | Sort-Object { "$($_.Name)" })
+    $script:MdoPriorityState = @{ Protection = $item.Protection; Users = $users }
+    $dgMdoPriority.ItemsSource = $users
+    $chkMdoPriorityProtection.IsChecked = [bool]$item.Protection
+    $chkMdoPriorityProtection.IsEnabled = ($null -ne $item.Protection); $btnMdoPriorityApply.IsEnabled = ($null -ne $item.Protection)
+    foreach ($control in $txtMdoPriorityAdd, $btnMdoPriorityAdd, $btnMdoPriorityRemove) { $control.IsEnabled = $true }
+    $protectionText = if ($null -eq $item.Protection) { "Priority account protection: not available in this session or tenant$(if ($item.ProtectionNote) { " ($($item.ProtectionNote))" }). It needs Defender for Office 365 Plan 2; if the tenant has it, sign in to Exchange again." } else { "Priority account protection is $(if ($item.Protection) { 'on' } else { 'OFF' })." }
+    $txtMdoPriorityInfo.Text = "$protectionText $($users.Count) priority account(s) of at most $($script:MdoPriorityLimit). Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+function Invoke-MdoPriorityUsers {
+    param([string[]]$Users, [bool]$Vip)
+    $verb = if ($Vip) { 'Add' } else { 'Remove' }
+    $question = "$verb the priority account tag $(if ($Vip) { 'to' } else { 'from' }) these users?`n`nTenant: $($script:ExoConnection.TenantId)`n`n - $(($Users | Select-Object -First 25) -join "`n - ")$(if ($Users.Count -gt 25) { "`n   ... and $($Users.Count - 25) more" })$(if ($Vip) { "`n`nIt can take up to eight hours before the tag applies everywhere." })$(Get-ExoTenantWarning $script:ExoConnection.TenantId)"
+    if ((Show-Message $question 'Priority Accounts' 'Question' 'YesNo') -ne 'Yes') { return $false }
+    $result = Invoke-ExoAction -Status "$(if ($Vip) { 'Adding' } else { 'Removing' }) priority accounts..." -Params '$Users, $Vip, $Limit' -Arguments (@(, [string[]]$Users) + @($Vip, $script:MdoPriorityLimit)) -Body $script:MdoPriorityUsersWorker
+    $outcome = Get-MdoWorkerItem $result 'MdoPriorityUsers' "$(if ($Vip) { 'Adding' } else { 'Removing' }) priority accounts"
+    $results = @(ConvertFrom-JsonArray $outcome.Results)
+    Read-MdoPriority
+    $now = @($script:MdoPriorityState.Users | ForEach-Object { "$($_.Upn)".ToLowerInvariant(); "$($_.Id)".ToLowerInvariant() })
+    $lines = @($results | ForEach-Object {
+        $status = $_.Status
+        if ($status -in 'Added', 'Removed') {
+            $present = $now -contains "$($_.User)".ToLowerInvariant()
+            if ($Vip -and -not $present) { $status = 'Added (not in the list yet; check again later)' }
+            if (-not $Vip -and $present) { $status = 'Removed (still in the list; check again later)' }
+        }
+        " - $($_.User): $status$(if ($_.Message) { " ($($_.Message))" })"
+    })
+    $failed = @($results | Where-Object { $_.Status -notin 'Added', 'Removed', 'Already a priority account' }).Count
+    Show-Message "Result:`n$($lines -join "`n")$(if (@($result.Errors).Count) { "`n`nMessages from Exchange Online:`n - " + ((@($result.Errors) | Select-Object -First 3) -join "`n - ") })" 'Priority Accounts' $(if ($failed) { 'Warning' } else { 'Information' }) | Out-Null
+    return $true
+}
+
+$btnMdoPriorityRead.Add_Click({
+    try { Read-MdoPriority }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Priority Accounts' 'Error' | Out-Null } }
+})
+
+$btnMdoPriorityApply.Add_Click({
+    try {
+        $state = $script:MdoPriorityState
+        if (-not $state -or $null -eq $state.Protection) { throw 'Read the current settings first.' }
+        $wanted = [bool]$chkMdoPriorityProtection.IsChecked
+        if ($wanted -eq [bool]$state.Protection) { Show-Message 'This is already the current setting; nothing was changed.' 'Priority Accounts' | Out-Null; return }
+        $question = "Turn priority account protection $(if ($wanted) { 'on' } else { 'OFF' })?`n`nTenant: $($script:ExoConnection.TenantId)$(if (-not $wanted) { "`n`nMicrosoft turns it on by default; without it, priority accounts lose their extra protection." })$(Get-ExoTenantWarning $script:ExoConnection.TenantId)"
+        if ((Show-Message $question 'Priority Accounts' $(if ($wanted) { 'Question' } else { 'Warning' }) 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-ExoAction -Status 'Saving priority account protection...' -Params '$Enable' -Arguments @($wanted) -Body $script:MdoPriorityProtectionWorker
+        $outcome = Get-MdoWorkerItem $result 'MdoPrioritySet' 'Saving priority account protection'
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdoPriority
+        if ([bool]$script:MdoPriorityState.Protection -ne $wanted -or $problems.Count) {
+            $text = if ([bool]$script:MdoPriorityState.Protection -ne $wanted) { 'Not applied: priority account protection.' } else { 'The setting was read back as requested, but Exchange Online reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from Exchange Online:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'Priority Accounts' 'Warning' | Out-Null
+        } else { Show-Message "Priority account protection is now $(if ($wanted) { 'on' } else { 'off' }) (read back)." 'Priority Accounts' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Priority Accounts' 'Error' | Out-Null } }
+})
+
+$btnMdoPriorityAdd.Add_Click({
+    try {
+        if (-not $script:MdoPriorityState) { throw 'Read the current settings first.' }
+        $users = @(Split-InputList $txtMdoPriorityAdd.Text)
+        if (-not $users.Count) { throw 'Enter the email address or user principal name of one or more users, separated by commas.' }
+        $wrong = @($users | Where-Object { -not (Test-MailAddress $_) })
+        if ($wrong.Count) { throw "Not an email address or user principal name: $($wrong -join ', ')" }
+        $known = @($script:MdoPriorityState.Users | ForEach-Object { "$($_.Upn)".ToLowerInvariant() })
+        $new = @($users | Where-Object { $known -notcontains $_.ToLowerInvariant() })
+        if (-not $new.Count) { Show-Message 'These users are already priority accounts; nothing was changed.' 'Priority Accounts' | Out-Null; return }
+        if ($script:MdoPriorityState.Users.Count + $new.Count -gt $script:MdoPriorityLimit) { throw "The tenant has $($script:MdoPriorityState.Users.Count) priority accounts; adding $($new.Count) would exceed the maximum of $($script:MdoPriorityLimit)." }
+        if (Invoke-MdoPriorityUsers -Users $new -Vip $true) { $txtMdoPriorityAdd.Text = '' }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Priority Accounts' 'Error' | Out-Null } }
+})
+
+$btnMdoPriorityRemove.Add_Click({
+    try {
+        $selected = @($dgMdoPriority.SelectedItems | ForEach-Object { "$($_.Id)" } | Where-Object { $_ })
+        if (-not $selected.Count) { throw 'Select the users in the list first (Ctrl or Shift for more than one).' }
+        [void](Invoke-MdoPriorityUsers -Users $selected -Vip $false)
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Priority Accounts' 'Error' | Out-Null } }
+})
+
+foreach ($button in $btnMdoReportedGoToSignIn, $btnMdoTeamsGoToSignIn, $btnMdoPriorityGoToSignIn) { $button.Add_Click({ Switch-Panel 'Exo'; Update-ExoModuleStatus }) }
+
+# ---------- User tags (portal API, Defender portal session) ----------
+# Read:   GET  apiproxy/di/Find/CustomTag?tenantid=<tenant>&Filter=IncludeMembers eq True
+# Create: POST apiproxy/di/Save/CustomTag with the body the portal sends for a new tag without users.
+# The answer is an envelope { ResultCode, ErrorData { ErrorMessage }, ResultData [...] }.
+$script:MdoUserTagsReadWorker = @'
+function Read-Tags {
+    $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/di/Find/CustomTag?tenantid=$ExpectedTenant&Filter=IncludeMembers%20eq%20True" -ErrorAction Stop
+    if ($answer -is [string] -or -not $answer.PSObject.Properties['ResultData']) { throw "The portal did not answer in the expected form: $("$answer".Substring(0, [Math]::Min(200, "$answer".Length)))" }
+    if ($answer.PSObject.Properties['ResultCode'] -and "$($answer.ResultCode)" -and [int]$answer.ResultCode -ne 200) { throw "The portal answered with result code $($answer.ResultCode): $($answer.ErrorData.ErrorMessage)" }
+    if ($answer.ErrorData -and "$($answer.ErrorData.ErrorMessage)") { throw "The portal reported: $($answer.ErrorData.ErrorMessage)" }
+    return @($answer.ResultData | Where-Object { $_ })
+}
+'@
+
+function Clear-MdoUserTagsPage {
+    $script:MdoUserTags = $null
+    if (-not $dgMdoUserTags) { return }
+    $dgMdoUserTags.ItemsSource = $null
+    foreach ($control in $txtMdoUserTagName, $txtMdoUserTagDescription, $btnMdoUserTagCreate) { $control.IsEnabled = $false }
+    $txtMdoUserTagsInfo.Text = if ($script:Connection) { 'Click Read Tags to read the tags of this tenant.' } else { 'Connect to a tenant on the Defender Sign-in page, then read its tags.' }
+}
+
+function Show-MdoUserTags {
+    param($Tags)
+    $script:MdoUserTags = @($Tags)
+    $dgMdoUserTags.ItemsSource = @($Tags | Sort-Object { "$($_.TagType)" -ne 'System' }, { "$($_.TagName)" } | ForEach-Object {
+        $tag = $_
+        $members = @($tag.Mailboxes | Where-Object { $_ } | ForEach-Object { if ("$($_.DisplayName)") { "$($_.DisplayName) <$($_.Name)>" } else { "$($_.Name)" } })
+        $count = if ($null -ne $tag.MailboxCount) { [int]$tag.MailboxCount } else { $members.Count }
+        $applied = if ("$($tag.SolutionType)" -eq 'PriorityAccount') { 'See the Priority Accounts page' } elseif ($count -eq 0) { 'No users' } else { "$count user(s): $($members -join '; ')" }
+        $created = ''
+        if ("$($tag.CreationTime)" -and "$($tag.TagType)" -ne 'System') {
+            # the system tag reports the time of the request as its creation time, so it is not shown
+            $created = try { ([datetime]$tag.CreationTime).ToLocalTime().ToString('yyyy-MM-dd HH:mm') } catch { "$($tag.CreationTime)" }
+        }
+        [PSCustomObject]@{ Tag = "$($tag.TagName)"; Type = "$($tag.TagType)"; Description = "$($tag.TagDescription)"; AppliedTo = $applied; Created = $created; CreatedBy = "$($tag.CreatedBy)"
+            Tip = $(if ($members.Count) { $members -join "`n" } else { $applied }) }
+    })
+    foreach ($control in $txtMdoUserTagName, $txtMdoUserTagDescription, $btnMdoUserTagCreate) { $control.IsEnabled = $true }
+    $custom = @($Tags | Where-Object { "$($_.TagType)" -ne 'System' }).Count
+    $txtMdoUserTagsInfo.Text = "$(@($Tags).Count) tag(s), of which $custom custom. Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+function Read-MdoUserTags {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the user tags...' -Body ($script:MdoUserTagsReadWorker + "`n[PSCustomObject]@{ Kind = 'MdoUserTags'; Json = (ConvertTo-Json -InputObject @(Read-Tags) -Depth 6 -Compress) }")
+        $item = Get-WorkerItem $result 'MdoUserTags' 'Reading the user tags'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        Clear-MdoUserTagsPage
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The user tags could not be read. Does the tenant have Defender for Office 365, and does your account have access to Email & collaboration settings?`n`nMessage: $message"
+    }
+    Show-MdoUserTags (ConvertFrom-JsonArray $item.Json)
+}
+
+$btnMdoUserTagsRead.Add_Click({
+    try { Read-MdoUserTags }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Tags' 'Error' | Out-Null } }
+})
+
+$btnMdoUserTagCreate.Add_Click({
+    try {
+        if ($null -eq $script:MdoUserTags) { throw 'Read the tags first.' }
+        $name = $txtMdoUserTagName.Text.Trim(); $description = $txtMdoUserTagDescription.Text.Trim()
+        if (-not $name) { throw 'Enter a name for the tag.' }
+        if ($name.Length -gt 64 -or $name -match '[<>"\\]') { throw 'Use a name of at most 64 characters, without < > " or \.' }
+        if ($description.Length -gt 256) { throw 'Use a description of at most 256 characters.' }
+        if (@($script:MdoUserTags | Where-Object { "$($_.TagName)" -ieq $name }).Count) { Show-Message "A tag named '$name' already exists; nothing was created." 'User Tags' | Out-Null; return }
+        $user = "$($script:Connection.UserName)"
+        if (-not $user) { throw 'The name of the signed-in account is not known, and the portal stores it with the tag. Sign in again on the Defender Sign-in page.' }
+        $question = "Create this user tag?`n`nTenant: $($script:Connection.TenantId)`nName: $name`nDescription: $(if ($description) { $description } else { '(none)' })`n`nThe tag is created without users; add users to it in the portal."
+        if ((Show-Message $question 'User Tags' 'Question' 'YesNo') -ne 'Yes') { return }
+        # the body the portal sends for a new tag without users
+        $body = [ordered]@{ TagName = $name; TagDescription = $description; TenantId = $script:Connection.TenantId; TagType = 'User'; Mailboxes = @(); CreatedBy = $user; LastModifiedBy = $user } | ConvertTo-Json -Compress
+        $result = Invoke-PortalAction -Status 'Creating the user tag...' -Params '$BodyJson, $TagName' -Arguments @($body, $name) -Body ($script:MdoUserTagsReadWorker + @'
+
+# checked again in the same call: never create a tag that exists already
+if (@(Read-Tags | Where-Object { "$($_.TagName)" -ieq $TagName }).Count) { [PSCustomObject]@{ Kind = 'MdoUserTagCreate'; Status = 'Exists'; Errors = @() }; return }
+$errors = @()
+try {
+    $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/di/Save/CustomTag?tenantid=$ExpectedTenant" -Method POST -Body $BodyJson -ContentType 'application/json' -ErrorAction Stop
+    if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['ResultCode'] -and "$($answer.ResultCode)" -and [int]$answer.ResultCode -ne 200) { $errors += "Result code $($answer.ResultCode): $($answer.ErrorData.ErrorMessage)" }
+    elseif ($answer -and $answer -isnot [string] -and $answer.ErrorData -and "$($answer.ErrorData.ErrorMessage)") { $errors += "$($answer.ErrorData.ErrorMessage)" }
+} catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdoUserTagCreate'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@)
+        $outcome = Get-WorkerItem $result 'MdoUserTagCreate' 'Creating the user tag'
+        Read-MdoUserTags
+        if ($outcome.Status -eq 'Exists') { Show-Message "A tag named '$name' already exists in the tenant; nothing was created." 'User Tags' | Out-Null; return }
+        $found = @($script:MdoUserTags | Where-Object { "$($_.TagName)" -ieq $name }).Count -gt 0
+        if ($found -and -not @($outcome.Errors).Count) {
+            $txtMdoUserTagName.Text = ''; $txtMdoUserTagDescription.Text = ''
+            Show-Message "The tag '$name' was created and read back." 'User Tags' | Out-Null
+        } else {
+            $text = if ($found) { 'The tag is in the list now, but the portal reported a problem.' } else { 'The tag was not created.' }
+            if (@($outcome.Errors).Count) { $text += "`n`nMessage from the portal:`n - " + ((@($outcome.Errors) | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'User Tags' 'Warning' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Tags' 'Error' | Out-Null } }
+})
 
 # ==================== INTUNE POLICIES ====================
 # Moved from MDE Troubleshooter. These pages use their own Microsoft Graph sign-in (Intune Sign-in page),
