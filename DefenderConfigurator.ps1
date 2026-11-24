@@ -196,6 +196,7 @@ $script:MdoMenuXaml += "`r`n" + @'
                     <Button Name="btnMenuMdoTeams" Content="&#x1F4AC;  Teams Protection" Style="{StaticResource MenuButton}" ToolTip="Zero-hour auto purge (ZAP) for Microsoft Teams"/>
                     <Button Name="btnMenuMdoPriority" Content="&#x2B50;  Priority Accounts" Style="{StaticResource MenuButton}" ToolTip="Priority account protection and the users tagged as priority account"/>
                     <Button Name="btnMenuMdoUserTags" Content="&#x1F3F7;  User Tags" Style="{StaticResource MenuButton}" ToolTip="The user tags of Defender for Office 365 (through the Defender Sign-in)"/>
+                    <Button Name="btnMenuMdoAutomation" Content="&#x1F916;  MDO Automation" Style="{StaticResource MenuButton}" ToolTip="Automated remediation of similar email, URL and file clusters (through the Defender Sign-in)"/>
 '@
 
 # The four settings pages under Email and collaboration that change existing settings (not policy creation).
@@ -347,21 +348,46 @@ $script:MdoSettingsXaml = @'
                     </Border>
                 </Grid>
 
-                <!-- Page: user tags (portal API apiproxy/di/Find/CustomTag and Save/CustomTag, through the Defender Sign-in) -->
-                <Grid Name="panelMdoUserTags" Visibility="Collapsed" Margin="10">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="140"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                <!-- Page: MDO automation settings (portal API apiproxy/di/Find/AirConfiguration and Save/AirConfiguration, Defender Sign-in) -->
+                <ScrollViewer Name="panelMdoAutomation" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="MDO automation settings" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Settings > Email &amp; collaboration > MDO automation settings: whether automated investigation and response (AIR) may remediate clusters of similar email messages, URLs and files without waiting for an approval. This page uses the Defender Sign-in and an undocumented portal API; the tool saves the settings the same way the portal does."/>
+                                <WrapPanel Margin="-5,0,0,10">
+                                    <Button Name="btnMdoAutomationRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Note}" FontWeight="SemiBold" Margin="0,0,0,4" Text="Remediate automatically, without approval:"/>
+                                <CheckBox Name="chkMdoAirEmail" IsEnabled="False" Margin="4,4,0,0" FontFamily="Segoe UI" Content="Similar email message clusters"/>
+                                <CheckBox Name="chkMdoAirUrl" IsEnabled="False" Margin="4,6,0,0" FontFamily="Segoe UI" Content="Similar URL clusters"/>
+                                <CheckBox Name="chkMdoAirFile" IsEnabled="False" Margin="4,6,0,0" FontFamily="Segoe UI" Content="Similar file clusters"/>
+                                <TextBlock Name="txtMdoAirOther" Style="{StaticResource Note}" Margin="0,12,0,0" Text="-"/>
+                                <WrapPanel Margin="-5,10,0,0">
+                                    <Button Name="btnMdoAutomationApply" Content="Apply Changes" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                    <TextBlock Name="txtMdoAutomationInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current settings first."/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" FontStyle="Italic" Foreground="#6B7280" Text="Like the portal, saving records the signed-in account as the automation approver. The other values (attack disruption clusters, maximum number of messages, default remediation action) are shown for information and kept as they are."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: user tags (portal API apiproxy/di Find, Save and Delete CustomTag, users looked up through apiproxy/msgraph, Defender Sign-in) -->
+                <ScrollViewer Name="panelMdoUserTags" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                  <StackPanel Margin="10">
+                    <Border Style="{StaticResource SectionBorder}">
                         <StackPanel>
                             <Label Content="User tags" Style="{StaticResource SectionTitle}"/>
-                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Email &amp; collaboration > User tags: tags that add context to users in investigations, reports and policies. This page uses the Defender Sign-in (not Exchange) and an undocumented portal API. The members of the built-in Priority account tag are managed on the Priority Accounts page; adding users to a custom tag, editing and deleting tags is done in the portal."/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Email &amp; collaboration > User tags: tags that add context to users in investigations, reports and policies. This page uses the Defender Sign-in (not Exchange) and an undocumented portal API. The members of the built-in Priority account tag are managed on the Priority Accounts page."/>
                             <WrapPanel Margin="-5,0,0,6">
                                 <Button Name="btnMdoUserTagsRead" Content="Read Tags" Style="{StaticResource PrimaryButton}" Width="160"/>
                             </WrapPanel>
                             <TextBlock Name="txtMdoUserTagsInfo" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant on the Defender Sign-in page, then read its tags."/>
                         </StackPanel>
                     </Border>
-                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
-                        <DataGrid Name="dgMdoUserTags" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True">
+                    <Border Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgMdoUserTags" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True" Height="190">
                             <DataGrid.RowStyle><Style TargetType="DataGridRow"><Setter Property="ToolTip" Value="{Binding Tip}"/></Style></DataGrid.RowStyle>
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Tag" Binding="{Binding Tag}" Width="160"/>
@@ -373,7 +399,32 @@ $script:MdoSettingsXaml = @'
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
-                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                    <Border Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <Label Name="lblMdoUserTagSelected" Content="Selected tag: none" Style="{StaticResource SectionTitle}"/>
+                            <DataGrid Name="dgMdoUserTagMembers" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" CanUserSortColumns="True" Height="120" IsEnabled="False">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="User" Binding="{Binding DisplayName}" Width="*"/>
+                                    <DataGridTextColumn Header="Address" Binding="{Binding Name}" Width="*"/>
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="80"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <Label Grid.Row="0" Grid.Column="0" Content="Description:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Name="txtMdoUserTagEditDescription" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False"/>
+                                <Label Grid.Row="1" Grid.Column="0" Content="Users to add:" Style="{StaticResource HeaderLabel}"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Name="txtMdoUserTagAddUsers" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" ToolTip="User principal names or email addresses of users in this tenant, separated by commas"/>
+                            </Grid>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnMdoUserTagSave" Content="Save Description and Add Users" Style="{StaticResource PrimaryButton}" Width="260" IsEnabled="False"/>
+                                <Button Name="btnMdoUserTagRemoveUsers" Content="Remove Selected Users" Style="{StaticResource ActionButton}" Width="200" IsEnabled="False" ToolTip="Removes the users selected in the list above from the tag (Ctrl or Shift for more than one)"/>
+                                <Button Name="btnMdoUserTagDelete" Content="Delete Tag" Style="{StaticResource ActionButton}" Width="130" IsEnabled="False"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SectionBorder}">
                         <StackPanel>
                             <Label Content="Create a tag" Style="{StaticResource SectionTitle}"/>
                             <Grid>
@@ -386,11 +437,12 @@ $script:MdoSettingsXaml = @'
                             </Grid>
                             <WrapPanel Margin="-5,10,0,0">
                                 <Button Name="btnMdoUserTagCreate" Content="Create Tag" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
-                                <TextBlock VerticalAlignment="Center" Margin="10,0" FontFamily="Segoe UI" Foreground="#5B6472" Text="The tag is created without users."/>
+                                <TextBlock VerticalAlignment="Center" Margin="10,0" FontFamily="Segoe UI" Foreground="#5B6472" Text="The tag is created without users; select it in the list to add users."/>
                             </WrapPanel>
                         </StackPanel>
                     </Border>
-                </Grid>
+                  </StackPanel>
+                </ScrollViewer>
 '@
 
 [xml]$xaml = @"
@@ -2103,7 +2155,7 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
     $menuButtons["Mdo$mdoKey"].Add_Click({ param($src, $e) Switch-Panel $src.Tag })
 }
 # the four email settings pages
-foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'))) {
+foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -2649,7 +2701,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
-    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
+    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -4813,6 +4865,9 @@ foreach ($button in $btnMdoReportedGoToSignIn, $btnMdoTeamsGoToSignIn, $btnMdoPr
 # ---------- User tags (portal API, Defender portal session) ----------
 # Read:   GET  apiproxy/di/Find/CustomTag?tenantid=<tenant>&Filter=IncludeMembers eq True
 # Create: POST apiproxy/di/Save/CustomTag with the body the portal sends for a new tag without users.
+# Edit:   POST apiproxy/di/Save/CustomTag with TagId, the description and the full list of users (as the portal sends it).
+# Delete: POST apiproxy/di/Delete/CustomTag with TagId and TenantId.
+# Users are looked up like the portal's user picker does, through its Graph proxy (apiproxy/msgraph/v1.0/users, GET).
 # The answer is an envelope { ResultCode, ErrorData { ErrorMessage }, ResultData [...] }.
 $script:MdoUserTagsReadWorker = @'
 function Read-Tags {
@@ -4824,16 +4879,39 @@ function Read-Tags {
 }
 '@
 
+$script:MdoTagEditControls = @('dgMdoUserTagMembers', 'txtMdoUserTagEditDescription', 'txtMdoUserTagAddUsers', 'btnMdoUserTagSave', 'btnMdoUserTagRemoveUsers', 'btnMdoUserTagDelete')
+
 function Clear-MdoUserTagsPage {
     $script:MdoUserTags = $null
     if (-not $dgMdoUserTags) { return }
     $dgMdoUserTags.ItemsSource = $null
     foreach ($control in $txtMdoUserTagName, $txtMdoUserTagDescription, $btnMdoUserTagCreate) { $control.IsEnabled = $false }
+    Update-MdoUserTagSelection
     $txtMdoUserTagsInfo.Text = if ($script:Connection) { 'Click Read Tags to read the tags of this tenant.' } else { 'Connect to a tenant on the Defender Sign-in page, then read its tags.' }
+}
+
+# The tag selected in the list, as the portal returned it (or $null)
+function Get-MdoSelectedTag {
+    $row = $dgMdoUserTags.SelectedItem
+    if (-not $row -or $null -eq $script:MdoUserTags) { return $null }
+    return @($script:MdoUserTags | Where-Object { "$($_.TagId)" -eq "$($row.TagId)" })[0]
+}
+
+function Update-MdoUserTagSelection {
+    $tag = Get-MdoSelectedTag
+    $editable = [bool]($tag -and "$($tag.TagType)" -ne 'System')
+    foreach ($name in $script:MdoTagEditControls) { (Get-Variable -Name $name -ValueOnly).IsEnabled = $editable }
+    $txtMdoUserTagAddUsers.Text = ''
+    if (-not $tag) { $lblMdoUserTagSelected.Content = 'Selected tag: none (select a tag in the list)'; $dgMdoUserTagMembers.ItemsSource = $null; $txtMdoUserTagEditDescription.Text = ''; return }
+    if (-not $editable) { $lblMdoUserTagSelected.Content = "Selected tag: $($tag.TagName) (built-in: its users are managed on the Priority Accounts page)"; $dgMdoUserTagMembers.ItemsSource = $null; $txtMdoUserTagEditDescription.Text = "$($tag.TagDescription)"; return }
+    $lblMdoUserTagSelected.Content = "Selected tag: $($tag.TagName)"
+    $dgMdoUserTagMembers.ItemsSource = @($tag.Mailboxes | Where-Object { $_ } | ForEach-Object { [PSCustomObject]@{ DisplayName = "$($_.DisplayName)"; Name = "$($_.Name)"; Type = "$($_.Type)"; Id = "$($_.Id)" } })
+    $txtMdoUserTagEditDescription.Text = "$($tag.TagDescription)"
 }
 
 function Show-MdoUserTags {
     param($Tags)
+    $selectedId = if ($dgMdoUserTags.SelectedItem) { "$($dgMdoUserTags.SelectedItem.TagId)" } else { '' }
     $script:MdoUserTags = @($Tags)
     $dgMdoUserTags.ItemsSource = @($Tags | Sort-Object { "$($_.TagType)" -ne 'System' }, { "$($_.TagName)" } | ForEach-Object {
         $tag = $_
@@ -4846,8 +4924,11 @@ function Show-MdoUserTags {
             $created = try { ([datetime]$tag.CreationTime).ToLocalTime().ToString('yyyy-MM-dd HH:mm') } catch { "$($tag.CreationTime)" }
         }
         [PSCustomObject]@{ Tag = "$($tag.TagName)"; Type = "$($tag.TagType)"; Description = "$($tag.TagDescription)"; AppliedTo = $applied; Created = $created; CreatedBy = "$($tag.CreatedBy)"
-            Tip = $(if ($members.Count) { $members -join "`n" } else { $applied }) }
+            Tip = $(if ($members.Count) { $members -join "`n" } else { $applied }); TagId = "$($tag.TagId)" }
     })
+    # keep the tag that was selected, so its users are shown again after a change
+    if ($selectedId) { $dgMdoUserTags.SelectedItem = @($dgMdoUserTags.ItemsSource | Where-Object { $_.TagId -eq $selectedId })[0] }
+    Update-MdoUserTagSelection
     foreach ($control in $txtMdoUserTagName, $txtMdoUserTagDescription, $btnMdoUserTagCreate) { $control.IsEnabled = $true }
     $custom = @($Tags | Where-Object { "$($_.TagType)" -ne 'System' }).Count
     $txtMdoUserTagsInfo.Text = "$(@($Tags).Count) tag(s), of which $custom custom. Read at $((Get-Date).ToString('HH:mm:ss'))."
@@ -4912,6 +4993,245 @@ try {
         }
     }
     catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Tags' 'Error' | Out-Null } }
+})
+
+$dgMdoUserTags.Add_SelectionChanged({ Update-MdoUserTagSelection })
+
+# Edits one tag in a single call: reads it fresh, looks up the users to add, and saves the description and the full
+# user list. $Add: addresses to add; $Remove: user IDs to remove.
+$script:MdoUserTagSaveWorker = @'
+
+$tag = @(Read-Tags | Where-Object { "$($_.TagId)" -eq $TagId })[0]
+if (-not $tag) { [PSCustomObject]@{ Kind = 'MdoUserTagSave'; Status = 'NotFound'; Errors = @(); Results = '[]' }; return }
+if ("$($tag.TagType)" -eq 'System') { [PSCustomObject]@{ Kind = 'MdoUserTagSave'; Status = 'System'; Errors = @(); Results = '[]' }; return }
+$members = [System.Collections.Generic.List[object]]::new()
+foreach ($m in @($tag.Mailboxes | Where-Object { $_ })) { $members.Add([ordered]@{ Id = "$($m.Id)"; Name = "$($m.Name)"; DisplayName = "$($m.DisplayName)"; Operation = $null; Type = $(if ("$($m.Type)") { "$($m.Type)" } else { 'User' }) }) }
+$results = @(); $changed = $false
+foreach ($wanted in @($Add | Where-Object { $_ })) {
+    $q = "$wanted".Replace("'", "''")
+    $filter = [uri]::EscapeDataString("userPrincipalName eq '$q' or mail eq '$q'")
+    $found = @()
+    try { $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/msgraph/v1.0/users?`$filter=$filter&`$select=id,displayName,userPrincipalName,mail" -ErrorAction Stop; $found = @($answer.value | Where-Object { $_ -and $_.id }) }
+    catch { $results += [PSCustomObject]@{ User = $wanted; Status = 'Lookup failed'; Message = "$($_.Exception.Message)" }; continue }
+    if ($found.Count -ne 1) { $results += [PSCustomObject]@{ User = $wanted; Status = $(if ($found.Count) { 'More than one user found' } else { 'Not found' }); Message = '' }; continue }
+    $u = $found[0]
+    if (@($members | Where-Object { $_.Id -eq "$($u.id)" }).Count) { $results += [PSCustomObject]@{ User = $wanted; Status = 'Already in the tag'; Message = '' }; continue }
+    $members.Add([ordered]@{ Id = "$($u.id)"; Name = $(if ("$($u.mail)") { "$($u.mail)" } else { "$($u.userPrincipalName)" }); DisplayName = "$($u.displayName)"; Operation = $null; Type = 'User' })
+    $results += [PSCustomObject]@{ User = $wanted; Status = 'Added'; Message = ''; Id = "$($u.id)" }; $changed = $true
+}
+foreach ($id in @($Remove | Where-Object { $_ })) {
+    $member = @($members | Where-Object { $_.Id -eq $id })[0]
+    if ($member) { [void]$members.Remove($member); $results += [PSCustomObject]@{ User = $(if ($member.Name) { $member.Name } else { $id }); Status = 'Removed'; Message = ''; Id = $id }; $changed = $true }
+}
+if ("$Description" -ne "$($tag.TagDescription)") { $changed = $true }
+if (-not $changed) { [PSCustomObject]@{ Kind = 'MdoUserTagSave'; Status = 'NoChange'; Errors = @(); Results = (ConvertTo-Json -InputObject @($results) -Compress) }; return }
+$body = [ordered]@{ TagId = "$($tag.TagId)"; TagDescription = "$Description"; TenantId = $ExpectedTenant; TagType = 'User'; Mailboxes = @($members); LastModifiedBy = $User } | ConvertTo-Json -Depth 4 -Compress
+$errors = @()
+try {
+    $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/di/Save/CustomTag?tenantid=$ExpectedTenant" -Method POST -Body $body -ContentType 'application/json' -ErrorAction Stop
+    if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['ResultCode'] -and "$($answer.ResultCode)" -and [int]$answer.ResultCode -ne 200) { $errors += "Result code $($answer.ResultCode): $($answer.ErrorData.ErrorMessage)" }
+    elseif ($answer -and $answer -isnot [string] -and $answer.ErrorData -and "$($answer.ErrorData.ErrorMessage)") { $errors += "$($answer.ErrorData.ErrorMessage)" }
+} catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdoUserTagSave'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors); Results = (ConvertTo-Json -InputObject @($results) -Compress) }
+'@
+
+function Invoke-MdoUserTagSave {
+    param([string]$Description, [string[]]$Add = @(), [string[]]$Remove = @(), [string]$Question)
+    $tag = Get-MdoSelectedTag
+    if (-not $tag) { throw 'Select a tag in the list first.' }
+    if ("$($tag.TagType)" -eq 'System') { throw "The built-in tag '$($tag.TagName)' cannot be changed here; its users are managed on the Priority Accounts page." }
+    $user = "$($script:Connection.UserName)"
+    if (-not $user) { throw 'The name of the signed-in account is not known, and the portal stores it with the change. Sign in again on the Defender Sign-in page.' }
+    if ((Show-Message $Question 'User Tags' 'Question' 'YesNo') -ne 'Yes') { return }
+    $result = Invoke-PortalAction -Status 'Saving the user tag...' -Params '$TagId, $Description, $Add, $Remove, $User' -Arguments @("$($tag.TagId)", $Description, [string[]]@($Add), [string[]]@($Remove), $user) -Body ($script:MdoUserTagsReadWorker + $script:MdoUserTagSaveWorker)
+    $outcome = Get-WorkerItem $result 'MdoUserTagSave' 'Saving the user tag'
+    $results = @(ConvertFrom-JsonArray $outcome.Results)
+    switch ($outcome.Status) {
+        'NotFound' { Read-MdoUserTags; Show-Message "The tag '$($tag.TagName)' no longer exists in the tenant; nothing was saved." 'User Tags' 'Warning' | Out-Null; return }
+        'System'   { Show-Message 'The built-in tag cannot be changed here.' 'User Tags' 'Warning' | Out-Null; return }
+        'NoChange' { Show-Message ("Nothing to save." + $(if ($results.Count) { "`n`n" + (($results | ForEach-Object { " - $($_.User): $($_.Status)" }) -join "`n") })) 'User Tags' $(if (@($results | Where-Object { $_.Status -notin 'Already in the tag' }).Count) { 'Warning' } else { 'Information' }) | Out-Null; return }
+    }
+    Read-MdoUserTags
+    $now = @($script:MdoUserTags | Where-Object { "$($_.TagId)" -eq "$($tag.TagId)" })[0]
+    $nowIds = @($now.Mailboxes | Where-Object { $_ } | ForEach-Object { "$($_.Id)" })
+    $lines = @($results | ForEach-Object {
+        $status = $_.Status
+        if ($status -eq 'Added' -and $nowIds -notcontains "$($_.Id)") { $status = 'NOT added (missing after reading back)' }
+        if ($status -eq 'Removed' -and $nowIds -contains "$($_.Id)") { $status = 'NOT removed (still in the tag after reading back)' }
+        " - $($_.User): $status$(if ($_.Message) { " ($($_.Message))" })"
+    })
+    $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+    $descriptionOk = $now -and "$($now.TagDescription)" -eq $Description
+    $bad = $problems.Count -or -not $descriptionOk -or @($lines | Where-Object { $_ -match 'NOT |Not found|failed|More than one' }).Count
+    $text = if ($problems.Count -and -not $now) { 'The tag was not saved.' } else { "Saved and read back for tag '$($tag.TagName)'." }
+    if (-not $descriptionOk -and $now) { $text += "`nThe description is '$($now.TagDescription)', not '$Description'." }
+    if ($lines.Count) { $text += "`n`n" + ($lines -join "`n") }
+    if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+    Show-Message $text 'User Tags' $(if ($bad) { 'Warning' } else { 'Information' }) | Out-Null
+}
+
+$btnMdoUserTagSave.Add_Click({
+    try {
+        $tag = Get-MdoSelectedTag
+        if (-not $tag) { throw 'Select a tag in the list first.' }
+        $description = $txtMdoUserTagEditDescription.Text.Trim()
+        if ($description.Length -gt 256) { throw 'Use a description of at most 256 characters.' }
+        $add = @(Split-InputList $txtMdoUserTagAddUsers.Text)
+        $wrong = @($add | Where-Object { -not (Test-MailAddress $_) })
+        if ($wrong.Count) { throw "Not a user principal name or email address: $($wrong -join ', ')" }
+        if (-not $add.Count -and $description -eq "$($tag.TagDescription)") { Show-Message 'Change the description or enter users to add first; nothing was changed.' 'User Tags' | Out-Null; return }
+        $lines = @()
+        if ($description -ne "$($tag.TagDescription)") { $lines += " - Description: '$($tag.TagDescription)' -> '$description'" }
+        if ($add.Count) { $lines += " - Add users: $($add -join ', ')" }
+        Invoke-MdoUserTagSave -Description $description -Add $add -Question "Change the tag '$($tag.TagName)'?`n`nTenant: $($script:Connection.TenantId)`n`n$($lines -join "`n")"
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Tags' 'Error' | Out-Null } }
+})
+
+$btnMdoUserTagRemoveUsers.Add_Click({
+    try {
+        $tag = Get-MdoSelectedTag
+        if (-not $tag) { throw 'Select a tag in the list first.' }
+        $selected = @($dgMdoUserTagMembers.SelectedItems | Where-Object { $_.Id })
+        if (-not $selected.Count) { throw 'Select the users to remove in the list of the tag''s users (Ctrl or Shift for more than one).' }
+        Invoke-MdoUserTagSave -Description "$($tag.TagDescription)" -Remove @($selected | ForEach-Object { $_.Id }) -Question "Remove these users from the tag '$($tag.TagName)'?`n`nTenant: $($script:Connection.TenantId)`n`n - $(($selected | ForEach-Object { if ($_.Name) { $_.Name } else { $_.DisplayName } }) -join "`n - ")"
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Tags' 'Error' | Out-Null } }
+})
+
+$btnMdoUserTagDelete.Add_Click({
+    try {
+        $tag = Get-MdoSelectedTag
+        if (-not $tag) { throw 'Select a tag in the list first.' }
+        if ("$($tag.TagType)" -eq 'System') { throw "The built-in tag '$($tag.TagName)' cannot be deleted." }
+        $count = @($tag.Mailboxes | Where-Object { $_ }).Count
+        $question = "Delete the tag '$($tag.TagName)'?`n`nTenant: $($script:Connection.TenantId)$(if ($count) { "`n`nThe tag is applied to $count user(s); they lose it. Policies or reports that use the tag no longer find these users." })`n`nThis cannot be undone."
+        if ((Show-Message $question 'User Tags' 'Warning' 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status 'Deleting the user tag...' -Params '$TagId' -Arguments @("$($tag.TagId)") -Body ($script:MdoUserTagsReadWorker + @'
+
+# checked again in the same call: only an existing custom tag is deleted
+$tag = @(Read-Tags | Where-Object { "$($_.TagId)" -eq $TagId })[0]
+if (-not $tag -or "$($tag.TagType)" -eq 'System') { [PSCustomObject]@{ Kind = 'MdoUserTagDelete'; Status = $(if ($tag) { 'System' } else { 'NotFound' }); Errors = @() }; return }
+$errors = @()
+try {
+    $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/di/Delete/CustomTag?tenantid=$ExpectedTenant" -Method POST -Body (ConvertTo-Json -InputObject ([ordered]@{ TagId = $TagId; TenantId = $ExpectedTenant }) -Compress) -ContentType 'application/json' -ErrorAction Stop
+    if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['ResultCode'] -and "$($answer.ResultCode)" -and [int]$answer.ResultCode -ne 200) { $errors += "Result code $($answer.ResultCode): $($answer.ErrorData.ErrorMessage)" }
+} catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdoUserTagDelete'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@)
+        $outcome = Get-WorkerItem $result 'MdoUserTagDelete' 'Deleting the user tag'
+        Read-MdoUserTags
+        $still = @($script:MdoUserTags | Where-Object { "$($_.TagId)" -eq "$($tag.TagId)" }).Count -gt 0
+        if ($outcome.Status -eq 'NotFound') { Show-Message "The tag '$($tag.TagName)' was already gone." 'User Tags' | Out-Null }
+        elseif (-not $still -and -not @($outcome.Errors).Count) { Show-Message "The tag '$($tag.TagName)' was deleted (read back)." 'User Tags' | Out-Null }
+        else {
+            $text = if ($still) { "The tag '$($tag.TagName)' was not deleted." } else { 'The tag is gone, but the portal reported a problem.' }
+            if (@($outcome.Errors).Count) { $text += "`n`nMessage from the portal:`n - " + ((@($outcome.Errors) | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'User Tags' 'Warning' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'User Tags' 'Error' | Out-Null } }
+})
+
+# ---------- MDO automation settings (portal API, Defender portal session) ----------
+# Read: GET apiproxy/di/Find/AirConfiguration. Save: POST apiproxy/di/Save/AirConfiguration with the whole object as
+# read (including its _etag), the changed switches and, like the portal, the signed-in account as AutomationApproverUpn.
+$script:MdoAirSwitches = [ordered]@{ EmailSimilarityClustersAutoRemediationEnabled = 'Similar email message clusters'; UrlSimilarityClustersAutoRemediationEnabled = 'Similar URL clusters'; FileSimilarityClustersAutoRemediationEnabled = 'Similar file clusters' }
+$script:MdoAirState = $null
+$script:MdoAirReadWorker = @'
+function Read-Air {
+    $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/di/Find/AirConfiguration?tenantid=$ExpectedTenant" -ErrorAction Stop
+    if ($answer -is [string] -or -not $answer.PSObject.Properties['ResultData']) { throw "The portal did not answer in the expected form: $("$answer".Substring(0, [Math]::Min(200, "$answer".Length)))" }
+    if ($answer.PSObject.Properties['ResultCode'] -and "$($answer.ResultCode)" -and [int]$answer.ResultCode -ne 200) { throw "The portal answered with result code $($answer.ResultCode): $($answer.ErrorData.ErrorMessage)" }
+    if ($answer.ErrorData -and "$($answer.ErrorData.ErrorMessage)") { throw "The portal reported: $($answer.ErrorData.ErrorMessage)" }
+    return @($answer.ResultData | Where-Object { $_ })[0]
+}
+'@
+
+function Clear-MdoAutomationPage {
+    $script:MdoAirState = $null
+    if (-not $chkMdoAirEmail) { return }
+    foreach ($box in $chkMdoAirEmail, $chkMdoAirUrl, $chkMdoAirFile) { $box.IsChecked = $false; $box.IsEnabled = $false }
+    $btnMdoAutomationApply.IsEnabled = $false; $txtMdoAirOther.Text = '-'
+    $txtMdoAutomationInfo.Text = if ($script:Connection) { 'Read the current settings first.' } else { 'Connect to a tenant on the Defender Sign-in page, then read its settings.' }
+}
+
+function Read-MdoAutomation {
+    try {
+        $result = Invoke-PortalAction -Status 'Reading the MDO automation settings...' -Body ($script:MdoAirReadWorker + "`n`$c = Read-Air`n[PSCustomObject]@{ Kind = 'MdoAir'; Json = `$(if (`$c) { ConvertTo-Json -InputObject `$c -Depth 5 -Compress } else { '' }) }")
+        $item = Get-WorkerItem $result 'MdoAir' 'Reading the MDO automation settings'
+    }
+    catch {
+        $message = "$($_.Exception.Message)"
+        Clear-MdoAutomationPage
+        if ($message -match 'session now belongs|Connect to a tenant') { throw }
+        throw "The MDO automation settings could not be read. Does the tenant have Defender for Office 365 Plan 2, and does your account have access to Email & collaboration settings?`n`nMessage: $message"
+    }
+    $config = if ($item.Json) { ConvertFrom-Json -InputObject $item.Json } else { $null }
+    $missing = @($script:MdoAirSwitches.Keys | Where-Object { -not $config -or $config.$_ -isnot [bool] })
+    if (-not $config -or $missing.Count) {
+        Clear-MdoAutomationPage
+        throw "The portal did not return the automation settings in the expected form$(if ($config) { " (missing: $($missing -join ', '))" }). The portal API may have changed; use the portal for now."
+    }
+    $script:MdoAirState = @{ Id = "$($config.id)"; Values = @{} }
+    foreach ($pair in @(@('EmailSimilarityClustersAutoRemediationEnabled', $chkMdoAirEmail), @('UrlSimilarityClustersAutoRemediationEnabled', $chkMdoAirUrl), @('FileSimilarityClustersAutoRemediationEnabled', $chkMdoAirFile))) {
+        $script:MdoAirState.Values[$pair[0]] = [bool]$config.($pair[0]); $pair[1].IsChecked = [bool]$config.($pair[0]); $pair[1].IsEnabled = $true
+    }
+    $approver = "$($config.AutomationApproverUpn)"
+    $txtMdoAirOther.Text = "Attack disruption: remediate similar clusters automatically: $(Format-YesNo $config.AttackDisruptionSimilarityClustersAutoRemediationEnabled)`n" +
+        "Maximum number of messages per automatic remediation: $(if ($null -ne $config.MaxEmailsAutoRemediateCount) { $config.MaxEmailsAutoRemediateCount } else { '-' })`n" +
+        "Default remediation action (value as the portal stores it): $(if ($null -ne $config.DefaultRemediationAction) { $config.DefaultRemediationAction } else { '-' })`n" +
+        "Automation approver: $(if ($approver -eq 'airautomation@microsoft.com') { "$approver (Microsoft's default; nobody saved these settings yet)" } elseif ($approver) { $approver } else { '-' })"
+    $btnMdoAutomationApply.IsEnabled = $true
+    $txtMdoAutomationInfo.Text = "Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+$btnMdoAutomationRead.Add_Click({
+    try { Read-MdoAutomation }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDO Automation Settings' 'Error' | Out-Null } }
+})
+
+$btnMdoAutomationApply.Add_Click({
+    try {
+        $state = $script:MdoAirState
+        if (-not $state) { throw 'Read the current settings first.' }
+        $wanted = @{ EmailSimilarityClustersAutoRemediationEnabled = [bool]$chkMdoAirEmail.IsChecked; UrlSimilarityClustersAutoRemediationEnabled = [bool]$chkMdoAirUrl.IsChecked; FileSimilarityClustersAutoRemediationEnabled = [bool]$chkMdoAirFile.IsChecked }
+        $changes = [ordered]@{}
+        foreach ($name in $script:MdoAirSwitches.Keys) { if ($wanted[$name] -ne $state.Values[$name]) { $changes[$name] = $wanted[$name] } }
+        if (-not $changes.Count) { Show-Message 'These are already the current settings; nothing was changed.' 'MDO Automation Settings' | Out-Null; return }
+        $user = "$($script:Connection.UserName)"
+        if (-not $user) { throw 'The name of the signed-in account is not known, and the portal records it as the automation approver. Sign in again on the Defender Sign-in page.' }
+        $lines = @($changes.Keys | ForEach-Object { " - $($script:MdoAirSwitches[$_]): $(if ($state.Values[$_]) { 'automatic' } else { 'needs approval' }) -> $(if ($changes[$_]) { 'automatic' } else { 'needs approval' })" })
+        $question = "Change the MDO automation settings?`n`nTenant: $($script:Connection.TenantId)`n`n$($lines -join "`n")`n`nLike the portal, $user is recorded as the automation approver."
+        if ((Show-Message $question 'MDO Automation Settings' 'Question' 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status 'Saving the MDO automation settings...' -Params '$ChangesJson, $User, $ExpectedId' -Arguments @((ConvertTo-Json -InputObject $changes -Compress), $user, $state.Id) -Body ($script:MdoAirReadWorker + @'
+
+# read fresh in the same call (with its current _etag) and change only the chosen switches
+$config = Read-Air
+if (-not $config -or "$($config.id)" -ne $ExpectedId) { [PSCustomObject]@{ Kind = 'MdoAirSet'; Status = 'Changed'; Errors = @() }; return }
+$changes = ConvertFrom-Json -InputObject $ChangesJson
+foreach ($name in $changes.PSObject.Properties.Name) { $config.$name = [bool]$changes.$name }
+$config.AutomationApproverUpn = $User
+$errors = @()
+try {
+    $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/di/Save/AirConfiguration?tenantid=$ExpectedTenant" -Method POST -Body (ConvertTo-Json -InputObject $config -Depth 5 -Compress) -ContentType 'application/json' -ErrorAction Stop
+    if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['ResultCode'] -and "$($answer.ResultCode)" -and [int]$answer.ResultCode -ne 200) { $errors += "Result code $($answer.ResultCode): $($answer.ErrorData.ErrorMessage)" }
+    elseif ($answer -and $answer -isnot [string] -and $answer.ErrorData -and "$($answer.ErrorData.ErrorMessage)") { $errors += "$($answer.ErrorData.ErrorMessage)" }
+} catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdoAirSet'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@)
+        $outcome = Get-WorkerItem $result 'MdoAirSet' 'Saving the MDO automation settings'
+        Read-MdoAutomation
+        if ($outcome.Status -eq 'Changed') { Show-Message 'The settings in the tenant are not the ones read before; nothing was saved. Check the values shown now and try again.' 'MDO Automation Settings' 'Warning' | Out-Null; return }
+        $notApplied = @($changes.Keys | Where-Object { $script:MdoAirState.Values[$_] -ne $changes[$_] })
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        if ($notApplied.Count -or $problems.Count) {
+            $text = if ($notApplied.Count) { "Not applied: $(($notApplied | ForEach-Object { $script:MdoAirSwitches[$_] }) -join ', ')." } else { 'The settings were read back as requested, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 4) -join "`n - ") }
+            Show-Message $text 'MDO Automation Settings' 'Warning' | Out-Null
+        } else { Show-Message "The change was saved and read back:`n$($lines -join "`n")" 'MDO Automation Settings' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'MDO Automation Settings' 'Error' | Out-Null } }
 })
 
 # ==================== INTUNE POLICIES ====================
