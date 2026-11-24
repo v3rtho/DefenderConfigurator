@@ -348,13 +348,15 @@ $script:MdoMenuXaml = (($script:MdoPages.Keys | ForEach-Object { "              
                     <Button Name="btnMenuExo" Content="&#x1F511;  Exchange Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Exchange Online for the email protection pages"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="DEFENDER PORTAL" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuBaseline" Content="&#x1F4C4;  1. Baseline" Style="{StaticResource MenuButton}"/>
-                    <Button Name="btnMenuCompare" Content="&#x2696;  2. Compare and Apply" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuTenant" Content="&#x1F3E2;  Tenant Overview" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuPreview" Content="&#x1F9EA;  Preview Features" Style="{StaticResource MenuButton}" ToolTip="Turn preview features on or off per workload"/>
+                    <Button Name="btnMenuRbac" Content="&#x1F6E1;  Defender RBAC" Style="{StaticResource MenuButton}" ToolTip="Create Defender XDR unified RBAC roles and assign them to groups"/>
+                    <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
+                    <TextBlock Text="ENDPOINTS" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
+                    <Button Name="btnMenuBaseline" Content="&#x1F4C4;  Advanced Settings" ToolTip="The baseline file with the settings to compare with the tenant" Style="{StaticResource MenuButton}"/>
+                    <Button Name="btnMenuCompare" Content="&#x2696;  Compare and Apply" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
                     <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
-                    <Button Name="btnMenuRbac" Content="&#x1F6E1;  Defender RBAC" Style="{StaticResource MenuButton}" ToolTip="Create Defender XDR unified RBAC roles and assign them to groups"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="IDENTITIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuMdiSensors" Content="&#x1F4E1;  Sensors" Style="{StaticResource MenuButton}" ToolTip="Show the Defender for Identity sensors and their health issues (read-only)"/>
@@ -1864,7 +1866,7 @@ function Show-Message {
 
 $menuButtons = [ordered]@{ Connect = $btnMenuConnect; Baseline = $btnMenuBaseline; Compare = $btnMenuCompare; Tenant = $btnMenuTenant; Preview = $btnMenuPreview; Groups = $btnMenuGroups; Tags = $btnMenuTags; Mdi = $btnMenuMdi; MdiSensors = $btnMenuMdiSensors; MdiFeatures = $btnMenuMdiFeatures; MdiDirectory = $btnMenuMdiDirectory; Rbac = $btnMenuRbac; Auth = $btnMenuAuth; Intune = $btnMenuIntune; IntuneForgotten = $btnMenuIntuneForgotten; IntuneAsr = $btnMenuIntuneAsr; IntuneDocs = $btnMenuIntuneDocs; Exo = $btnMenuExo }
 $panels      = @{ Connect = $panelConnect; Baseline = $panelBaseline; Compare = $panelCompare; Tenant = $panelTenant; Preview = $panelPreview; Groups = $panelGroups; Tags = $panelTags; Mdi = $panelMdi; MdiSensors = $panelMdiSensors; MdiFeatures = $panelMdiFeatures; MdiDirectory = $panelMdiDirectory; Rbac = $panelRbac; Auth = $panelAuth; Intune = $panelIntune; IntuneForgotten = $panelIntuneForgotten; IntuneAsr = $panelIntuneAsr; IntuneDocs = $panelIntuneDocs; Exo = $panelExo }
-$pageTitles  = @{ Connect = 'Defender Sign-in'; Baseline = 'Baseline'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Preview = 'Preview Features'; Groups = 'Device Groups'; Tags = 'Device Tags'; Mdi = 'Defender for Identity Action Account'; MdiSensors = 'Defender for Identity Sensors'; MdiFeatures = 'Defender for Identity Advanced Features'; MdiDirectory = 'Defender for Identity Directory Services Accounts'; Rbac = 'Defender XDR Unified RBAC'; Auth = 'Graph Sign-in (Intune and Defender RBAC)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation'; Exo = 'Exchange Online Sign-in' }
+$pageTitles  = @{ Connect = 'Defender Sign-in'; Baseline = 'Advanced Settings'; Compare = 'Compare and Apply'; Tenant = 'Tenant Overview'; Preview = 'Preview Features'; Groups = 'Device Groups'; Tags = 'Device Tags'; Mdi = 'Defender for Identity Action Account'; MdiSensors = 'Defender for Identity Sensors'; MdiFeatures = 'Defender for Identity Advanced Features'; MdiDirectory = 'Defender for Identity Directory Services Accounts'; Rbac = 'Defender XDR Unified RBAC'; Auth = 'Graph Sign-in (Intune and Defender RBAC)'; Intune = 'Intune: Defender Antivirus'; IntuneForgotten = 'Intune: Forgotten Defender Settings'; IntuneAsr = 'Intune: Attack Surface Reduction'; IntuneDocs = 'Intune: Policy Documentation'; Exo = 'Exchange Online Sign-in' }
 function Switch-Panel {
     param([Alias('PanelName')][string]$Name)
     foreach ($key in $panels.Keys) { $panels[$key].Visibility = 'Collapsed'; $menuButtons[$key].Style = $Form.FindResource('MenuButton') }
@@ -2259,7 +2261,7 @@ $btnBaselineEdit.Add_Click({
 $btnCompare.Add_Click({
     try {
         if (-not $script:Connection) { throw 'Connect to a tenant on the Defender Sign-in page first.' }
-        if (-not $script:Baseline) { throw 'Load a baseline on the Baseline page first.' }
+        if (-not $script:Baseline) { throw 'Load a baseline on the Advanced Settings page first.' }
         Read-Tenant
         $script:LastApply = $null
         Show-Comparison

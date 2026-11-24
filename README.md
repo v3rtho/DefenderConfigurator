@@ -17,7 +17,7 @@ A PowerShell tool with a graphical interface for setting a **Defender baseline o
 | Preview features (Defender XDR and Identity, Endpoint, Cloud Apps) | Yes | Yes |
 | Active Defender workloads | Yes | No, shown for information |
 
-Separate pages, each with its own read, confirmation and verification:
+Separate pages, each with its own read, confirmation and verification. Device Groups and Device Tags are in the *Endpoints* menu; Preview Features and Defender RBAC in *Defender Portal*:
 
 | Page | XDRInternals cmdlet | What you can do |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ pwsh -File .\DefenderConfigurator.ps1 -BaselinePath .\baselines\customer-x.json
 ```
 
 1. **Defender Sign-in** (under *Authentication*). Sign in to the customer tenant in a browser window. A private browser session is the default, so a sign-in from another customer is never reused. The tenant you are working on is always shown at the top right.
-2. **Baseline.** Check the loaded baseline, choose another file, or open it in an editor and reload it.
+2. **Advanced Settings** (under *Endpoints*, together with *Compare and Apply*, *Device Groups* and *Device Tags*). Check the loaded baseline, choose another file, or open it in an editor and reload it.
 3. **Compare and Apply.** Read the tenant. Each setting shows *Matches*, *Differs* or *Cannot be set in this tenant* (for example when a licence is missing). Tick the settings to change, or use *Select All Differences*, then click *Apply Selected Settings*.
 4. **Save Report.** This writes an HTML report with the changes made (before and after), the full comparison, and the device groups and workloads of the tenant.
 
