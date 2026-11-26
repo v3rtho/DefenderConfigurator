@@ -150,7 +150,7 @@ Click a section title in the left menu, such as *Endpoints*, to open or close th
    - *Differs*: the tool can apply it.
    - *Change it in the portal*: an email policy with the blueprint's name already exists but has other values. The tool never changes an existing policy.
    - *Cannot be compared or set*: for example, a licence is missing or a sign-in is not connected.
-4. Tick the settings to change, then click **Apply Selected Settings**. The confirmation shows the tenant, every change, and warnings where they matter. Examples: automatic MDI sensor activation, Enforce app access, new email policies for all accepted domains, and the MDO automation approver.
+4. Tick the settings to change, then click **Apply Selected Settings**. The confirmation shows the tenant, every change, and warnings where they matter. Examples: automatic MDI sensor activation, Enforce app access, user enrichment, the app connectors, new email policies for all accepted domains, and the MDO automation approver.
 5. **Save Report** writes an HTML report with the changes and the full comparison.
 
 An apply works the same way as the menu's own pages. The tool reads again just before it writes, sends the same requests with the tenant checked in the same call, and reads everything back afterwards. If the Defender and Exchange sessions belong to different tenants, it refuses to apply.
@@ -174,7 +174,16 @@ How it works:
 - **Choosing a customer** also makes the Apply Blueprints page use that customer's overrides, and new email policies get the customer's values.
 - **Tenant lock:** with a `tenantId` in the file, nothing of this customer is applied to another tenant.
 
-Customer files hold customer data, so git ignores them (only the template is committed). [Customers/README.md](Customers/README.md) describes every entry.
+Filling in a customer file:
+- [Customers/FILLING-IN.md](Customers/FILLING-IN.md) goes through every field. It lists every blueprint setting a customer can override and ends with a complete example that uses all options.
+- `_examples` in the template holds the same complete example.
+- [Customers/README.md](Customers/README.md) describes what Apply does with every entry.
+
+Customer files hold customer data, so git ignores them (only the template is committed).
+
+### Endpoints: Advanced Settings and Compare and Apply
+
+These two older pages compare and apply the Endpoints settings outside the Apply Blueprints page.
 
 1. **Defender Sign-in** (under *Authentication*). Sign in to the customer tenant in a browser window. A private browser session is the default, so a sign-in from another customer is never reused. The tenant you are working on is always shown at the top right.
 2. **Advanced Settings** (under *Endpoints*, together with *Compare and Apply*, *Device Groups* and *Device Tags*). Check the loaded blueprint, choose another file, or open it in an editor and reload it.
@@ -221,7 +230,7 @@ Blueprints live in the `Blueprint` folder, one file per menu. Each setting has a
 | `Endpoints.json` | `AdvancedFeatures` | The parameter names of `Set-XdrEndpointAdvancedFeatures`, such as `EnableEDRInBlockMode` and `TamperProtection` |
 | `Identities.json` | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` |
 | | `MdiActionAccount` | `UseLocalSystem` |
-| `CloudApps.json` | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess` |
+| `CloudApps.json` | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment`, plus `M365Components` (all Microsoft 365 connector components on) and `AzureConnector` (the Microsoft Azure app connector enabled). The last two only accept `true` |
 | `EmailAndCollaboration.json` | `MdoPolicies` | `AntiPhishing`, `AntiSpam`, `AntiMalware`, `SafeAttachments`, `SafeLinks`, each with the value `Standard` or `Strict` (Microsoft's recommended values, as on the policy pages) |
 | | `MdoTenant` | `SafeAttachmentsForSpoTeamsOdb`, `PriorityAccountProtection` |
 | | `MdoTeams` | `ZapEnabled`, plus `MalwareQuarantineTag` and `HighConfidencePhishQuarantineTag` (the name of a quarantine policy) |
@@ -230,7 +239,7 @@ Blueprints live in the `Blueprint` folder, one file per menu. Each setting has a
 
 An email policy in the blueprint is created with the name of its policy page, for example *Baseline anti-phishing*. It applies to all accepted domains and is turned on. These policy names stayed the same when baselines were renamed to blueprints, so policies created before are still recognised.
 
-The tool checks a file when it loads it and lists every unknown area or name, wrong value, duplicate, and area that belongs to another menu.
+The tool checks a file when it loads it and lists every unknown area or name, wrong value, duplicate, and area that belongs to another menu. `M365Components` and `AzureConnector` set to `false` are refused, because only switching them on was recorded from the portal.
 
 The **Advanced Settings** and **Compare and Apply** pages under *Endpoints* still work with `Endpoints.json`, or with any file holding `AdvancedFeatures` or `PreviewFeatures` settings. There, `Mde` is the same portal setting as `AdvancedFeatures/PreviewFeatures`, so use only one of the two.
 
