@@ -1290,6 +1290,10 @@ $($script:MdoMenuXaml)
                                         <DataGridTextColumn Header="Accounts" Binding="{Binding Users}" Width="80"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
+                                <WrapPanel Margin="-5,6,0,0">
+                                    <Button Name="btnMdaConnectorEnable" Content="Enable Selected Connector" Style="{StaticResource PrimaryButton}" Width="220" IsEnabled="False"/>
+                                    <TextBlock VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Select a connector that is not enabled. The tool only enables connectors; disabling is done in the portal."/>
+                                </WrapPanel>
                                 <Label Content="Microsoft 365 connector components" Style="{StaticResource SectionTitle}" Margin="0,10,0,0"/>
                                 <DataGrid Name="dgMdaComponents" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="205" CanUserSortColumns="False" VerticalScrollBarVisibility="Auto">
                                     <DataGrid.Columns>
@@ -1297,7 +1301,10 @@ $($script:MdoMenuXaml)
                                         <DataGridTextColumn Header="State" Binding="{Binding State}" Width="*"/>
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="Components are changed in the portal: Settings > Cloud apps > App connectors > Microsoft 365 > Edit settings."/>
+                                <WrapPanel Margin="-5,6,0,0">
+                                    <Button Name="btnMdaComponentsOn" Content="Turn On All Components" Style="{StaticResource PrimaryButton}" Width="220" IsEnabled="False"/>
+                                    <TextBlock VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Turns on the components that are off, as Edit settings in the portal does. The tool never turns a component off; do that in the portal."/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -3964,7 +3971,7 @@ if (@($connectors | Where-Object { "$($_.appId)" -eq '11161' }).Count) {
 }
 $mdeLicense = $null
 try { $mdeLicense = [bool](Invoke-XdrRestMethod -Uri "$base/v1/MDATP/is_mdatp_license_enabled/" -ErrorAction Stop).isEnabled } catch { }
-$rows = @($connectors | ForEach-Object { [PSCustomObject]@{ AppId = "$($_.appId)"; Name = $(if ("$($_.instanceName)") { "$($_.name) ($($_.instanceName))" } else { "$($_.name)" }); Connected = $_.api.isConnected; Enabled = $_.api.isEnabled; LastConnected = $_.api.lastConnected; Users = $_.api.usersCount } })
+$rows = @($connectors | ForEach-Object { [PSCustomObject]@{ AppId = "$($_.appId)"; AppName = "$($_.name)"; Instance = "$($_.instanceName)"; Name = $(if ("$($_.instanceName)") { "$($_.name) ($($_.instanceName))" } else { "$($_.name)" }); Connected = $_.api.isConnected; Enabled = $_.api.isEnabled; LastConnected = $_.api.lastConnected; Users = $_.api.usersCount } })
 [PSCustomObject]@{ Kind = 'MdaOverview'; Settings = (ConvertTo-Json -InputObject $settings -Depth 6 -Compress); Connectors = (ConvertTo-Json -InputObject @($rows) -Depth 3 -Compress); ConnectorError = $connectorError
     M365 = $(if ($m365) { ConvertTo-Json -InputObject $m365 -Depth 3 -Compress } else { '' }); M365Error = $m365Error; MdeLicense = $mdeLicense }
 '@
@@ -3991,6 +3998,7 @@ function Clear-MdaOverviewPage {
     $script:MdaState = $null
     if (-not $dgMdaConnectors) { return }
     $dgMdaConnectors.ItemsSource = $null; $dgMdaComponents.ItemsSource = $null
+    $btnMdaConnectorEnable.IsEnabled = $false; $btnMdaComponentsOn.IsEnabled = $false
     Set-Value $lblMdaOrg '-' 'Muted'; $txtMdaDomains.Text = ''
     $chkMdaFileMonitoring.IsChecked = $false; $chkMdaEnforce.IsChecked = $false
     foreach ($control in $chkMdaFileMonitoring, $btnMdaFileMonitoringApply, $chkMdaEnforce, $btnMdaEnforceApply, $txtMdaDomains, $btnMdaDomainsSave) { $control.IsEnabled = $false }
@@ -4019,7 +4027,8 @@ function Read-MdaOverview {
     $connectors = @(ConvertFrom-JsonArray $item.Connectors)
     $m365Row = @($connectors | Where-Object { $_.AppId -eq "$($script:MdaM365AppId)" })[0]
     $m365 = if ($item.M365) { ConvertFrom-Json -InputObject $item.M365 } else { $null }
-    $dgMdaConnectors.ItemsSource = @($connectors | ForEach-Object { [PSCustomObject]@{ Name = $_.Name; Connected = (Format-YesNo $_.Connected); Enabled = (Format-YesNo $_.Enabled); LastConnected = (Format-MdaTime $_.LastConnected); Users = $(if ($null -ne $_.Users) { $_.Users } else { '-' }) } })
+    $dgMdaConnectors.ItemsSource = @($connectors | ForEach-Object { [PSCustomObject]@{ Name = $_.Name; Connected = (Format-YesNo $_.Connected); Enabled = (Format-YesNo $_.Enabled); LastConnected = (Format-MdaTime $_.LastConnected); Users = $(if ($null -ne $_.Users) { $_.Users } else { '-' }); AppId = "$($_.AppId)"; AppName = "$($_.AppName)"; Instance = "$($_.Instance)"; IsEnabled = [bool]$_.Enabled } })
+    $btnMdaConnectorEnable.IsEnabled = $false
     $components = @()
     if ($m365) {
         $components = @($m365.PSObject.Properties | Where-Object { $_.Name -like 'workloadSelectionStatus.*' } | ForEach-Object {
@@ -4028,6 +4037,7 @@ function Read-MdaOverview {
         })
     }
     $dgMdaComponents.ItemsSource = $components
+    $btnMdaComponentsOn.IsEnabled = [bool](@($components | Where-Object { -not $_.On }).Count)
     Set-Value $lblMdaOrg $(if ("$($settings.orgDisplayName)") { "$($settings.orgDisplayName)$(if ("$($settings.environmentName)") { " ($($settings.environmentName))" })" } else { '-' }) 'Neutral'
     $domains = @($settings.domains | Where-Object { $_ } | ForEach-Object { "$_" })
     $txtMdaDomains.Text = $domains -join ', '
@@ -4066,6 +4076,89 @@ foreach ($button in $btnMdaRead, $btnMdaConnectorsRead, $btnMdaMdeRead, $btnMdaO
         catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
     })
 }
+
+# ---------- App connectors: enable a connector, turn on the Microsoft 365 components ----------
+# Recorded from the portal (App connectors > ... > Enable, and Microsoft 365 > Edit settings):
+#   POST v1/app_connectors/<appId>/enable_app_connector/  {"saasId":<appId>,"appName":"<name>","appInstanceName":null}  (answer 204)
+#   POST app_connectors/set_app_settings/  {"appId":11161,"workloadSelectionStatus.<component>":"true", ...}  (all six, answer {})
+# Only switching ON was recorded and is offered; disabling a connector or turning a component off stays in the portal.
+$script:MdaComponentKeys = @('workloadSelectionStatus.Entities', 'workloadSelectionStatus.AADEvents', 'workloadSelectionStatus.AADLoginsEvents', 'workloadSelectionStatus.Apps', 'workloadSelectionStatus.Events', 'workloadSelectionStatus.Files')
+
+$dgMdaConnectors.Add_SelectionChanged({
+    $row = $dgMdaConnectors.SelectedItem
+    $btnMdaConnectorEnable.IsEnabled = [bool]($row -and -not $row.IsEnabled -and "$($row.AppId)" -match '^\d+$')
+})
+
+$btnMdaConnectorEnable.Add_Click({
+    try {
+        $row = $dgMdaConnectors.SelectedItem
+        if (-not $row -or "$($row.AppId)" -notmatch '^\d+$') { throw 'Select a connector first.' }
+        if ($row.IsEnabled) { Show-Message "$($row.Name) is already enabled; nothing was changed." 'Cloud Apps' | Out-Null; return }
+        $question = "Enable the app connector $($row.Name)?`n`nTenant: $($script:Connection.TenantId)`n`nDefender for Cloud Apps starts collecting data from this app again with the connection that was set up before. If that connection no longer works, the connector stays disconnected: connect it again in the portal."
+        if ((Show-Message $question 'Cloud Apps' 'Question' 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status "Enabling the app connector $($row.Name)..." -Params '$AppId, $AppName, $Instance' -Arguments @([int]$row.AppId, "$($row.AppName)", "$($row.Instance)") -Body @'
+$base = 'https://security.microsoft.com/apiproxy/mcas/cas/api'
+# read again in the same call: only a connector that exists and is still disabled is enabled
+$answer = Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/" -Method POST -Body '{"limit":500}' -ContentType 'application/json' -ErrorAction Stop
+$current = @($answer.data | Where-Object { $_ -and "$($_.appId)" -eq "$AppId" -and "$($_.instanceName)" -eq "$Instance" })
+if ($current.Count -ne 1) { [PSCustomObject]@{ Kind = 'MdaConnectorEnable'; Status = 'NotFound'; Errors = @() }; return }
+if ($current[0].api.isEnabled) { [PSCustomObject]@{ Kind = 'MdaConnectorEnable'; Status = 'AlreadyOn'; Errors = @() }; return }
+$body = ConvertTo-Json -Compress -InputObject ([ordered]@{ saasId = [int]$AppId; appName = "$($current[0].name)"; appInstanceName = $(if ($Instance) { $Instance } else { $null }) })
+$errors = @()
+try { [void](Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/$AppId/enable_app_connector/" -Method POST -Body $body -ContentType 'application/json' -ErrorAction Stop) } catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdaConnectorEnable'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@
+        $outcome = Get-WorkerItem $result 'MdaConnectorEnable' 'Enabling the app connector'
+        Read-MdaOverview
+        $now = @($dgMdaConnectors.ItemsSource | Where-Object { "$($_.AppId)" -eq "$($row.AppId)" -and "$($_.Instance)" -eq "$($row.Instance)" })[0]
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        if ($outcome.Status -eq 'NotFound') { Show-Message "The connector $($row.Name) was not found when reading again; nothing was changed." 'Cloud Apps' 'Warning' | Out-Null }
+        elseif ($outcome.Status -eq 'AlreadyOn') { Show-Message "$($row.Name) was already enabled when reading again; nothing was changed." 'Cloud Apps' | Out-Null }
+        elseif ($now -and $now.IsEnabled -and -not $problems.Count) { Show-Message "$($row.Name) is now enabled (read back). Connected: $($now.Connected)." 'Cloud Apps' | Out-Null }
+        else {
+            $text = if ($now -and $now.IsEnabled) { 'The connector was read back as enabled, but the portal reported a problem.' } else { "Not applied: $($row.Name) is not enabled after reading back." }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'Cloud Apps' 'Warning' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+})
+
+$btnMdaComponentsOn.Add_Click({
+    try {
+        $off = @($dgMdaComponents.ItemsSource | Where-Object { -not $_.On } | ForEach-Object { $_.Component })
+        if (-not $off.Count) { Show-Message 'All Microsoft 365 connector components are already on; nothing was changed.' 'Cloud Apps' | Out-Null; return }
+        $question = "Turn on these Microsoft 365 connector components?`n`nTenant: $($script:Connection.TenantId)`n`n - $($off -join "`n - ")`n`nDefender for Cloud Apps then collects this data from Microsoft 365. The tool sends what Edit settings in the portal sends, with every component on."
+        if ((Show-Message $question 'Cloud Apps' 'Question' 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status 'Turning on the Microsoft 365 connector components...' -Params '$Keys' -Arguments @(, [string[]]$script:MdaComponentKeys) -Body @'
+$base = 'https://security.microsoft.com/apiproxy/mcas/cas/api'
+# read again in the same call; only the six known components are sent, so stop when the portal shows other ones
+$config = Invoke-XdrRestMethod -Uri "$base/oauth/config/?appId=11161" -ErrorAction Stop
+$present = @($config.PSObject.Properties | Where-Object { $_.Name -like 'workloadSelectionStatus.*' })
+$unknown = @($present | Where-Object { $Keys -notcontains $_.Name } | ForEach-Object { $_.Name })
+if (-not $present.Count -or $unknown.Count) { [PSCustomObject]@{ Kind = 'MdaComponentsOn'; Status = 'Unexpected'; Errors = @("Components the tool does not know: $($unknown -join ', ')") }; return }
+if (-not @($present | Where-Object { "$($_.Value)" -ne 'True' }).Count) { [PSCustomObject]@{ Kind = 'MdaComponentsOn'; Status = 'AlreadyOn'; Errors = @() }; return }
+$fields = [ordered]@{ appId = 11161 }
+foreach ($key in $Keys) { $fields[$key] = 'true' }
+$errors = @()
+try { [void](Invoke-XdrRestMethod -Uri "$base/app_connectors/set_app_settings/" -Method POST -Body (ConvertTo-Json -InputObject $fields -Compress) -ContentType 'application/json' -ErrorAction Stop) } catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdaComponentsOn'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@
+        $outcome = Get-WorkerItem $result 'MdaComponentsOn' 'Turning on the Microsoft 365 connector components'
+        Read-MdaOverview
+        $stillOff = @($dgMdaComponents.ItemsSource | Where-Object { -not $_.On } | ForEach-Object { $_.Component })
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        if ($outcome.Status -eq 'Unexpected') { Show-Message "Nothing was changed: the portal shows other components than the tool knows, so the tool does not send this request.`n`n$($problems -join "`n")`n`nUse Edit settings in the portal." 'Cloud Apps' 'Warning' | Out-Null }
+        elseif ($outcome.Status -eq 'AlreadyOn') { Show-Message 'All components were already on when reading again; nothing was changed.' 'Cloud Apps' | Out-Null }
+        elseif (-not $stillOff.Count -and @($dgMdaComponents.ItemsSource).Count -and -not $problems.Count) { Show-Message "All Microsoft 365 connector components are now on (read back):`n - $($off -join "`n - ")" 'Cloud Apps' | Out-Null }
+        else {
+            $text = if ($stillOff.Count) { "Not applied, still off after reading back: $($stillOff -join ', ')." } else { 'The components were read back as on, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'Cloud Apps' 'Warning' | Out-Null
+        }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+})
 
 $btnMdaFileMonitoringApply.Add_Click({
     try {
