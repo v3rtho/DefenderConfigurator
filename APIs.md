@@ -77,6 +77,8 @@ XDRInternals has no cmdlet for these, so the tool sends the same requests as the
 | GET | `/mcas/cas/api/v1/settings/` | Settings: read (Overview, settings pages, managed domains) |
 | POST | `/mcas/cas/api/v1/settings/` | Settings: save (multipart form, the same fields the portal sends) |
 | POST | `/mcas/cas/api/v1/settings/file_monitoring/` | File monitoring on or off (multipart form) |
+| GET | `/mcas/cas/api/v1/tenant_config/resolveDiscoveryUserWithAAD/` | Cloud Discovery user enrichment: read |
+| POST | `/mcas/cas/api/v1/tenant_config/set_config/` | Cloud Discovery user enrichment: on or off, with body `{"pk":"resolveDiscoveryUserWithAAD","value":true}` |
 | POST | `/mcas/cas/api/v1/app_connectors/` | App connectors: list (read only, body `{"limit":500}`) |
 | GET | `/mcas/cas/api/oauth/config/?appId=11161` | Microsoft 365 connector components: read |
 | POST | `/mcas/cas/api/v1/app_connectors/<appId>/enable_app_connector/` | App connectors: enable a disabled connector, with body `{"saasId":<appId>,"appName":"...","appInstanceName":null}`. The tool never disables connectors |

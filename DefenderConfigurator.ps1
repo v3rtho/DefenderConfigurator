@@ -1372,6 +1372,16 @@ $($script:MdoMenuXaml)
                                 </WrapPanel>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="User enrichment" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Cloud apps > Cloud Discovery > User enrichment. Matches the user identifiers in Cloud Discovery logs (from firewalls, proxies and Defender for Endpoint) to Microsoft Entra ID user names, so discovered apps show real users. Turning it on after logs were uploaded can show some users twice."/>
+                                <WrapPanel Margin="-5,0,0,0">
+                                    <CheckBox Name="chkMdaUserEnrichment" VerticalAlignment="Center" Margin="5,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Enrich discovered user identifiers with Microsoft Entra ID user names"/>
+                                    <Button Name="btnMdaUserEnrichmentApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -3971,9 +3981,11 @@ if (@($connectors | Where-Object { "$($_.appId)" -eq '11161' }).Count) {
 }
 $mdeLicense = $null
 try { $mdeLicense = [bool](Invoke-XdrRestMethod -Uri "$base/v1/MDATP/is_mdatp_license_enabled/" -ErrorAction Stop).isEnabled } catch { }
+$enrichment = $null; $enrichmentError = ''
+try { $e = Invoke-XdrRestMethod -Uri "$base/v1/tenant_config/resolveDiscoveryUserWithAAD/" -ErrorAction Stop; if ($e -and $e -isnot [string] -and $e.value -is [bool]) { $enrichment = $e.value } else { $enrichmentError = 'unexpected answer' } } catch { $enrichmentError = "$($_.Exception.Message)" }
 $rows = @($connectors | ForEach-Object { [PSCustomObject]@{ AppId = "$($_.appId)"; AppName = "$($_.name)"; Instance = "$($_.instanceName)"; Name = $(if ("$($_.instanceName)") { "$($_.name) ($($_.instanceName))" } else { "$($_.name)" }); Connected = $_.api.isConnected; Enabled = $_.api.isEnabled; LastConnected = $_.api.lastConnected; Users = $_.api.usersCount } })
 [PSCustomObject]@{ Kind = 'MdaOverview'; Settings = (ConvertTo-Json -InputObject $settings -Depth 6 -Compress); Connectors = (ConvertTo-Json -InputObject @($rows) -Depth 3 -Compress); ConnectorError = $connectorError
-    M365 = $(if ($m365) { ConvertTo-Json -InputObject $m365 -Depth 3 -Compress } else { '' }); M365Error = $m365Error; MdeLicense = $mdeLicense }
+    M365 = $(if ($m365) { ConvertTo-Json -InputObject $m365 -Depth 3 -Compress } else { '' }); M365Error = $m365Error; MdeLicense = $mdeLicense; Enrichment = $enrichment; EnrichmentError = $enrichmentError }
 '@
 
 # Settings > Cloud apps saves its settings as a multipart form to v1/settings/ (the answer is the full settings object).
@@ -3999,6 +4011,7 @@ function Clear-MdaOverviewPage {
     if (-not $dgMdaConnectors) { return }
     $dgMdaConnectors.ItemsSource = $null; $dgMdaComponents.ItemsSource = $null
     $btnMdaConnectorEnable.IsEnabled = $false; $btnMdaComponentsOn.IsEnabled = $false
+    $chkMdaUserEnrichment.IsChecked = $false; $chkMdaUserEnrichment.IsEnabled = $false; $btnMdaUserEnrichmentApply.IsEnabled = $false
     Set-Value $lblMdaOrg '-' 'Muted'; $txtMdaDomains.Text = ''
     $chkMdaFileMonitoring.IsChecked = $false; $chkMdaEnforce.IsChecked = $false
     foreach ($control in $chkMdaFileMonitoring, $btnMdaFileMonitoringApply, $chkMdaEnforce, $btnMdaEnforceApply, $txtMdaDomains, $btnMdaDomainsSave) { $control.IsEnabled = $false }
@@ -4047,7 +4060,10 @@ function Read-MdaOverview {
     # enforcement needs the Defender for Endpoint licence; without it the switch is shown but cannot be turned on
     $canEnforce = ($item.MdeLicense -ne $false) -or [bool]$settings.appControlEnabled
     $chkMdaEnforce.IsEnabled = $canEnforce; $btnMdaEnforceApply.IsEnabled = $canEnforce
-    $script:MdaState = @{ FileMonitoring = [bool]$settings.fileMonitoringEnabled; Enforce = [bool]$settings.appControlEnabled; Domains = $domains; MdeLicense = $item.MdeLicense }
+    $script:MdaState = @{ FileMonitoring = [bool]$settings.fileMonitoringEnabled; Enforce = [bool]$settings.appControlEnabled; Domains = $domains; MdeLicense = $item.MdeLicense; Enrichment = $item.Enrichment }
+    $hasEnrichment = $item.Enrichment -is [bool]
+    $chkMdaUserEnrichment.IsChecked = $hasEnrichment -and $item.Enrichment
+    $chkMdaUserEnrichment.IsEnabled = $hasEnrichment; $btnMdaUserEnrichmentApply.IsEnabled = $hasEnrichment
     # what a new tenant often misses
     $warnings = @()
     if ($item.ConnectorError) { $warnings += "The app connectors could not be read: $($item.ConnectorError)" }
@@ -4058,6 +4074,7 @@ function Read-MdaOverview {
     if ($off.Count) { $warnings += "Microsoft 365 connector components turned off: $($off -join ', ')." }
     if (-not $settings.fileMonitoringEnabled) { $warnings += 'File monitoring is off: file policies and malware detection on files do not work.' }
     if (-not $domains.Count) { $warnings += 'No managed domains: users and files cannot be told apart as internal or external.' }
+    if ($item.Enrichment -eq $false) { $warnings += 'User enrichment is off: Cloud Discovery shows the user identifiers from the logs instead of Microsoft Entra ID user names.' }
     if ($item.MdeLicense -eq $false) { $warnings += 'Defender for Endpoint is not licensed or not connected: Enforce app access cannot be used.' }
     elseif (-not $settings.appControlEnabled) { $warnings += 'Enforce app access is off: apps marked Unsanctioned are not blocked on devices.' }
     $readAt = "Read at $((Get-Date).ToString('HH:mm:ss'))."
@@ -4067,7 +4084,8 @@ function Read-MdaOverview {
     $txtMdaConnectorsInfo.Text = $(if ($item.ConnectorError) { "The app connectors could not be read: $($item.ConnectorError)" } elseif (-not $m365Row) { "$($connectors.Count) connector(s), no Microsoft 365 connector." } elseif ($off.Count) { "$($connectors.Count) connector(s); Microsoft 365 components off: $($off -join ', ')." } else { "$($connectors.Count) connector(s)." }) + " $readAt"
     if ($item.MdeLicense -eq $true) { Set-Value $lblMdaMdeLicense 'Licensed and connected' 'Good' } elseif ($item.MdeLicense -eq $false) { Set-Value $lblMdaMdeLicense 'Not licensed or not connected' 'Bad' } else { Set-Value $lblMdaMdeLicense 'Could not be checked' 'Warn' }
     $txtMdaMdeInfo.Text = "Enforce app access is $(if ($settings.appControlEnabled) { 'on' } else { 'off' })$(if ($item.MdeLicense -eq $false -and -not $settings.appControlEnabled) { '; it cannot be turned on without Defender for Endpoint' }). $readAt"
-    $txtMdaOrgInfo.Text = "$($domains.Count) managed domain(s); file monitoring is $(if ($settings.fileMonitoringEnabled) { 'on' } else { 'off' }). $readAt"
+    $enrichmentText = if ($hasEnrichment) { "user enrichment is $(if ($item.Enrichment) { 'on' } else { 'off' })" } else { "user enrichment could not be read$(if ($item.EnrichmentError) { " ($($item.EnrichmentError))" })" }
+    $txtMdaOrgInfo.Text = "$($domains.Count) managed domain(s); file monitoring is $(if ($settings.fileMonitoringEnabled) { 'on' } else { 'off' }); $enrichmentText. $readAt"
 }
 
 foreach ($button in $btnMdaRead, $btnMdaConnectorsRead, $btnMdaMdeRead, $btnMdaOrgRead) {
@@ -4186,6 +4204,42 @@ try {
             if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
             Show-Message $text 'Cloud Apps' 'Warning' | Out-Null
         } else { Show-Message "File monitoring is now $(if ($wanted) { 'on' } else { 'off' }) (read back)." 'Cloud Apps' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+})
+
+# User enrichment (Cloud Discovery), recorded from the portal in both directions:
+#   GET  v1/tenant_config/resolveDiscoveryUserWithAAD/  ->  {"key":"resolveDiscoveryUserWithAAD","value":true}
+#   POST v1/tenant_config/set_config/  {"pk":"resolveDiscoveryUserWithAAD","value":false}  ->  {"success":true,"value":false}
+$btnMdaUserEnrichmentApply.Add_Click({
+    try {
+        if (-not $script:MdaState -or $script:MdaState.Enrichment -isnot [bool]) { throw 'Read the current settings first.' }
+        $wanted = [bool]$chkMdaUserEnrichment.IsChecked
+        if ($wanted -eq $script:MdaState.Enrichment) { Show-Message 'This is already the current setting; nothing was changed.' 'Cloud Apps' | Out-Null; return }
+        $question = "Turn user enrichment $(if ($wanted) { 'on' } else { 'OFF' })?`n`nTenant: $($script:Connection.TenantId)`n`n" + $(if ($wanted) { 'Cloud Discovery then replaces the user identifiers from the logs with Microsoft Entra ID user names. Users from logs that were uploaded before can show up twice.' } else { 'Cloud Discovery then shows the user identifiers from the logs instead of Microsoft Entra ID user names.' })
+        if ((Show-Message $question 'Cloud Apps' $(if ($wanted) { 'Question' } else { 'Warning' }) 'YesNo') -ne 'Yes') { return }
+        $result = Invoke-PortalAction -Status 'Saving user enrichment...' -Params '$Enable, $Expected' -Arguments @($wanted, [bool]$script:MdaState.Enrichment) -Body @'
+$base = 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/tenant_config'
+# read again in the same call: a change made meanwhile in the portal is not overwritten
+$current = Invoke-XdrRestMethod -Uri "$base/resolveDiscoveryUserWithAAD/" -ErrorAction Stop
+if (-not $current -or $current -is [string] -or $current.value -isnot [bool]) { throw 'The portal did not return the user enrichment setting in the expected form.' }
+if ($current.value -ne $Expected) { [PSCustomObject]@{ Kind = 'MdaEnrichmentSet'; Status = 'Changed'; Errors = @() }; return }
+$errors = @()
+try {
+    $answer = Invoke-XdrRestMethod -Uri "$base/set_config/" -Method POST -Body (ConvertTo-Json -Compress -InputObject ([ordered]@{ pk = 'resolveDiscoveryUserWithAAD'; value = [bool]$Enable })) -ContentType 'application/json' -ErrorAction Stop
+    if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['success'] -and -not $answer.success) { $errors += "The portal answered: $($answer | ConvertTo-Json -Compress)" }
+} catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdaEnrichmentSet'; Status = $(if ($errors.Count) { 'Failed' } else { 'Sent' }); Errors = @($errors) }
+'@
+        $outcome = Get-WorkerItem $result 'MdaEnrichmentSet' 'Saving user enrichment'
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdaOverview
+        if ($outcome.Status -eq 'Changed') { Show-Message 'User enrichment was changed in the tenant since it was read; nothing was saved. Check the setting shown now and try again.' 'Cloud Apps' 'Warning' | Out-Null }
+        elseif ($script:MdaState.Enrichment -ne $wanted -or $problems.Count) {
+            $text = if ($script:MdaState.Enrichment -ne $wanted) { 'Not applied: user enrichment.' } else { 'The setting was read back as requested, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'Cloud Apps' 'Warning' | Out-Null
+        } else { Show-Message "User enrichment is now $(if ($wanted) { 'on' } else { 'off' }) (read back)." 'Cloud Apps' | Out-Null }
     }
     catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
 })
