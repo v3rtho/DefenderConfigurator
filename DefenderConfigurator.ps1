@@ -8278,7 +8278,9 @@ $script:BaselineAreas = [ordered]@{
         UseLocalSystem = @{ Label = 'Response actions use the Local System account of the sensor'; Type = 'Bool' } } }
     MdaSettings = @{ Menu = 'CloudApps'; Label = 'Settings'; Session = 'Xdr'; Settings = [ordered]@{
         FileMonitoring   = @{ Label = 'File monitoring'; Type = 'Bool' }
-        EnforceAppAccess = @{ Label = 'Enforce app access (Defender for Endpoint)'; Type = 'Bool' } } }
+        EnforceAppAccess = @{ Label = 'Enforce app access (Defender for Endpoint)'; Type = 'Bool' }
+        UserEnrichment   = @{ Label = 'User enrichment (Cloud Discovery)'; Type = 'Bool' }
+        M365Components   = @{ Label = 'All Microsoft 365 app connector components on'; Type = 'Bool'; OnlyOn = $true } } }    # only switching on was recorded
     MdoPolicies = @{ Menu = 'EmailAndCollaboration'; Label = 'Threat policies'; Session = 'Exo'; Settings = [ordered]@{
         AntiPhishing    = @{ Label = "Anti-phishing policy '$($script:MdoPages.Phish.DefaultName)'"; Type = 'Level' }
         AntiSpam        = @{ Label = "Anti-spam policies '$($script:MdoPages.Spam.DefaultName)'"; Type = 'Level' }
@@ -8338,7 +8340,7 @@ function Import-MenuBaseline {
         if (-not $name) { $problems += "Setting $number`: '$($item.name)' is not a known setting in $areaKey (known: $(@($area.Settings.Keys) -join ', '))."; continue }
         $value = $item.value
         switch ($area.Settings[$name].Type) {
-            'Bool'  { if ($value -isnot [bool]) { $problems += "Setting $number ($name): the value must be true or false."; $value = $null } }
+            'Bool'  { if ($value -isnot [bool]) { $problems += "Setting $number ($name): the value must be true or false."; $value = $null } elseif ($area.Settings[$name].OnlyOn -and -not $value) { $problems += "Setting $number ($name): only true is supported; turning this off is done in the portal."; $value = $null } }
             'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $problems += "Setting $number ($name): the value must be Standard or Strict."; $value = $null } }
             'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $problems += "Setting $number ($name): the value must be a name (letters, digits, spaces, dots and dashes)."; $value = $null } }
         }
@@ -8455,10 +8457,28 @@ $script:BlXdrReaders = @{
     $data = @{ UseLocalSystem = $c.IsRemediationWithLocalSystemEnabled; Accounts = @($c.RemediationAccounts | Where-Object { $_ }).Count }
 '@
     MdaSettings = @'
-    $s = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/' -ErrorAction Stop
+    $base = 'https://security.microsoft.com/apiproxy/mcas/cas/api'
+    $s = Invoke-XdrRestMethod -Uri "$base/v1/settings/" -ErrorAction Stop
     $license = $null
-    try { $license = [bool](Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/MDATP/is_mdatp_license_enabled/' -ErrorAction Stop).isEnabled } catch { }
+    try { $license = [bool](Invoke-XdrRestMethod -Uri "$base/v1/MDATP/is_mdatp_license_enabled/" -ErrorAction Stop).isEnabled } catch { }
     if ($s -and $s -isnot [string] -and $s.PSObject.Properties['fileMonitoringEnabled']) { $data = @{ FileMonitoring = $s.fileMonitoringEnabled; EnforceAppAccess = $s.appControlEnabled; MdeLicense = $license } }
+    else { $data = @{ SettingsMissing = $true } }
+    # user enrichment and the Microsoft 365 connector each in their own try: one that cannot be read does not hide the rest
+    try { $e = Invoke-XdrRestMethod -Uri "$base/v1/tenant_config/resolveDiscoveryUserWithAAD/" -ErrorAction Stop; if ($e -and $e -isnot [string] -and $e.value -is [bool]) { $data.UserEnrichment = $e.value } else { $data.UserEnrichmentNote = 'The portal did not return user enrichment in the expected form' } }
+    catch { $data.UserEnrichmentNote = "Could not be read: $($_.Exception.Message)" }
+    try {
+        $connectors = @((Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/" -Method POST -Body '{"limit":500}' -ContentType 'application/json' -ErrorAction Stop).data | Where-Object { $_ -and "$($_.appId)" -eq '11161' })
+        if (-not $connectors.Count) { $data.M365Note = 'No Microsoft 365 app connector: connect it in the portal (Settings > Cloud apps > App connectors)' }
+        else {
+            $config = Invoke-XdrRestMethod -Uri "$base/oauth/config/?appId=11161" -ErrorAction Stop
+            $present = @($config.PSObject.Properties | Where-Object { $_.Name -like 'workloadSelectionStatus.*' })
+            $known = 'workloadSelectionStatus.Entities', 'workloadSelectionStatus.AADEvents', 'workloadSelectionStatus.AADLoginsEvents', 'workloadSelectionStatus.Apps', 'workloadSelectionStatus.Events', 'workloadSelectionStatus.Files'
+            $unknown = @($present | Where-Object { $known -notcontains $_.Name } | ForEach-Object { $_.Name })
+            if (-not $present.Count) { $data.M365Note = 'The portal did not return the Microsoft 365 connector components' }
+            elseif ($unknown.Count) { $data.M365Note = "The portal shows components the tool does not know ($($unknown -join ', ')): use the portal" }
+            else { $data.M365Components = -not @($present | Where-Object { "$($_.Value)" -ne 'True' }).Count; $data.M365Off = @($present | Where-Object { "$($_.Value)" -ne 'True' } | ForEach-Object { $_.Name }) }
+        }
+    } catch { $data.M365Note = "Could not be read: $($_.Exception.Message)" }
 '@
     MdoAutomation = @'
     $c = Read-Air
@@ -8510,7 +8530,12 @@ function Add-BlAreaState {
         switch ($Area) {
             'PreviewFeatures'  { $value = if ("$raw" -eq 'Enabled') { $true } elseif ("$raw" -eq 'Disabled') { $false } else { $null }; if ($null -eq $value) { $note = "Unknown state ($raw)" } }
             'AdvancedFeatures' { if ($null -eq $raw) { $note = 'Not offered by this tenant' } elseif ($raw -isnot [bool]) { $note = "Cannot be set in this tenant ($raw)" } }
-            'MdaSettings'      { if ($empty) { $note = 'The portal did not return the Defender for Cloud Apps settings' } elseif ($name -eq 'EnforceAppAccess' -and $Data.MdeLicense -eq $false -and -not $raw) { $note = 'Needs Defender for Endpoint (not licensed, or not connected to Defender for Cloud Apps)' } }
+            'MdaSettings'      {
+                if ($empty -or ($name -in 'FileMonitoring', 'EnforceAppAccess' -and $Data.SettingsMissing)) { $note = 'The portal did not return the Defender for Cloud Apps settings' }
+                elseif ($name -eq 'EnforceAppAccess' -and $Data.MdeLicense -eq $false -and -not $raw) { $note = 'Needs Defender for Endpoint (not licensed, or not connected to Defender for Cloud Apps)' }
+                elseif ($name -eq 'UserEnrichment' -and $Data.UserEnrichmentNote) { $note = "$($Data.UserEnrichmentNote)" }
+                elseif ($name -eq 'M365Components' -and $Data.M365Note) { $note = "$($Data.M365Note)" }
+            }
             'MdoTenant'        { if ($null -eq $raw -or ($name -eq 'SafeAttachmentsForSpoTeamsOdb' -and -not $mdo)) { $note = if ($name -eq 'PriorityAccountProtection') { 'Not available: needs Defender for Office 365 Plan 2' } else { 'Not available: needs Defender for Office 365' } } }
             'MdoTeams'         { if ($empty) { $note = 'No Teams protection policy: needs Defender for Office 365 Plan 2' } elseif ($def.Settings[$name].Type -eq 'Text' -and -not "$raw") { $value = 'AdminOnlyAccessPolicy' } }    # not set = Microsoft uses AdminOnlyAccessPolicy
             'MdoReported'      { if ($empty) { $note = 'No report submission policy yet: open Settings > Email & collaboration > User reported settings in the portal once' } }
@@ -8647,6 +8672,29 @@ if ($Changes.ContainsKey('EnforceAppAccess')) {
         [void](Send-MdaSettingsForm $fields)
     } catch { $errors += "Enforce app access: $($_.Exception.Message)" }
 }
+if ($Changes.ContainsKey('UserEnrichment')) {
+    # recorded from the portal: POST v1/tenant_config/set_config/ {"pk":"resolveDiscoveryUserWithAAD","value":true}
+    try {
+        $answer = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/tenant_config/set_config/' -Method POST -Body (ConvertTo-Json -Compress -InputObject ([ordered]@{ pk = 'resolveDiscoveryUserWithAAD'; value = [bool]$Changes['UserEnrichment'] })) -ContentType 'application/json' -ErrorAction Stop
+        if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['success'] -and -not $answer.success) { $errors += "User enrichment: the portal answered $($answer | ConvertTo-Json -Compress)" }
+    } catch { $errors += "User enrichment: $($_.Exception.Message)" }
+}
+if ($Changes.ContainsKey('M365Components')) {
+    # recorded from the portal (Microsoft 365 > Edit settings): POST app_connectors/set_app_settings/ with all six components "true".
+    # Only switching on was recorded, so nothing is sent for false. Read again first: unknown components stop the change.
+    try {
+        if (-not $Changes['M365Components']) { throw 'turning components off is not supported; use the portal.' }
+        $keys = 'workloadSelectionStatus.Entities', 'workloadSelectionStatus.AADEvents', 'workloadSelectionStatus.AADLoginsEvents', 'workloadSelectionStatus.Apps', 'workloadSelectionStatus.Events', 'workloadSelectionStatus.Files'
+        $config = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/oauth/config/?appId=11161' -ErrorAction Stop
+        $present = @($config.PSObject.Properties | Where-Object { $_.Name -like 'workloadSelectionStatus.*' })
+        $unknown = @($present | Where-Object { $keys -notcontains $_.Name } | ForEach-Object { $_.Name })
+        if (-not $present.Count -or $unknown.Count) { throw "the portal shows other components than the tool knows ($($unknown -join ', ')); nothing was sent." }
+        if (@($present | Where-Object { "$($_.Value)" -ne 'True' }).Count) {
+            $fields = [ordered]@{ appId = 11161 }; foreach ($key in $keys) { $fields[$key] = 'true' }
+            [void](Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/app_connectors/set_app_settings/' -Method POST -Body (ConvertTo-Json -InputObject $fields -Compress) -ContentType 'application/json' -ErrorAction Stop)
+        }
+    } catch { $errors += "Microsoft 365 connector components: $($_.Exception.Message)" }
+}
 [PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
 '@
     MdoAutomation = @'
@@ -8736,6 +8784,8 @@ function Get-BlApplyNotes {
         switch ("$($setting.Area)|$($setting.Name)") {
             'MdiFeatures|IsAutoActivationEnabled' { if ($setting.Value) { $notes += 'Automatic sensor activation: every eligible server onboarded to Defender for Endpoint is activated with the Defender for Identity sensor v3.x, starting within about an hour.' } }
             'MdiActionAccount|UseLocalSystem'     { if (-not $setting.Value) { $notes += 'Dedicated action account: register the account (preferably a gMSA) under Settings > Identities > Manage action accounts, or response actions fail.' } }
+            'MdaSettings|UserEnrichment'          { if ($setting.Value) { $notes += 'User enrichment: users from Cloud Discovery logs that were uploaded before can show up twice.' } }
+            'MdaSettings|M365Components'          { $notes += 'Microsoft 365 connector components: all six are turned on, as Edit settings in the portal does. Defender for Cloud Apps then collects this data from Microsoft 365.' }
             'MdaSettings|EnforceAppAccess'        { if ($setting.Value) { $notes += 'Enforce app access: apps marked Unsanctioned are blocked on devices onboarded to Defender for Endpoint. Check which apps are marked Unsanctioned first.' } else { $notes += 'Enforce app access off: the portal also removes the blocked app domains it gave to Defender for Endpoint.' } }
         }
     }
@@ -9078,7 +9128,7 @@ function Import-Customer {
         if (-not $settingName) { $p.Add("$where`: '$(Get-CuProp $item 'name')' is not a known setting in $areaKey."); continue }
         $value = Get-CuProp $item 'value'
         switch ($area.Settings[$settingName].Type) {
-            'Bool'  { if ($value -isnot [bool]) { $p.Add("$where ($settingName): the value must be true or false."); $value = $null } }
+            'Bool'  { if ($value -isnot [bool]) { $p.Add("$where ($settingName): the value must be true or false."); $value = $null } elseif ($area.Settings[$settingName].OnlyOn -and -not $value) { $p.Add("$where ($settingName): only true is supported; turning this off is done in the portal."); $value = $null } }
             'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $p.Add("$where ($settingName): the value must be Standard or Strict."); $value = $null } }
             'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $p.Add("$where ($settingName): the value must be a name."); $value = $null } }
         }

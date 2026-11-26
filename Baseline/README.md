@@ -95,15 +95,24 @@ Sign-in needed: **Defender Sign-in**. These are Defender for Cloud Apps settings
 | --- | --- | --- |
 | File monitoring (`MdaSettings/FileMonitoring`) | On | Defender for Cloud Apps scans the files of the connected apps. Needed for file policies and for malware detection on files. |
 | Enforce app access (`MdaSettings/EnforceAppAccess`) | On | Apps marked *Unsanctioned* are blocked on devices onboarded to Defender for Endpoint. |
+| User enrichment (`MdaSettings/UserEnrichment`) | On | Cloud Discovery replaces the user identifiers from firewall, proxy and endpoint logs with Microsoft Entra ID user names (Cloud Discovery > User enrichment). |
+| All Microsoft 365 app connector components on (`MdaSettings/M365Components`) | On | Turns on the six components of the Microsoft 365 connector: Entra ID users and groups, management events, sign-in events and apps, Microsoft 365 activities and files. Without them, activity policies, file policies and many detections get no data. |
 
 **Impact:**
 - **Before applying Enforce app access, check which apps are marked Unsanctioned**: users lose access to them on their devices. The confirmation warns about it.
 - Enforce app access needs Defender for Endpoint, the *Microsoft Defender for Cloud Apps* advanced feature (Endpoints baseline), and network protection in block mode on the devices.
 - Without the Defender for Endpoint licence, the setting is shown as *Cannot be set*.
+- User enrichment: users from Cloud Discovery logs uploaded **before** it was turned on can show up twice.
+- Microsoft 365 components:
+  - The setting needs an existing Microsoft 365 app connector. Without one, it shows *Cannot be compared or set*, because connecting the connector needs consent in the portal.
+  - Only `true` is allowed. Turning components off was not recorded, so it is done in the portal.
+  - If the portal shows a component the tool does not know, nothing is sent.
 
 **How it is applied:** the portal API `apiproxy/mcas/cas/api`, with the requests recorded from the portal:
 - File monitoring: `v1/settings/file_monitoring/`.
 - Enforce app access: `v1/settings/`, with the other fields of that portal page sent unchanged.
+- User enrichment: `v1/tenant_config/set_config/` with `{"pk":"resolveDiscoveryUserWithAAD","value":true}`.
+- Microsoft 365 components: `app_connectors/set_app_settings/` with all six components `"true"`, as *Edit settings* in the portal sends them. The components are read again in the same call first.
 
 ## Email and Collaboration (`EmailAndCollaboration.json`)
 
