@@ -8340,7 +8340,8 @@ $script:BaselineAreas = [ordered]@{
         FileMonitoring   = @{ Label = 'File monitoring'; Type = 'Bool' }
         EnforceAppAccess = @{ Label = 'Enforce app access (Defender for Endpoint)'; Type = 'Bool' }
         UserEnrichment   = @{ Label = 'User enrichment (Cloud Discovery)'; Type = 'Bool' }
-        M365Components   = @{ Label = 'All Microsoft 365 app connector components on'; Type = 'Bool'; OnlyOn = $true } } }    # only switching on was recorded
+        M365Components   = @{ Label = 'All Microsoft 365 app connector components on'; Type = 'Bool'; OnlyOn = $true }    # only switching on was recorded
+        AzureConnector   = @{ Label = 'Microsoft Azure app connector enabled'; Type = 'Bool'; OnlyOn = $true } } }
     MdoPolicies = @{ Menu = 'EmailAndCollaboration'; Label = 'Threat policies'; Session = 'Exo'; Settings = [ordered]@{
         AntiPhishing    = @{ Label = "Anti-phishing policy '$($script:MdoPages.Phish.DefaultName)'"; Type = 'Level' }
         AntiSpam        = @{ Label = "Anti-spam policies '$($script:MdoPages.Spam.DefaultName)'"; Type = 'Level' }
@@ -8526,8 +8527,17 @@ $script:BlXdrReaders = @{
     # user enrichment and the Microsoft 365 connector each in their own try: one that cannot be read does not hide the rest
     try { $e = Invoke-XdrRestMethod -Uri "$base/v1/tenant_config/resolveDiscoveryUserWithAAD/" -ErrorAction Stop; if ($e -and $e -isnot [string] -and $e.value -is [bool]) { $data.UserEnrichment = $e.value } else { $data.UserEnrichmentNote = 'The portal did not return user enrichment in the expected form' } }
     catch { $data.UserEnrichmentNote = "Could not be read: $($_.Exception.Message)" }
-    try {
-        $connectors = @((Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/" -Method POST -Body '{"limit":500}' -ContentType 'application/json' -ErrorAction Stop).data | Where-Object { $_ -and "$($_.appId)" -eq '11161' })
+    $allConnectors = $null
+    try { $allConnectors = @((Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/" -Method POST -Body '{"limit":500}' -ContentType 'application/json' -ErrorAction Stop).data | Where-Object { $_ }) }
+    catch { $data.M365Note = "Could not be read: $($_.Exception.Message)"; $data.AzureNote = $data.M365Note }
+    if ($null -ne $allConnectors) {
+        # Microsoft Azure (appId 12260): enabled when every Azure connector is enabled; connecting one needs consent in the portal
+        $azure = @($allConnectors | Where-Object { "$($_.appId)" -eq '12260' })
+        if (-not $azure.Count) { $data.AzureNote = 'No Microsoft Azure app connector: connect it in the portal (Settings > Cloud apps > App connectors)' }
+        else { $data.AzureConnector = -not @($azure | Where-Object { -not $_.api.isEnabled }).Count }
+    }
+    if ($null -ne $allConnectors) { try {
+        $connectors = @($allConnectors | Where-Object { "$($_.appId)" -eq '11161' })
         if (-not $connectors.Count) { $data.M365Note = 'No Microsoft 365 app connector: connect it in the portal (Settings > Cloud apps > App connectors)' }
         else {
             $config = Invoke-XdrRestMethod -Uri "$base/oauth/config/?appId=11161" -ErrorAction Stop
@@ -8538,7 +8548,7 @@ $script:BlXdrReaders = @{
             elseif ($unknown.Count) { $data.M365Note = "The portal shows components the tool does not know ($($unknown -join ', ')): use the portal" }
             else { $data.M365Components = -not @($present | Where-Object { "$($_.Value)" -ne 'True' }).Count; $data.M365Off = @($present | Where-Object { "$($_.Value)" -ne 'True' } | ForEach-Object { $_.Name }) }
         }
-    } catch { $data.M365Note = "Could not be read: $($_.Exception.Message)" }
+    } catch { $data.M365Note = "Could not be read: $($_.Exception.Message)" } }
 '@
     MdoAutomation = @'
     $c = Read-Air
@@ -8595,6 +8605,7 @@ function Add-BlAreaState {
                 elseif ($name -eq 'EnforceAppAccess' -and $Data.MdeLicense -eq $false -and -not $raw) { $note = 'Needs Defender for Endpoint (not licensed, or not connected to Defender for Cloud Apps)' }
                 elseif ($name -eq 'UserEnrichment' -and $Data.UserEnrichmentNote) { $note = "$($Data.UserEnrichmentNote)" }
                 elseif ($name -eq 'M365Components' -and $Data.M365Note) { $note = "$($Data.M365Note)" }
+                elseif ($name -eq 'AzureConnector' -and $Data.AzureNote) { $note = "$($Data.AzureNote)" }
             }
             'MdoTenant'        { if ($null -eq $raw -or ($name -eq 'SafeAttachmentsForSpoTeamsOdb' -and -not $mdo)) { $note = if ($name -eq 'PriorityAccountProtection') { 'Not available: needs Defender for Office 365 Plan 2' } else { 'Not available: needs Defender for Office 365' } } }
             'MdoTeams'         { if ($empty) { $note = 'No Teams protection policy: needs Defender for Office 365 Plan 2' } elseif ($def.Settings[$name].Type -eq 'Text' -and -not "$raw") { $value = 'AdminOnlyAccessPolicy' } }    # not set = Microsoft uses AdminOnlyAccessPolicy
@@ -8755,6 +8766,21 @@ if ($Changes.ContainsKey('M365Components')) {
         }
     } catch { $errors += "Microsoft 365 connector components: $($_.Exception.Message)" }
 }
+if ($Changes.ContainsKey('AzureConnector')) {
+    # recorded from the portal: POST v1/app_connectors/<appId>/enable_app_connector/ {"saasId":12260,"appName":"Microsoft Azure","appInstanceName":null}.
+    # Only enabling was recorded. Read again first: only Azure connectors that exist and are still disabled are enabled.
+    try {
+        if (-not $Changes['AzureConnector']) { throw 'disabling the connector is not supported; use the portal.' }
+        $base = 'https://security.microsoft.com/apiproxy/mcas/cas/api'
+        $azure = @((Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/" -Method POST -Body '{"limit":500}' -ContentType 'application/json' -ErrorAction Stop).data | Where-Object { $_ -and "$($_.appId)" -eq '12260' })
+        if (-not $azure.Count) { throw 'there is no Microsoft Azure app connector; connect it in the portal.' }
+        foreach ($connector in @($azure | Where-Object { -not $_.api.isEnabled })) {
+            $instance = "$($connector.instanceName)"
+            $body = ConvertTo-Json -Compress -InputObject ([ordered]@{ saasId = 12260; appName = "$($connector.name)"; appInstanceName = $(if ($instance) { $instance } else { $null }) })
+            [void](Invoke-XdrRestMethod -Uri "$base/v1/app_connectors/12260/enable_app_connector/" -Method POST -Body $body -ContentType 'application/json' -ErrorAction Stop)
+        }
+    } catch { $errors += "Microsoft Azure app connector: $($_.Exception.Message)" }
+}
 [PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
 '@
     MdoAutomation = @'
@@ -8846,6 +8872,7 @@ function Get-BlApplyNotes {
             'MdiActionAccount|UseLocalSystem'     { if (-not $setting.Value) { $notes += 'Dedicated action account: register the account (preferably a gMSA) under Settings > Identities > Manage action accounts, or response actions fail.' } }
             'MdaSettings|UserEnrichment'          { if ($setting.Value) { $notes += 'User enrichment: users from Cloud Discovery logs that were uploaded before can show up twice.' } }
             'MdaSettings|M365Components'          { $notes += 'Microsoft 365 connector components: all six are turned on, as Edit settings in the portal does. Defender for Cloud Apps then collects this data from Microsoft 365.' }
+            'MdaSettings|AzureConnector'          { $notes += 'Microsoft Azure app connector: enabled with the connection set up before. If that connection no longer works, the connector stays disconnected: connect it again in the portal.' }
             'MdaSettings|EnforceAppAccess'        { if ($setting.Value) { $notes += 'Enforce app access: apps marked Unsanctioned are blocked on devices onboarded to Defender for Endpoint. Check which apps are marked Unsanctioned first.' } else { $notes += 'Enforce app access off: the portal also removes the blocked app domains it gave to Defender for Endpoint.' } }
         }
     }

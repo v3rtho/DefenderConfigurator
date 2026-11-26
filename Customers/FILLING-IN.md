@@ -67,7 +67,7 @@ Customer files made before the rename to blueprints call this section `baselineO
 | Identities | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` | `true` / `false` |
 | Identities | `MdiActionAccount` | `UseLocalSystem` | `true` / `false` |
 | Cloud Apps | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment` | `true` / `false` |
-| Cloud Apps | `MdaSettings` | `M365Components` | **only `true`**. Turning components off is done in the portal |
+| Cloud Apps | `MdaSettings` | `M365Components`, `AzureConnector` | **only `true`**. Turning components off or disabling a connector is done in the portal |
 | Email and Collaboration | `MdoPolicies` | `AntiPhishing`, `AntiSpam`, `AntiMalware`, `SafeAttachments`, `SafeLinks` | `"Standard"` / `"Strict"` |
 | Email and Collaboration | `MdoTenant` | `SafeAttachmentsForSpoTeamsOdb`, `PriorityAccountProtection` | `true` / `false` |
 | Email and Collaboration | `MdoTeams` | `ZapEnabled` | `true` / `false` |

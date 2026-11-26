@@ -1,12 +1,13 @@
 {
   "menu": "CloudApps",
   "name": "Cloud Apps blueprint",
-  "version": "1.1",
-  "description": "Defender for Cloud Apps settings for a new customer tenant. Managed domains, IP address ranges and which app connectors exist are not part of a blueprint: they differ per customer.",
+  "version": "1.2",
+  "description": "Defender for Cloud Apps settings for a new customer tenant. Managed domains and IP address ranges are not part of a blueprint: they differ per customer. Connecting an app connector needs consent in the portal; the blueprint only enables connectors that exist.",
   "settings": [
     { "area": "MdaSettings", "name": "FileMonitoring", "value": true, "reason": "Needed for file policies and for malware detection on files in the connected apps." },
     { "area": "MdaSettings", "name": "EnforceAppAccess", "value": true, "reason": "Apps marked Unsanctioned are blocked on devices onboarded to Defender for Endpoint (needs network protection in block mode). Check which apps are marked Unsanctioned before applying." },
     { "area": "MdaSettings", "name": "UserEnrichment", "value": true, "reason": "Cloud Discovery shows Microsoft Entra ID user names instead of the user identifiers from firewall, proxy and endpoint logs." },
-    { "area": "MdaSettings", "name": "M365Components", "value": true, "reason": "Without these components, activity policies, file policies and many detections get no data from Microsoft 365." }
+    { "area": "MdaSettings", "name": "M365Components", "value": true, "reason": "Without these components, activity policies, file policies and many detections get no data from Microsoft 365." },
+    { "area": "MdaSettings", "name": "AzureConnector", "value": true, "reason": "Defender for Cloud Apps collects Azure activity, so admin actions and risky activity in Azure are part of alerts and investigations." }
   ]
 }

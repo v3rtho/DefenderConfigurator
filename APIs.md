@@ -81,7 +81,7 @@ XDRInternals has no cmdlet for these, so the tool sends the same requests as the
 | POST | `/mcas/cas/api/v1/tenant_config/set_config/` | Cloud Discovery user enrichment: on or off, with body `{"pk":"resolveDiscoveryUserWithAAD","value":true}` |
 | POST | `/mcas/cas/api/v1/app_connectors/` | App connectors: list (read only, body `{"limit":500}`) |
 | GET | `/mcas/cas/api/oauth/config/?appId=11161` | Microsoft 365 connector components: read |
-| POST | `/mcas/cas/api/v1/app_connectors/<appId>/enable_app_connector/` | App connectors: enable a disabled connector, with body `{"saasId":<appId>,"appName":"...","appInstanceName":null}`. The tool never disables connectors |
+| POST | `/mcas/cas/api/v1/app_connectors/<appId>/enable_app_connector/` | App connectors: enable a disabled connector (App Connectors page, and the Azure connector in the Cloud Apps blueprint), with body `{"saasId":<appId>,"appName":"...","appInstanceName":null}`. The tool never disables connectors |
 | POST | `/mcas/cas/api/app_connectors/set_app_settings/` | Microsoft 365 components: turn all six on, with body `{"appId":11161,"workloadSelectionStatus.<component>":"true", ...}`. The tool never turns a component off |
 | GET | `/mcas/cas/api/v1/MDATP/is_mdatp_license_enabled/` | Whether the Defender for Endpoint integration is licensed (read only) |
 | POST | `/mcas/cas/api/v1/subnet/` | IP address ranges: list. This is a paged read, despite the POST |

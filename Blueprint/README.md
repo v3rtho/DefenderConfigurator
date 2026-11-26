@@ -97,6 +97,7 @@ Sign-in needed: **Defender Sign-in**. These are Defender for Cloud Apps settings
 | Enforce app access (`MdaSettings/EnforceAppAccess`) | On | Apps marked *Unsanctioned* are blocked on devices onboarded to Defender for Endpoint. |
 | User enrichment (`MdaSettings/UserEnrichment`) | On | Cloud Discovery replaces the user identifiers from firewall, proxy and endpoint logs with Microsoft Entra ID user names (Cloud Discovery > User enrichment). |
 | All Microsoft 365 app connector components on (`MdaSettings/M365Components`) | On | Turns on the six components of the Microsoft 365 connector: Entra ID users and groups, management events, sign-in events and apps, Microsoft 365 activities and files. Without them, activity policies, file policies and many detections get no data. |
+| Microsoft Azure app connector enabled (`MdaSettings/AzureConnector`) | On | Enables the Microsoft Azure app connector when it is disabled, so Defender for Cloud Apps collects Azure activity for alerts and investigations. |
 
 **Impact:**
 - **Before applying Enforce app access, check which apps are marked Unsanctioned**: users lose access to them on their devices. The confirmation warns about it.
@@ -107,12 +108,17 @@ Sign-in needed: **Defender Sign-in**. These are Defender for Cloud Apps settings
   - The setting needs an existing Microsoft 365 app connector. Without one, it shows *Cannot be compared or set*, because connecting the connector needs consent in the portal.
   - Only `true` is allowed. Turning components off was not recorded, so it is done in the portal.
   - If the portal shows a component the tool does not know, nothing is sent.
+- Microsoft Azure app connector:
+  - The setting needs an existing Azure connector. Without one, it shows *Cannot be compared or set*, because connecting it needs consent in the portal.
+  - Enabling uses the connection that was set up before. If that connection no longer works, the connector is enabled but stays disconnected: connect it again in the portal.
+  - Only `true` is allowed. Disabling was not recorded, so it is done in the portal.
 
 **How it is applied:** the portal API `apiproxy/mcas/cas/api`, with the requests recorded from the portal:
 - File monitoring: `v1/settings/file_monitoring/`.
 - Enforce app access: `v1/settings/`, with the other fields of that portal page sent unchanged.
 - User enrichment: `v1/tenant_config/set_config/` with `{"pk":"resolveDiscoveryUserWithAAD","value":true}`.
 - Microsoft 365 components: `app_connectors/set_app_settings/` with all six components `"true"`, as *Edit settings* in the portal sends them. The components are read again in the same call first.
+- Microsoft Azure app connector: `v1/app_connectors/12260/enable_app_connector/` with `{"saasId":12260,"appName":"Microsoft Azure","appInstanceName":null}`, for each Azure connector that is still disabled when read again in the same call.
 
 ## Email and Collaboration (`EmailAndCollaboration.json`)
 
