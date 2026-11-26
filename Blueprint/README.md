@@ -1,33 +1,33 @@
-# Baselines
+# Blueprints
 
-This folder has one baseline per menu of Defender Configurator. A baseline lists the value each setting should have in a new customer tenant, and the reason for it. The **Apply Baselines** page compares a baseline with the tenant and applies the settings you tick.
+This folder has one blueprint per menu of Defender Configurator. A blueprint lists the value each setting should have in a new customer tenant, and the reason for it. The **Apply Blueprints** page compares a blueprint with the tenant and applies the settings you tick.
 
-This document explains what each baseline changes, what that means for the customer, and what the tool sends to apply it.
+This document explains what each blueprint changes, what that means for the customer, and what the tool sends to apply it.
 
-## What a baseline does and does not do
+## What a blueprint does and does not do
 
-- A baseline holds only **settings that fit any tenant**. Things that belong to one customer are never part of a baseline. They go in a customer file (see [Customers/README.md](../Customers/README.md)): device groups and tags, directory services accounts, Defender RBAC roles, managed domains, IP address ranges, priority accounts and email values. A customer file can also override baseline values for that customer. While a customer is chosen on the Customer Settings page, the Apply Baselines page uses those overrides.
+- A blueprint holds only **settings that fit any tenant**. Things that belong to one customer are never part of a blueprint. They go in a customer file (see [Customers/README.md](../Customers/README.md)): device groups and tags, directory services accounts, Defender RBAC roles, managed domains, IP address ranges, priority accounts and email values. A customer file can also override blueprint values for that customer. While a customer is chosen on the Customer Settings page, the Apply Blueprints page uses those overrides.
 - Nothing is changed until you tick a setting, click **Apply Selected Settings** and confirm. The confirmation shows the tenant, every change, and a warning for the settings with a large effect.
 - Before writing, the tool reads the tenant again. It then writes only the ticked settings that still differ, checks the tenant in the same call as every read and write, and reads everything back to verify. A setting the tenant refuses is shown as *Not applied*.
 - If the Defender portal sign-in and the Exchange sign-in belong to different tenants, the tool refuses to apply.
 - The tool **never changes an existing email policy**. A policy is only created when it is missing.
-- Intune policies are not part of the menu baselines yet.
+- Intune policies are not part of the menu blueprints yet.
 
 ### Status of a setting after *Read Tenant and Compare*
 
 | Status | Meaning |
 | --- | --- |
-| Matches the baseline | Nothing to do. |
-| Differs from the baseline | The tool can apply the baseline value. |
-| Missing: '...' is created | An email policy with the baseline's name does not exist yet; applying creates it. |
-| Exists with other values: change it in the portal | An email policy with the baseline's name exists but does not match Standard or Strict. The tool leaves it alone. |
+| Matches the blueprint | Nothing to do. |
+| Differs from the blueprint | The tool can apply the blueprint value. |
+| Missing: '...' is created | An email policy with the blueprint's name does not exist yet; applying creates it. |
+| Exists with other values: change it in the portal | An email policy with the blueprint's name exists but does not match Standard or Strict. The tool leaves it alone. |
 | Not read, Not available, Cannot be set | The setting cannot be compared or applied here. The usual causes are a sign-in that is not connected, a missing licence, or a setting this tenant does not offer. The reason is shown. |
 
 ## Defender Portal (`DefenderPortal.json`)
 
 Sign-in needed: **Defender Sign-in**.
 
-| Setting | Baseline | What it does |
+| Setting | Blueprint | What it does |
 | --- | --- | --- |
 | Preview features: Defender XDR and Defender for Identity (`PreviewFeatures/XdrAndMdi`) | On | New Defender XDR and Defender for Identity capabilities appear as soon as Microsoft releases them in preview. |
 | Preview features: Defender for Endpoint (`PreviewFeatures/Mde`) | On | The same for Defender for Endpoint. This is the same portal setting as *Preview features* under Endpoints advanced features. |
@@ -41,7 +41,7 @@ Sign-in needed: **Defender Sign-in**.
 
 Sign-in needed: **Defender Sign-in**. These are the Defender for Endpoint *Advanced features* (Settings > Endpoints > Advanced features).
 
-| Setting | Baseline | What it does |
+| Setting | Blueprint | What it does |
 | --- | --- | --- |
 | EDR in block mode (`EnableEDRInBlockMode`) | On | Defender blocks malicious behaviour found by EDR, also when another antivirus product is the primary one. |
 | Automatically resolve alerts (`AutomaticallyResolveAlerts`) | On | Alerts are closed when automated investigation finds nothing or remediates everything. |
@@ -50,7 +50,7 @@ Sign-in needed: **Defender Sign-in**. These are the Defender for Endpoint *Advan
 | Custom network indicators (`CustomNetworkIndicators`) | On | Required for IP, URL and domain indicators, and for blocking unsanctioned cloud apps. |
 | Tamper protection (`TamperProtection`) | On | Stops attackers and local administrators from switching off Defender protection. |
 | Show user details (`ShowUserDetails`) | On | Shows Entra ID user details in the portal during investigations. |
-| Microsoft Defender for Cloud Apps (`MicrosoftDefenderForCloudApps`) | On | Sends endpoint signals to Defender for Cloud Apps for cloud discovery without a proxy. Needed for *Enforce app access* in the Cloud Apps baseline. |
+| Microsoft Defender for Cloud Apps (`MicrosoftDefenderForCloudApps`) | On | Sends endpoint signals to Defender for Cloud Apps for cloud discovery without a proxy. Needed for *Enforce app access* in the Cloud Apps blueprint. |
 | Web content filtering (`WebContentFiltering`) | On | Enables web content filtering policies and web activity reports. |
 | Device discovery (`DeviceDiscovery`) | On | Finds unmanaged devices on the network so they can be onboarded or assessed. |
 | Download quarantined files (`DownloadQuarantinedFiles`) | On | Quarantined files stay available for analysis. |
@@ -73,7 +73,7 @@ The **Advanced Settings** and **Compare and Apply** pages under Endpoints use th
 
 Sign-in needed: **Defender Sign-in**. These are Defender for Identity settings (Settings > Identities).
 
-| Setting | Baseline | What it does |
+| Setting | Blueprint | What it does |
 | --- | --- | --- |
 | Automatic Windows auditing configuration (`MdiFeatures/IsAutoWindowsAuditingEnabled`) | On | Defender for Identity configures the Windows event auditing it needs on the servers that have a sensor. Missing auditing is a common cause of health issues and missed detections. |
 | Automatic sensor v3.x activation (`MdiFeatures/IsAutoActivationEnabled`) | On | Every eligible server onboarded to Defender for Endpoint is activated with the Defender for Identity sensor v3.x, starting within about an hour. |
@@ -91,7 +91,7 @@ Sign-in needed: **Defender Sign-in**. These are Defender for Identity settings (
 
 Sign-in needed: **Defender Sign-in**. These are Defender for Cloud Apps settings (Settings > Cloud apps).
 
-| Setting | Baseline | What it does |
+| Setting | Blueprint | What it does |
 | --- | --- | --- |
 | File monitoring (`MdaSettings/FileMonitoring`) | On | Defender for Cloud Apps scans the files of the connected apps. Needed for file policies and for malware detection on files. |
 | Enforce app access (`MdaSettings/EnforceAppAccess`) | On | Apps marked *Unsanctioned* are blocked on devices onboarded to Defender for Endpoint. |
@@ -100,7 +100,7 @@ Sign-in needed: **Defender Sign-in**. These are Defender for Cloud Apps settings
 
 **Impact:**
 - **Before applying Enforce app access, check which apps are marked Unsanctioned**: users lose access to them on their devices. The confirmation warns about it.
-- Enforce app access needs Defender for Endpoint, the *Microsoft Defender for Cloud Apps* advanced feature (Endpoints baseline), and network protection in block mode on the devices.
+- Enforce app access needs Defender for Endpoint, the *Microsoft Defender for Cloud Apps* advanced feature (Endpoints blueprint), and network protection in block mode on the devices.
 - Without the Defender for Endpoint licence, the setting is shown as *Cannot be set*.
 - User enrichment: users from Cloud Discovery logs uploaded **before** it was turned on can show up twice.
 - Microsoft 365 components:
@@ -120,7 +120,9 @@ Sign-ins needed: **Exchange Sign-in**, and **Defender Sign-in** for MDO automati
 
 ### Threat policies
 
-| Setting | Baseline | What it does |
+The policies keep their names, such as *Baseline anti-phishing*, which they had before baselines were renamed to blueprints. Tenants that already have these policies are then recognised, and no second policy is created.
+
+| Setting | Blueprint | What it does |
 | --- | --- | --- |
 | Anti-phishing (`MdoPolicies/AntiPhishing`) | Standard | Policy *Baseline anti-phishing*: spoof intelligence, DMARC handling, safety tips. With Defender for Office 365 it adds impersonation protection for your own domains and mailbox intelligence. |
 | Anti-spam (`MdoPolicies/AntiSpam`) | Standard | Policy *Baseline anti-spam*: spam, bulk and phishing actions, quarantine policies, bulk threshold 6, zero-hour auto purge. Also the outbound policy *Baseline anti-spam - outbound*: sending limits (500 external and 1,000 internal recipients per hour, 1,000 per day), a user who exceeds them is blocked, and automatic forwarding to external addresses is blocked. |
@@ -139,7 +141,7 @@ Sign-ins needed: **Exchange Sign-in**, and **Defender Sign-in** for MDO automati
 
 ### Other email settings
 
-| Setting | Baseline | What it does |
+| Setting | Blueprint | What it does |
 | --- | --- | --- |
 | Safe Attachments for SharePoint, OneDrive and Teams (`MdoTenant/SafeAttachmentsForSpoTeamsOdb`) | On | Files in SharePoint, OneDrive and Teams are checked by Safe Attachments too. Applies to the whole tenant. |
 | Priority account protection (`MdoTenant/PriorityAccountProtection`) | On | Extra protection and reporting for the users tagged as priority accounts. Which users are tagged is managed on the Priority Accounts page. |
@@ -163,17 +165,17 @@ Sign-ins needed: **Exchange Sign-in**, and **Defender Sign-in** for MDO automati
   - `Set-ReportSubmissionPolicy -ReportChatMessageEnabled`
 - MDO automation: the portal API `apiproxy/di/Save/AirConfiguration`, with the whole configuration read fresh in the same call, as recorded from the portal.
 
-## Changing a baseline
+## Changing a blueprint
 
-- Edit a value or reason in the JSON file, then click **Reload** on the Apply Baselines page.
-- Remove a line to leave that setting out of the baseline.
+- Edit a value or reason in the JSON file, then click **Reload** on the Apply Blueprints page.
+- Remove a line to leave that setting out of the blueprint.
 - For one customer, copy the file, change the copy and load it with **Other File...**.
 - The tool checks a file when it loads it and lists every problem: an unknown area or setting, a wrong value type, a duplicate, or an area that belongs to another menu.
 
 ```json
 {
   "menu": "Identities",
-  "name": "Identities baseline",
+  "name": "Identities blueprint",
   "version": "1.0",
   "description": "Defender for Identity settings for a new customer tenant.",
   "settings": [

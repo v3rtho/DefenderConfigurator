@@ -1,8 +1,8 @@
 {
   "menu": "EmailAndCollaboration",
-  "name": "Email and collaboration baseline",
+  "name": "Email and collaboration blueprint",
   "version": "1.0",
-  "description": "Defender for Office 365 settings for a new customer tenant, with Microsoft's recommended values. Threat policies are created with the name of their page (for example 'Baseline anti-phishing') for all accepted domains. User tags and priority accounts are not part of a baseline: they differ per customer.",
+  "description": "Defender for Office 365 settings for a new customer tenant, with Microsoft's recommended values. Threat policies are created with the name of their page (for example 'Baseline anti-phishing') for all accepted domains. User tags and priority accounts are not part of a blueprint: they differ per customer.",
   "settings": [
     { "area": "MdoPolicies", "name": "AntiPhishing", "value": "Standard", "reason": "Spoof and impersonation protection with Microsoft's Standard values." },
     { "area": "MdoPolicies", "name": "AntiSpam", "value": "Standard", "reason": "Inbound spam actions, quarantine policies and bulk threshold with Microsoft's Standard values, plus outbound sending limits and blocked automatic forwarding." },

@@ -1,11 +1,11 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Defender Configurator: sets a baseline on a new customer tenant: Defender portal settings and Intune Defender policies.
+    Defender Configurator: sets a blueprint on a new customer tenant: Defender portal settings and Intune Defender policies.
 
 .DESCRIPTION
     Built for onboarding new customer tenants. The tool signs in to the Defender portal, reads the tenant settings,
-    shows them next to a baseline (a JSON file), applies the settings you select and writes a before/after report.
+    shows them next to a blueprint (a JSON file), applies the settings you select and writes a before/after report.
 
     It uses the community module XDRInternals, which talks to the internal APIs of the Defender portal.
     Those APIs are not documented or supported by Microsoft and can change without notice.
@@ -16,9 +16,9 @@
     The Email and Collaboration pages create anti-phishing, anti-spam, anti-malware, Safe Attachments and Safe Links
     policies with Microsoft's Standard or Strict values, through the Exchange Online PowerShell module.
 
-.PARAMETER BaselinePath
-    Baseline file to load at start on the Advanced Settings page. Default: Baseline\Endpoints.json next to this script.
-    The Apply Baselines page uses one file per menu from the Baseline folder.
+.PARAMETER BlueprintPath
+    Blueprint file to load at start on the Advanced Settings page. Default: Blueprint\Endpoints.json next to this script.
+    The Apply Blueprints page uses one file per menu from the Blueprint folder.
 
 .PARAMETER ModulePath
     Path of an XDRInternals module manifest (.psd1) to use instead of the installed, pinned version.
@@ -32,7 +32,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$BaselinePath,
+    [Alias('BaselinePath')][string]$BlueprintPath,
     [string]$ModulePath,
     [string]$ExoModulePath
 )
@@ -476,6 +476,28 @@ $script:MdoSettingsXaml = @'
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="MenuSectionButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#8FA0B8"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="20,12,10,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="White"/></Trigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="MenuButtonActive" TargetType="Button" BasedOn="{StaticResource MenuButton}">
             <Setter Property="Background" Value="#24385A"/>
             <Setter Property="BorderBrush" Value="#4CA3FF"/>
@@ -601,9 +623,9 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuAuth" Content="&#x1F511;  Graph Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Microsoft Graph for the Intune pages and the Defender RBAC page"/>
                     <Button Name="btnMenuExo" Content="&#x1F511;  Exchange Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Exchange Online for the email protection pages"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
-                    <TextBlock Text="BASELINES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuBaselines" Content="&#x1F4CB;  Apply Baselines" Style="{StaticResource MenuButton}" ToolTip="Compare the tenant with the baseline file of a menu and apply its settings"/>
-                    <Button Name="btnMenuCustomer" Content="&#x1F465;  Customer Settings" Style="{StaticResource MenuButton}" ToolTip="Apply the settings of one customer from its customer file, and choose the customer whose baseline overrides are used"/>
+                    <TextBlock Text="BLUEPRINTS" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
+                    <Button Name="btnMenuBaselines" Content="&#x1F4CB;  Apply Blueprints" Style="{StaticResource MenuButton}" ToolTip="Compare the tenant with the blueprint file of a menu and apply its settings"/>
+                    <Button Name="btnMenuCustomer" Content="&#x1F465;  Customer Settings" Style="{StaticResource MenuButton}" ToolTip="Apply the settings of one customer from its customer file, and choose the customer whose blueprint overrides are used"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="DEFENDER PORTAL" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuTenant" Content="&#x1F3E2;  Tenant Overview" Style="{StaticResource MenuButton}"/>
@@ -611,7 +633,7 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuRbac" Content="&#x1F6E1;  Defender RBAC" Style="{StaticResource MenuButton}" ToolTip="Create Defender XDR unified RBAC roles and assign them to groups"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="ENDPOINTS" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuBaseline" Content="&#x1F4C4;  Advanced Settings" ToolTip="The baseline file with the settings to compare with the tenant" Style="{StaticResource MenuButton}"/>
+                    <Button Name="btnMenuBaseline" Content="&#x1F4C4;  Advanced Settings" ToolTip="The blueprint file with the settings to compare with the tenant" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuCompare" Content="&#x2696;  Compare and Apply" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
                     <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
@@ -724,17 +746,17 @@ $($script:MdoMenuXaml)
                     </StackPanel>
                 </ScrollViewer>
 
-                <!-- Page: Baselines per menu -->
+                <!-- Page: Blueprints per menu -->
                 <Grid Name="panelBaselines" Visibility="Collapsed" Margin="10">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Every menu has its own baseline: a JSON file in the Baseline folder next to the tool, with the value each setting should have and the reason for it. A baseline holds only settings that fit any tenant; device groups, accounts, IP ranges and other things of one customer stay on their own pages. Choose a menu, read the tenant, tick the settings to change and apply them."/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Every menu has its own blueprint: a JSON file in the Blueprint folder next to the tool, with the value each setting should have and the reason for it. A blueprint holds only settings that fit any tenant; device groups, accounts, IP ranges and other things of one customer stay on their own pages. Choose a menu, read the tenant, tick the settings to change and apply them."/>
                             <DockPanel>
-                                <Label DockPanel.Dock="Left" Content="Baseline of the menu:" Style="{StaticResource HeaderLabel}" Width="170"/>
+                                <Label DockPanel.Dock="Left" Content="Blueprint of the menu:" Style="{StaticResource HeaderLabel}" Width="170"/>
                                 <ComboBox DockPanel.Dock="Left" Name="cmbBlMenu" Width="240" Margin="0,5,0,0" Padding="6,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
                                 <WrapPanel Margin="6,0,0,0">
-                                    <Button Name="btnBlBrowse" Content="Other File..." Style="{StaticResource ActionButton}" ToolTip="Use another baseline file for this menu, for example a copy for one customer"/>
+                                    <Button Name="btnBlBrowse" Content="Other File..." Style="{StaticResource ActionButton}" ToolTip="Use another blueprint file for this menu, for example a copy for one customer"/>
                                     <Button Name="btnBlReload" Content="Reload" Style="{StaticResource ActionButton}"/>
                                     <Button Name="btnBlEdit" Content="Open in Editor" Style="{StaticResource ActionButton}"/>
                                     <Button Name="btnBlFolder" Content="Open Folder" Style="{StaticResource ActionButton}"/>
@@ -762,7 +784,7 @@ $($script:MdoMenuXaml)
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="150" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="2*" MinWidth="230" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Baseline" Binding="{Binding Baseline}" Width="155" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Blueprint" Binding="{Binding Baseline}" Width="155" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Tenant" Binding="{Binding Current}" Width="155" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="230" IsReadOnly="True">
                                     <DataGridTextColumn.ElementStyle>
@@ -798,7 +820,7 @@ $($script:MdoMenuXaml)
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="A customer file holds what only this customer gets: device groups and tags, Defender for Identity accounts, Defender roles, managed domains, IP ranges and email settings, and the baseline values this customer wants differently. Make one from the template per customer. Apply only adds what is missing: nothing in the tenant is removed. The chosen customer's overrides are also used on the Apply Baselines page."/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="A customer file holds what only this customer gets: device groups and tags, Defender for Identity accounts, Defender roles, managed domains, IP ranges and email settings, and the blueprint values this customer wants differently. Make one from the template per customer. Apply only adds what is missing: nothing in the tenant is removed. The chosen customer's overrides are also used on the Apply Blueprints page."/>
                             <DockPanel>
                                 <Label DockPanel.Dock="Left" Content="Customer:" Style="{StaticResource HeaderLabel}" Width="170"/>
                                 <ComboBox DockPanel.Dock="Left" Name="cmbCustomer" Width="240" Margin="0,5,0,0" Padding="6,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
@@ -862,13 +884,13 @@ $($script:MdoMenuXaml)
                     </Border>
                 </Grid>
 
-                <!-- Page: Baseline -->
+                <!-- Page: Blueprint -->
                 <Grid Name="panelBaseline" Visibility="Collapsed" Margin="10">
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
                         <StackPanel>
-                            <Label Content="Baseline file" Style="{StaticResource SectionTitle}"/>
-                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="The baseline is a JSON file with the value each setting should have and the reason for it. Keep one file per customer type, or change a copy for a customer with special needs."/>
+                            <Label Content="Blueprint file" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="The blueprint is a JSON file with the value each setting should have and the reason for it. Keep one file per customer type, or change a copy for a customer with special needs."/>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Name="btnBaselineEdit" Content="Open in Editor" Style="{StaticResource ActionButton}" Margin="6,0,0,0"/>
                                 <Button DockPanel.Dock="Right" Name="btnBaselineReload" Content="Reload" Style="{StaticResource ActionButton}" Margin="6,0,0,0"/>
@@ -883,7 +905,7 @@ $($script:MdoMenuXaml)
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="150"/>
                                 <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="2*" MinWidth="250"/>
-                                <DataGridTextColumn Header="Baseline value" Binding="{Binding Value}" Width="110"/>
+                                <DataGridTextColumn Header="Blueprint value" Binding="{Binding Value}" Width="110"/>
                                 <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="3*"/>
                             </DataGrid.Columns>
                         </DataGrid>
@@ -900,7 +922,7 @@ $($script:MdoMenuXaml)
                                 <Button Name="btnSelectDiff" Content="Select All Differences" Style="{StaticResource ActionButton}" Width="190" IsEnabled="False"/>
                                 <Button Name="btnSelectNone" Content="Select None" Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
                             </WrapPanel>
-                            <TextBlock Name="txtCompareSummary" Margin="0,8,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant, then read its settings to compare them with the baseline."/>
+                            <TextBlock Name="txtCompareSummary" Margin="0,8,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant, then read its settings to compare them with the blueprint."/>
                         </StackPanel>
                     </Border>
                     <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
@@ -915,7 +937,7 @@ $($script:MdoMenuXaml)
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="130" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="2*" MinWidth="250" IsReadOnly="True"/>
-                                <DataGridTextColumn Header="Baseline" Binding="{Binding Baseline}" Width="80" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Blueprint" Binding="{Binding Baseline}" Width="80" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Tenant" Binding="{Binding Current}" Width="100" IsReadOnly="True"/>
                                 <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="190" IsReadOnly="True">
                                     <DataGridTextColumn.ElementStyle>
@@ -937,7 +959,7 @@ $($script:MdoMenuXaml)
                     </Border>
                     <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Name="btnSaveAsBaseline" Content="Save Tenant as Baseline..." Style="{StaticResource ActionButton}" Width="210" IsEnabled="False" ToolTip="Write the current settings of this tenant to a new baseline file"/>
+                            <Button DockPanel.Dock="Right" Name="btnSaveAsBaseline" Content="Save Tenant as Blueprint..." Style="{StaticResource ActionButton}" Width="210" IsEnabled="False" ToolTip="Write the current settings of this tenant to a new blueprint file"/>
                             <Button DockPanel.Dock="Right" Name="btnReport" Content="Save Report..." Style="{StaticResource ActionButton}" Width="150" IsEnabled="False"/>
                             <Button DockPanel.Dock="Left" Name="btnApply" Content="Apply Selected Settings" Style="{StaticResource PrimaryButton}" Width="210" IsEnabled="False"/>
                             <TextBlock Name="txtApplyInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Nothing is changed until you click Apply and confirm."/>
@@ -972,7 +994,7 @@ $($script:MdoMenuXaml)
                         <Border Style="{StaticResource SectionBorder}">
                             <StackPanel>
                                 <Label Content="Preview features" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Preview features give this tenant early access to new Defender capabilities. Read the current state, choose a change per workload and apply it. 'No change' leaves a workload as it is. The Endpoint setting is the same portal setting as 'Preview Features' in the baseline."/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Preview features give this tenant early access to new Defender capabilities. Read the current state, choose a change per workload and apply it. 'No change' leaves a workload as it is. The Endpoint setting is the same portal setting as 'Preview Features' in the blueprint."/>
                                 <WrapPanel Margin="-5,0,0,8">
                                     <Button Name="btnPreviewRead" Content="Read Current State" Style="{StaticResource PrimaryButton}" Width="190"/>
                                 </WrapPanel>
@@ -2039,7 +2061,7 @@ $Form = [Windows.Markup.XamlReader]::Load($reader)
 $xaml.SelectNodes("//*[@Name]") | ForEach-Object { Set-Variable -Name ($_.Name) -Value $Form.FindName($_.Name) }
 
 # ==================== SETTINGS THE TOOL KNOWS ====================
-# Names as XDRInternals uses them. A baseline may only contain these, so a typing error is caught when the file is loaded.
+# Names as XDRInternals uses them. A blueprint may only contain these, so a typing error is caught when the file is loaded.
 $script:KnownSettings = @{
     AdvancedFeatures = @(
         'EnableEDRInBlockMode', 'EnableMicrosoftDefenderAntivirusInAuditMode', 'DeviceDiscovery', 'HidePotentialDuplicateDeviceRecords',
@@ -2056,7 +2078,7 @@ $script:KnownSettings = @{
 $script:AreaNames = @{ AdvancedFeatures = 'Advanced features'; PreviewFeatures = 'Preview features' }
 $script:PreviewNames = @{ XdrAndMdi = 'Defender XDR and Defender for Identity'; Mde = 'Defender for Endpoint'; Mda = 'Defender for Cloud Apps' }
 
-$script:Baseline   = $null     # the loaded baseline
+$script:Baseline   = $null     # the loaded blueprint
 $script:Connection = $null     # @{ UserName; TenantId } while connected
 $script:State      = $null     # what was last read from the tenant
 $script:LastApply  = $null     # what the last Apply did (for the report)
@@ -2077,12 +2099,12 @@ function Format-SettingValue {
 }
 
 # ==================== BASELINE FILE ====================
-# Reads and checks a baseline file. Throws with a message that names every problem found.
+# Reads and checks a blueprint file. Throws with a message that names every problem found.
 function Import-Baseline {
     param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The baseline file '$Path' does not exist." }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The blueprint file '$Path' does not exist." }
     try { $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop }
-    catch { throw "The baseline file is not valid JSON: $($_.Exception.Message)" }
+    catch { throw "The blueprint file is not valid JSON: $($_.Exception.Message)" }
 
     $problems = @()
     $settings = @()
@@ -2105,7 +2127,7 @@ function Import-Baseline {
     if ($seen.ContainsKey('AdvancedFeatures|PreviewFeatures') -and $seen.ContainsKey('PreviewFeatures|Mde')) {
         $problems += "'PreviewFeatures' (AdvancedFeatures) and 'Mde' (PreviewFeatures) are the same portal setting. Keep only one of them."
     }
-    if ($problems.Count) { throw "The baseline file has $($problems.Count) problem(s):`n - " + ($problems -join "`n - ") }
+    if ($problems.Count) { throw "The blueprint file has $($problems.Count) problem(s):`n - " + ($problems -join "`n - ") }
     return [PSCustomObject]@{
         Name = $(if ($json.name) { "$($json.name)" } else { [IO.Path]::GetFileNameWithoutExtension($Path) })
         Version = "$($json.version)"; Description = "$($json.description)"; Path = (Resolve-Path -LiteralPath $Path).Path; Settings = $settings
@@ -2126,8 +2148,8 @@ function Compare-Baseline {
         else {
             $row.Current = $State.Values[$key]
             if ($row.Current -isnot [bool])            { $row.State = 'Unavailable'; $row.Status = "Cannot be set ($(Format-SettingValue $row.Current))" }
-            elseif ($row.Current -eq $setting.Value)   { $row.State = 'Match';   $row.Status = 'Matches the baseline' }
-            else                                       { $row.State = 'Differs'; $row.Status = 'Differs from the baseline' }
+            elseif ($row.Current -eq $setting.Value)   { $row.State = 'Match';   $row.Status = 'Matches the blueprint' }
+            else                                       { $row.State = 'Differs'; $row.Status = 'Differs from the blueprint' }
         }
         [PSCustomObject]$row
     }
@@ -2178,7 +2200,7 @@ function Restart-WithoutElevation {
     if (-not $PSCommandPath) { throw 'The tool was not started from its .ps1 file, so it cannot restart itself. Start it from a PowerShell window that does not run as administrator.' }
     $hostExe = (Get-Process -Id $PID).Path
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', "`"$PSCommandPath`"")
-    if ($BaselinePath) { $arguments += @('-BaselinePath', "`"$BaselinePath`"") }
+    if ($BlueprintPath) { $arguments += @('-BlueprintPath', "`"$BlueprintPath`"") }
     if ($ModulePath)   { $arguments += @('-ModulePath', "`"$ModulePath`"") }
     if ($ExoModulePath) { $arguments += @('-ExoModulePath', "`"$ExoModulePath`"") }
     $launcher = Join-Path ([IO.Path]::GetTempPath()) "DefenderConfigurator-restart-$PID.cmd"
@@ -2463,6 +2485,43 @@ function Switch-Panel {
     $panels[$Name].Visibility = 'Visible'
     $menuButtons[$Name].Style = $Form.FindResource('MenuButtonActive')
     $lblPageTitle.Content = $pageTitles[$Name]
+    Open-MenuSectionOf $menuButtons[$Name]    # the section of the page shown is always open
+}
+
+# ---------- expandable menu sections ----------
+# Every section title in the menu becomes a header that opens or closes its pages. The XAML keeps the flat list
+# (title, buttons, separator); here each title and the buttons after it are moved into a header and a panel.
+$script:MenuSections = [System.Collections.Generic.List[object]]::new()
+function Set-MenuSection {
+    param($Section, [bool]$Open)
+    $Section.Open = $Open
+    $Section.Body.Visibility = if ($Open) { 'Visible' } else { 'Collapsed' }
+    $Section.Header.Content = "$(if ($Open) { [char]0x25BE } else { [char]0x25B8 })  $($Section.Title)"
+}
+function Open-MenuSectionOf($Button) {
+    foreach ($section in $script:MenuSections) { if ($section.Body.Children.Contains($Button) -and -not $section.Open) { Set-MenuSection $section $true } }
+}
+function Initialize-MenuSections {
+    $items = @($navPanel.Children)
+    $navPanel.Children.Clear()
+    $section = $null
+    foreach ($child in $items) {
+        if ($child -is [System.Windows.Controls.TextBlock]) {
+            $header = New-Object System.Windows.Controls.Button
+            $header.Style = $Form.FindResource('MenuSectionButton')
+            $header.ToolTip = 'Open or close this section'
+            $body = New-Object System.Windows.Controls.StackPanel
+            $section = @{ Title = "$($child.Text)"; Header = $header; Body = $body; Open = $true }
+            $header.Tag = $section
+            $header.Add_Click({ param($src, $e) Set-MenuSection $src.Tag (-not $src.Tag.Open) })
+            [void]$navPanel.Children.Add($header); [void]$navPanel.Children.Add($body)
+            $script:MenuSections.Add($section)
+        }
+        elseif ($section -and $child -is [System.Windows.Controls.Button]) { [void]$section.Body.Children.Add($child) }
+        else { [void]$navPanel.Children.Add($child); $section = $null }    # separators stay between the sections
+    }
+    # start with only the section of the first page open; a section opens by itself when one of its pages is shown
+    foreach ($s in $script:MenuSections) { Set-MenuSection $s ($s.Body.Children.Contains($btnMenuConnect)) }
 }
 $btnMenuConnect.Add_Click({ Switch-Panel 'Connect' })
 $btnMenuBaseline.Add_Click({ Switch-Panel 'Baseline' })
@@ -2493,7 +2552,7 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
 # the four email settings pages
 foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'),
                        @('MdaOverview', 'Cloud Apps: Overview'), @('MdaConnectors', 'Cloud Apps: App Connectors'), @('MdaMde', 'Cloud Apps: Defender for Endpoint Integration'),
-                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Baselines per Menu'), @('Customer', 'Customer Settings'))) {
+                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Blueprints per Menu'), @('Customer', 'Customer Settings'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -2501,6 +2560,7 @@ foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTea
     $menuButtons[$page[0]].Add_Click({ param($src, $e) Switch-Panel $src.Tag })
 }
 $btnCancel.Add_Click({ $script:CancelRequested = $true })
+Initialize-MenuSections
 
 function Update-ModuleStatus {
     $lblModuleRequired.Content = "XDRInternals $PinnedModuleVersion"
@@ -2542,14 +2602,14 @@ function Clear-TenantData {
     $dgWorkloads.ItemsSource = $null
     $dgDeviceGroups.ItemsSource = $null
     foreach ($button in $btnSelectDiff, $btnSelectNone, $btnApply, $btnReport, $btnSaveAsBaseline) { $button.IsEnabled = $false }
-    $txtCompareSummary.Text = 'Connect to a tenant, then read its settings to compare them with the baseline.'
+    $txtCompareSummary.Text = 'Connect to a tenant, then read its settings to compare them with the blueprint.'
     $txtApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
     Clear-SettingsPages    # Preview Features, Device Groups, Device Tags, MDI Action Account
 }
 
 function Show-Baseline {
     $baseline = $script:Baseline
-    if (-not $baseline) { $dgBaseline.ItemsSource = $null; $txtBaselineInfo.Text = 'No baseline is loaded.'; return }
+    if (-not $baseline) { $dgBaseline.ItemsSource = $null; $txtBaselineInfo.Text = 'No blueprint is loaded.'; return }
     $txtBaselinePath.Text = $baseline.Path
     $txtBaselineInfo.Foreground = '#111827'
     $version =if ($baseline.Version) { "  (version $($baseline.Version))" } else { '' }
@@ -2561,12 +2621,12 @@ function Show-Baseline {
 
 function Set-BaselineFile {
     param([string]$Path)
-    $script:Baseline = Import-Baseline $Path    # throws when the file is not usable; the previous baseline then stays loaded
+    $script:Baseline = Import-Baseline $Path    # throws when the file is not usable; the previous blueprint then stays loaded
     Show-Baseline
-    if ($script:State) { Show-Comparison }      # the comparison on screen must match the loaded baseline
+    if ($script:State) { Show-Comparison }      # the comparison on screen must match the loaded blueprint
 }
 
-# Fills the Compare grid from the loaded baseline and the last tenant read. $Results: optional 'Area|Name' -> outcome of the last Apply
+# Fills the Compare grid from the loaded blueprint and the last tenant read. $Results: optional 'Area|Name' -> outcome of the last Apply
 function Show-Comparison {
     param([hashtable]$Results = @{})
     $rows = @(Compare-Baseline $script:Baseline $script:State)
@@ -2593,7 +2653,7 @@ function Show-Comparison {
 
     $differs = @($rows | Where-Object { $_.State -eq 'Differs' }).Count
     $unavailable = @($rows | Where-Object { $_.State -eq 'Unavailable' }).Count
-    $summary = "$(@($rows | Where-Object { $_.State -eq 'Match' }).Count) of $($rows.Count) settings match the baseline '$($script:Baseline.Name)', $differs differ"
+    $summary = "$(@($rows | Where-Object { $_.State -eq 'Match' }).Count) of $($rows.Count) settings match the blueprint '$($script:Baseline.Name)', $differs differ"
     if ($unavailable) { $summary += ", $unavailable cannot be set in this tenant" }
     $summary += ".  Read at $($script:State.ReadAt.ToString('HH:mm:ss'))."
     if ($script:State.Warnings.Count) { $summary += "  Some information could not be read: $($script:State.Warnings -join '; ')" }
@@ -2638,10 +2698,10 @@ function New-ReportHtml {
     [void]$body.Append('<section class="card"><h2>Summary</h2><table class="meta"><tbody>')
     $facts = [ordered]@{
         'Tenant ID' = $State.TenantId; 'Signed in as' = $State.UserName; 'Tenant read at' = $State.ReadAt.ToString('yyyy-MM-dd HH:mm')
-        'Baseline' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; 'Baseline file' = $Baseline.Path
-        'Settings in the baseline' = $rows.Count
-        'Match the baseline' = @($rows | Where-Object { $_.State -eq 'Match' }).Count
-        'Differ from the baseline' = @($rows | Where-Object { $_.State -eq 'Differs' }).Count
+        'Blueprint' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; 'Blueprint file' = $Baseline.Path
+        'Settings in the blueprint' = $rows.Count
+        'Match the blueprint' = @($rows | Where-Object { $_.State -eq 'Match' }).Count
+        'Differ from the blueprint' = @($rows | Where-Object { $_.State -eq 'Differs' }).Count
         'Cannot be set in this tenant' = @($rows | Where-Object { $_.State -eq 'Unavailable' }).Count
     }
     foreach ($key in $facts.Keys) { [void]$body.Append("<tr><td>$(& $h $key)</td><td>$(& $h $facts[$key])</td></tr>") }
@@ -2659,7 +2719,7 @@ function New-ReportHtml {
         [void]$body.Append('</section>')
     }
 
-    [void]$body.Append('<section class="card"><h2>Baseline compared with the tenant</h2><table><thead><tr><th>Area</th><th>Setting</th><th>Baseline</th><th>Tenant</th><th>Status</th><th style="width:36%">Reason</th></tr></thead><tbody>')
+    [void]$body.Append('<section class="card"><h2>Blueprint compared with the tenant</h2><table><thead><tr><th>Area</th><th>Setting</th><th>Blueprint</th><th>Tenant</th><th>Status</th><th style="width:36%">Reason</th></tr></thead><tbody>')
     foreach ($row in $rows) {
         $status = switch ($row.State) { 'Match' { & $pill 'good' 'Matches' } 'Differs' { & $pill 'bad' 'Differs' } default { & $pill 'warn' $row.Status } }
         $current = if ($null -eq $row.Current) { '-' } else { Format-SettingValue $row.Current }
@@ -2667,11 +2727,11 @@ function New-ReportHtml {
     }
     [void]$body.Append('</tbody></table></section>')
 
-    # settings of the tenant that the baseline does not mention, so the report is a complete record
+    # settings of the tenant that the blueprint does not mention, so the report is a complete record
     $inBaseline = @($Baseline.Settings | ForEach-Object { "$($_.Area)|$($_.Name)" })
     $others = @($State.Values.Keys | Where-Object { $inBaseline -notcontains $_ } | Sort-Object)
     if ($others.Count) {
-        [void]$body.Append('<section class="card"><h2>Other tenant settings</h2><p class="sub">Not part of the baseline; shown for the record.</p><table><thead><tr><th>Area</th><th>Setting</th><th>Tenant</th></tr></thead><tbody>')
+        [void]$body.Append('<section class="card"><h2>Other tenant settings</h2><p class="sub">Not part of the blueprint; shown for the record.</p><table><thead><tr><th>Area</th><th>Setting</th><th>Tenant</th></tr></thead><tbody>')
         foreach ($key in $others) { $area, $name = $key -split '\|', 2; [void]$body.Append("<tr><td>$(& $h $script:AreaNames[$area])</td><td>$(& $h (Get-SettingDisplayName $area $name))</td><td>$(& $h (Format-SettingValue $State.Values[$key]))</td></tr>") }
         [void]$body.Append('</tbody></table></section>')
     }
@@ -2692,7 +2752,7 @@ function New-ReportHtml {
     return @"
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Defender baseline report - $(& $h $State.TenantId)</title>
+<title>Defender blueprint report - $(& $h $State.TenantId)</title>
 <style>
   body { margin:0; font-family:"Segoe UI",Arial,sans-serif; font-size:14px; line-height:1.45; color:#111827; background:#F3F4F6; }
   header { background:#1B2A41; color:#fff; padding:28px 40px; } header h1 { margin:0 0 6px; font-size:26px; font-weight:600; } header p { margin:0; color:#C9D4E3; }
@@ -2710,7 +2770,7 @@ function New-ReportHtml {
   @media print { body { background:#fff; font-size:11px; } header { background:#fff; color:#000; padding:0 0 12px; border-bottom:2px solid #000; } header p { color:#333; } main { padding:12px 0; max-width:none; } .card { border:none; padding:0; } tr { page-break-inside:avoid; } }
 </style></head>
 <body>
-<header><h1>Defender XDR baseline report</h1><p>Tenant $(& $h $State.TenantId)  |  created $now</p></header>
+<header><h1>Defender XDR blueprint report</h1><p>Tenant $(& $h $State.TenantId)  |  created $now</p></header>
 <main>
 $($body.ToString())
 </main>
@@ -2832,36 +2892,36 @@ $btnDisconnect.Add_Click({
 
 $btnBaselineBrowse.Add_Click({
     $dialog = New-Object Microsoft.Win32.OpenFileDialog
-    $dialog.Filter = 'Baseline files (*.json)|*.json|All files (*.*)|*.*'
+    $dialog.Filter = 'Blueprint files (*.json)|*.json|All files (*.*)|*.*'
     if ($script:Baseline) { $dialog.InitialDirectory = Split-Path -Parent $script:Baseline.Path }
     if ($dialog.ShowDialog($Form)) {
-        try { Set-BaselineFile $dialog.FileName; $txtStatus.Text = "Baseline '$($script:Baseline.Name)' loaded." }
-        catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+        try { Set-BaselineFile $dialog.FileName; $txtStatus.Text = "Blueprint '$($script:Baseline.Name)' loaded." }
+        catch { Show-Message "$($_.Exception.Message)" 'Blueprint' 'Error' | Out-Null }
     }
 })
 
 $btnBaselineReload.Add_Click({
     try {
-        if (-not $txtBaselinePath.Text) { throw 'No baseline file is chosen yet.' }
+        if (-not $txtBaselinePath.Text) { throw 'No blueprint file is chosen yet.' }
         Set-BaselineFile $txtBaselinePath.Text
-        $txtStatus.Text = "Baseline '$($script:Baseline.Name)' reloaded."
+        $txtStatus.Text = "Blueprint '$($script:Baseline.Name)' reloaded."
     }
-    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+    catch { Show-Message "$($_.Exception.Message)" 'Blueprint' 'Error' | Out-Null }
 })
 
 $btnBaselineEdit.Add_Click({
     try {
-        if (-not $txtBaselinePath.Text) { throw 'No baseline file is chosen yet.' }
+        if (-not $txtBaselinePath.Text) { throw 'No blueprint file is chosen yet.' }
         Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$($txtBaselinePath.Text)`""
         $txtStatus.Text = "After saving the file, click Reload."
     }
-    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+    catch { Show-Message "$($_.Exception.Message)" 'Blueprint' 'Error' | Out-Null }
 })
 
 $btnCompare.Add_Click({
     try {
         if (-not $script:Connection) { throw 'Connect to a tenant on the Defender Sign-in page first.' }
-        if (-not $script:Baseline) { throw 'Load a baseline on the Advanced Settings page first.' }
+        if (-not $script:Baseline) { throw 'Load a blueprint on the Advanced Settings page first.' }
         Read-Tenant
         $script:LastApply = $null
         Show-Comparison
@@ -2879,14 +2939,14 @@ $btnApply.Add_Click({
         if (-not $script:Connection -or -not $script:State -or -not $script:CompareTable) { throw 'Read the tenant first.' }
         $dgCompare.CommitEdit() | Out-Null
         $selectedKeys = @($script:CompareTable.Rows | Where-Object { $_.Selected -and $_.CanApply } | ForEach-Object { "$($_.Key)" })
-        if ($selectedKeys.Count -eq 0) { throw 'Tick at least one setting that differs from the baseline.' }
+        if ($selectedKeys.Count -eq 0) { throw 'Tick at least one setting that differs from the blueprint.' }
 
-        # the values come from the baseline, never from the grid
+        # the values come from the blueprint, never from the grid
         $wanted = @($script:Baseline.Settings | Where-Object { $selectedKeys -contains "$($_.Area)|$($_.Name)" })
         $lines = @($wanted | Select-Object -First 14 | ForEach-Object { " - $(Get-SettingDisplayName $_.Area $_.Name): $(Format-SettingValue $script:State.Values["$($_.Area)|$($_.Name)"]) -> $(Format-SettingValue $_.Value)" })
         if ($wanted.Count -gt 14) { $lines += " - ... and $($wanted.Count - 14) more" }
         $question = "Change $($wanted.Count) setting(s) in this tenant?`n`nTenant: $($script:Connection.TenantId)`nSigned in as: $($script:Connection.UserName)`n`n" + ($lines -join "`n") + "`n`nThe changes take effect immediately for the whole tenant."
-        if ((Show-Message $question 'Apply Baseline' 'Warning' 'YesNo') -ne 'Yes') { return }
+        if ((Show-Message $question 'Apply Blueprint' 'Warning' 'YesNo') -ne 'Yes') { return }
 
         # read again right before writing: the tenant may have changed, and this proves the session is still on the same tenant
         Read-Tenant 'Checking the tenant before the change...'
@@ -2899,7 +2959,7 @@ $btnApply.Add_Click({
             $before[$key] = $current
             if ($setting.Area -eq 'AdvancedFeatures') { $advanced[$setting.Name] = [bool]$setting.Value } else { $preview[$setting.Name] = [bool]$setting.Value }
         }
-        if ($before.Count -eq 0) { Show-Comparison; Show-Message 'The selected settings already match the baseline; nothing was changed.' 'Apply Baseline' | Out-Null; return }
+        if ($before.Count -eq 0) { Show-Comparison; Show-Message 'The selected settings already match the blueprint; nothing was changed.' 'Apply Blueprint' | Out-Null; return }
 
         $result = Invoke-Worker -Status "Applying $($before.Count) setting(s)..." -Script $script:WorkerApply -Arguments @($advanced, $preview)
         $problems = @($result.Output | Where-Object { $_ }) + @($result.Errors)
@@ -2921,10 +2981,10 @@ $btnApply.Add_Click({
         if ($failed -or $problems.Count) {
             $text = "$ok setting(s) were applied, $failed were not.`n`nThe grid shows which ones still differ."
             if ($problems.Count) { $text += "`n`nMessages from the portal:`n" + ((@($problems | Select-Object -Unique -First 6)) -join "`n") }
-            Show-Message $text 'Apply Baseline' 'Warning' | Out-Null
-        } else { Show-Message "All $ok setting(s) were applied and verified." 'Apply Baseline' | Out-Null }
+            Show-Message $text 'Apply Blueprint' 'Warning' | Out-Null
+        } else { Show-Message "All $ok setting(s) were applied and verified." 'Apply Blueprint' | Out-Null }
     }
-    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Apply Baseline' 'Error' | Out-Null } }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Apply Blueprint' 'Error' | Out-Null } }
 })
 
 $btnReport.Add_Click({
@@ -2941,7 +3001,7 @@ $btnReport.Add_Click({
     catch { Show-Message "$($_.Exception.Message)" 'Report' 'Error' | Out-Null }
 })
 
-# The settable settings of a tenant as baseline JSON (used to turn a well-configured tenant into a baseline)
+# The settable settings of a tenant as blueprint JSON (used to turn a well-configured tenant into a blueprint)
 function ConvertTo-BaselineJson {
     param($State, [string]$Name)
     $settings = foreach ($area in 'AdvancedFeatures', 'PreviewFeatures') {
@@ -2958,14 +3018,14 @@ $btnSaveAsBaseline.Add_Click({
     try {
         if (-not $script:State) { throw 'Read the tenant first.' }
         $dialog = New-Object Microsoft.Win32.SaveFileDialog
-        $dialog.Filter = 'Baseline files (*.json)|*.json'
-        $dialog.FileName = "baseline-from-$($script:State.TenantId).json"
+        $dialog.Filter = 'Blueprint files (*.json)|*.json'
+        $dialog.FileName = "blueprint-from-$($script:State.TenantId).json"
         if ($script:Baseline) { $dialog.InitialDirectory = Split-Path -Parent $script:Baseline.Path }
         if (-not $dialog.ShowDialog($Form)) { return }
         [IO.File]::WriteAllText($dialog.FileName, (ConvertTo-BaselineJson $script:State ([IO.Path]::GetFileNameWithoutExtension($dialog.FileName))), (New-Object Text.UTF8Encoding($false)))
-        $txtStatus.Text = "Baseline saved: $($dialog.FileName)"
+        $txtStatus.Text = "Blueprint saved: $($dialog.FileName)"
     }
-    catch { Show-Message "$($_.Exception.Message)" 'Save Tenant as Baseline' 'Error' | Out-Null }
+    catch { Show-Message "$($_.Exception.Message)" 'Save Tenant as Blueprint' 'Error' | Out-Null }
 })
 
 # ==================== DEFENDER PORTAL: SEPARATE SETTINGS PAGES ====================
@@ -4482,7 +4542,7 @@ $script:ExoCommands = @('Get-AcceptedDomain', 'Get-AtpPolicyForO365', 'Set-AtpPo
     'Get-ReportSubmissionPolicy', 'Set-ReportSubmissionPolicy', 'Get-ReportSubmissionRule', 'New-ReportSubmissionRule', 'Set-ReportSubmissionRule', 'Remove-ReportSubmissionRule',
     'Get-TeamsProtectionPolicy', 'Set-TeamsProtectionPolicy', 'Get-TeamsProtectionPolicyRule', 'Get-QuarantinePolicy',
     'Get-EmailTenantSettings', 'Set-EmailTenantSettings', 'Get-User', 'Set-User', 'Get-Recipient',
-    # Customer Settings page: adds the customer's users, domains and URLs to the baseline email policies
+    # Customer Settings page: adds the customer's users, domains and URLs to the blueprint email policies
     'Set-AntiPhishPolicy', 'Set-SafeLinksPolicy', 'Set-MalwareFilterPolicy')
 
 $script:ExoGuard = @'
@@ -8244,14 +8304,14 @@ $btnRbacImport.Add_Click({
 Update-RbacConnection
 
 # ==================== BASELINES PER MENU ====================
-# One JSON file per menu in the Baseline folder next to the tool:
+# One JSON file per menu in the Blueprint folder next to the tool:
 #   { "menu": "Identities", "name": "...", "version": "1.0", "description": "...",
 #     "settings": [ { "area": "MdiFeatures", "name": "IsAutoWindowsAuditingEnabled", "value": true, "reason": "..." } ] }
-# A baseline holds only settings that fit any tenant; device groups, tags, accounts, IP ranges, RBAC roles, user tags and
-# priority accounts stay on their own pages. The Baselines page reads the tenant, compares and applies the ticked settings
+# A blueprint holds only settings that fit any tenant; device groups, tags, accounts, IP ranges, RBAC roles, user tags and
+# priority accounts stay on their own pages. The Blueprints page reads the tenant, compares and applies the ticked settings
 # with the same requests as the menu's own pages: a confirmation, a fresh read right before the change, the tenant check
 # in the same call as every read and write, and a read-back afterwards.
-$script:BaselineFolder = Join-Path $PSScriptRoot 'Baseline'
+$script:BaselineFolder = Join-Path $PSScriptRoot 'Blueprint'
 $script:BaselineMenus = [ordered]@{
     DefenderPortal        = @{ Title = 'Defender Portal';         File = 'DefenderPortal.json' }
     Endpoints             = @{ Title = 'Endpoints';               File = 'Endpoints.json' }
@@ -8260,10 +8320,10 @@ $script:BaselineMenus = [ordered]@{
     EmailAndCollaboration = @{ Title = 'Email and Collaboration'; File = 'EmailAndCollaboration.json' }
 }
 $script:BlSessionNames = @{ Xdr = 'Defender Sign-in'; Exo = 'Exchange Sign-in' }
-# baseline name -> key of the email policy page whose Standard/Strict settings it uses
+# blueprint name -> key of the email policy page whose Standard/Strict settings it uses
 $script:BlPolicyPages = [ordered]@{ AntiPhishing = 'Phish'; AntiSpam = 'Spam'; AntiMalware = 'Malware'; SafeAttachments = 'SafeAttach'; SafeLinks = 'SafeLinks' }
 
-# Areas: the settings a baseline may contain, which menu they belong to and which sign-in reads and writes them.
+# Areas: the settings a blueprint may contain, which menu they belong to and which sign-in reads and writes them.
 # Type: Bool (true/false), Text (a name such as a quarantine policy) or Level (Standard/Strict: an email policy).
 $script:BaselineAreas = [ordered]@{
     PreviewFeatures = @{ Menu = 'DefenderPortal'; Label = 'Preview features'; Session = 'Xdr'; Settings = [ordered]@{
@@ -8306,7 +8366,7 @@ foreach ($blName in $script:KnownSettings.AdvancedFeatures) { $script:BaselineAr
 $script:BlFiles = @{}        # menu -> the file chosen for it in this session
 $script:BlMenu = $null       # the menu shown
 $script:BlPath = ''          # the file of that menu
-$script:BlBaseline = $null   # the loaded baseline
+$script:BlBaseline = $null   # the loaded blueprint
 $script:BlState = $null      # what was last read from the tenant
 $script:BlTable = $null
 $script:BlLastApply = $null
@@ -8320,22 +8380,22 @@ function Resolve-BlMenu([string]$Text) {
     return $null
 }
 
-# Reads and checks a menu baseline. Throws with a message that names every problem found.
+# Reads and checks a menu blueprint. Throws with a message that names every problem found.
 function Import-MenuBaseline {
     param([string]$Path, [string]$Menu)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The baseline file '$Path' does not exist." }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The blueprint file '$Path' does not exist." }
     try { $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop }
-    catch { throw "The baseline file is not valid JSON: $($_.Exception.Message)" }
+    catch { throw "The blueprint file is not valid JSON: $($_.Exception.Message)" }
     $fileMenu = if ($json.PSObject.Properties['menu'] -and "$($json.menu)") { Resolve-BlMenu "$($json.menu)" } else { $Menu }
-    if (-not $fileMenu) { throw "The baseline file names an unknown menu '$($json.menu)'. Use one of: $($script:BaselineMenus.Keys -join ', ')." }
-    if ($Menu -and $fileMenu -ne $Menu) { throw "This is the baseline of the menu '$($script:BaselineMenus[$fileMenu].Title)', not of '$($script:BaselineMenus[$Menu].Title)'." }
+    if (-not $fileMenu) { throw "The blueprint file names an unknown menu '$($json.menu)'. Use one of: $($script:BaselineMenus.Keys -join ', ')." }
+    if ($Menu -and $fileMenu -ne $Menu) { throw "This is the blueprint of the menu '$($script:BaselineMenus[$fileMenu].Title)', not of '$($script:BaselineMenus[$Menu].Title)'." }
     $problems = @(); $settings = @(); $seen = @{}; $number = 0
     foreach ($item in @($json.settings | Where-Object { $null -ne $_ })) {
         $number++
         $areaKey = @($script:BaselineAreas.Keys | Where-Object { $_ -eq "$($item.area)" })[0]
         if (-not $areaKey) { $problems += "Setting $number`: unknown area '$($item.area)'."; continue }
         $area = $script:BaselineAreas[$areaKey]
-        if ($area.Menu -ne $fileMenu) { $problems += "Setting $number`: the area '$areaKey' belongs to the baseline of '$($script:BaselineMenus[$area.Menu].Title)'."; continue }
+        if ($area.Menu -ne $fileMenu) { $problems += "Setting $number`: the area '$areaKey' belongs to the blueprint of '$($script:BaselineMenus[$area.Menu].Title)'."; continue }
         $name = @($area.Settings.Keys | Where-Object { $_ -eq "$($item.name)" })[0]    # -eq is case-insensitive; take the exact spelling
         if (-not $name) { $problems += "Setting $number`: '$($item.name)' is not a known setting in $areaKey (known: $(@($area.Settings.Keys) -join ', '))."; continue }
         $value = $item.value
@@ -8351,7 +8411,7 @@ function Import-MenuBaseline {
         $settings += [PSCustomObject]@{ Area = $areaKey; Name = $name; Value = $value; Reason = "$($item.reason)" }
     }
     if ($number -eq 0) { $problems += 'The file contains no settings.' }
-    if ($problems.Count) { throw "The baseline file has $($problems.Count) problem(s):`n - " + ($problems -join "`n - ") }
+    if ($problems.Count) { throw "The blueprint file has $($problems.Count) problem(s):`n - " + ($problems -join "`n - ") }
     return [PSCustomObject]@{
         Menu = $fileMenu; Name = $(if ($json.name) { "$($json.name)" } else { [IO.Path]::GetFileNameWithoutExtension($Path) })
         Version = "$($json.version)"; Description = "$($json.description)"; Path = (Resolve-Path -LiteralPath $Path).Path; Settings = $settings
@@ -8369,7 +8429,7 @@ function Format-BlValue {
 }
 
 # The options of an email policy page with their defaults; Safe Attachments for SharePoint, OneDrive and Teams is a
-# separate baseline setting, so the policy itself is created without it. -WithCustomer adds the values of the chosen
+# separate blueprint setting, so the policy itself is created without it. -WithCustomer adds the values of the chosen
 # customer file (users and partner domains to protect, URLs not to rewrite, admin to notify), used when a policy is created.
 function Get-BlMdoOptions([string]$PageKey, [switch]$WithCustomer) {
     $options = @{}
@@ -8386,7 +8446,7 @@ function Get-BlMdoOptions([string]$PageKey, [switch]$WithCustomer) {
     return $options
 }
 
-# What an email policy of the baseline looks like at each level: used to recognise a Standard or Strict policy
+# What an email policy of the blueprint looks like at each level: used to recognise a Standard or Strict policy
 function Get-BlPolicySpecs {
     param($Baseline)
     $mdo = [bool]($script:ExoConnection -and $script:ExoConnection.Mdo)
@@ -8403,7 +8463,7 @@ function Get-BlPolicySpecs {
     }
 }
 
-# The policy and rule pairs to create for an email policy of the baseline (same shape as on the policy pages)
+# The policy and rule pairs to create for an email policy of the blueprint (same shape as on the policy pages)
 function Get-BlMdoParts {
     param([string]$PageKey, [string]$Level)
     $page = $script:MdoPages[$PageKey]
@@ -8554,9 +8614,9 @@ function Add-BlAreaState {
     }
 }
 
-# Reads every area of a baseline. Areas whose sign-in is missing get a note instead of a value.
+# Reads every area of a blueprint. Areas whose sign-in is missing get a note instead of a value.
 function Read-MenuBaselineState {
-    param($Baseline, [string]$Status = 'Reading the tenant settings of this baseline...')
+    param($Baseline, [string]$Status = 'Reading the tenant settings of this blueprint...')
     $state = @{ ReadAt = Get-Date; Values = @{}; Notes = @{}; Extra = @{}; Warnings = @(); Tenants = [ordered]@{} }
     $areas = @(@($Baseline.Settings | ForEach-Object { $_.Area }) | Select-Object -Unique)
     foreach ($session in 'Xdr', 'Exo') {
@@ -8607,19 +8667,19 @@ function Compare-MenuBaseline {
             if ($type -eq 'Level') {
                 $policyName = $script:MdoPages[$script:BlPolicyPages[$setting.Name]].DefaultName
                 if ($current -eq 'Missing') { $row.State = 'Differs'; $row.Status = "Missing: '$policyName' is created"; $row.CanApply = $true }
-                elseif ($current -eq 'Both' -or $current -eq $setting.Value) { $row.Current = $setting.Value; $row.State = 'Match'; $row.Status = 'Matches the baseline' }
+                elseif ($current -eq 'Both' -or $current -eq $setting.Value) { $row.Current = $setting.Value; $row.State = 'Match'; $row.Status = 'Matches the blueprint' }
                 elseif ($current -eq 'Custom') { $row.State = 'Manual'; $row.Status = "'$policyName' exists with other values: change it in the portal" }
                 else { $row.State = 'Manual'; $row.Status = "'$policyName' exists with the $current values: change it in the portal" }
             }
-            elseif ("$current" -eq "$($setting.Value)") { $row.State = 'Match'; $row.Status = 'Matches the baseline' }
-            else { $row.State = 'Differs'; $row.Status = 'Differs from the baseline'; $row.CanApply = $true }
+            elseif ("$current" -eq "$($setting.Value)") { $row.State = 'Match'; $row.Status = 'Matches the blueprint' }
+            else { $row.State = 'Differs'; $row.Status = 'Differs from the blueprint'; $row.CanApply = $true }
         }
         [PSCustomObject]$row
     }
 }
 
 # ---------- applying ----------
-# Each writer gets $Changes (setting name -> baseline value) and $Extra, and returns a 'BlSet' item with its errors.
+# Each writer gets $Changes (setting name -> blueprint value) and $Extra, and returns a 'BlSet' item with its errors.
 # The requests are the ones the menu's own pages send.
 $script:BlWriters = @{
     PreviewFeatures = @'
@@ -8732,7 +8792,7 @@ try { Set-ReportSubmissionPolicy -Identity $Extra.ReportPolicy -ReportChatMessag
 '@
 }
 
-# Creates the missing email policies of the baseline, one policy page at a time (the policy pages' own create script)
+# Creates the missing email policies of the blueprint, one policy page at a time (the policy pages' own create script)
 function Invoke-BlMdoPolicies {
     param([hashtable]$Changes)
     $problems = @()
@@ -8759,7 +8819,7 @@ function Set-BlArea {
     $def = $script:BaselineAreas[$Area]
     $extra = @{ User = "$(if ($script:Connection) { $script:Connection.UserName })"; TeamsPolicy = "$($State.Extra.TeamsPolicy)"; ReportPolicy = "$($State.Extra.ReportPolicy)" }
     $body = switch ($Area) { 'MdaSettings' { $script:MdaFormHelper + "`n" + $script:BlWriters[$Area] } 'MdoAutomation' { $script:MdoAirReadWorker + "`n" + $script:BlWriters[$Area] } default { $script:BlWriters[$Area] } }
-    $status = "Applying the baseline: $($def.Label.ToLower())..."
+    $status = "Applying the blueprint: $($def.Label.ToLower())..."
     $result = if ($def.Session -eq 'Exo') { Invoke-ExoAction -Status $status -Params '$Changes, $Extra' -Arguments @($Changes, $extra) -Body $body }
               else { Invoke-PortalAction -Status $status -Params '$Changes, $Extra' -Arguments @($Changes, $extra) -Body $body }
     $item = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'BlSet' })[-1]
@@ -8836,9 +8896,9 @@ function Show-BlComparison {
     }
     $script:BlTable = $table
     $dgBl.ItemsSource = $table.DefaultView
-    if (-not $script:BlState) { $txtBlSummary.Text = "$($rows.Count) setting(s) in this baseline. Read the tenant to compare them."; return }
+    if (-not $script:BlState) { $txtBlSummary.Text = "$($rows.Count) setting(s) in this blueprint. Read the tenant to compare them."; return }
     $count = @{}; foreach ($name in 'Match', 'Differs', 'Manual', 'Unavailable') { $count[$name] = @($rows | Where-Object { $_.State -eq $name }).Count }
-    $summary = "$($count.Match) of $($rows.Count) settings match the baseline '$($baseline.Name)', $($count.Differs) differ"
+    $summary = "$($count.Match) of $($rows.Count) settings match the blueprint '$($baseline.Name)', $($count.Differs) differ"
     if ($count.Manual) { $summary += ", $($count.Manual) need a change in the portal" }
     if ($count.Unavailable) { $summary += ", $($count.Unavailable) cannot be compared or set" }
     $summary += ".  Read at $($script:BlState.ReadAt.ToString('HH:mm:ss'))"
@@ -8850,7 +8910,7 @@ function Show-BlComparison {
     $btnBlReport.IsEnabled = $true
 }
 
-# Forgets what was read (another tenant, signed out); the loaded baseline stays
+# Forgets what was read (another tenant, signed out); the loaded blueprint stays
 function Clear-BaselinesPage {
     $script:BlState = $null; $script:BlLastApply = $null
     if (-not $dgBl) { return }
@@ -8872,7 +8932,7 @@ function Set-BlMenu {
         $txtBlFile.Foreground = '#111827'
         $txtBlFile.Text = "$($script:BlBaseline.Name)$version  -  $(@($script:BlBaseline.Settings).Count) setting(s).  $($script:BlBaseline.Description)`nFile: $($script:BlBaseline.Path)"
         if ($script:Customer) {
-            $txtBlFile.Text += "`nCustomer: $($script:Customer.Name) - " + $(if ($script:BlBaseline.PSObject.Properties['Overrides'] -and $script:BlBaseline.Overrides) { "$($script:BlBaseline.Overrides) value(s) of this baseline come from the customer file (marked 'Customer' in the reason)." } else { 'no overrides for this menu.' }) +
+            $txtBlFile.Text += "`nCustomer: $($script:Customer.Name) - " + $(if ($script:BlBaseline.PSObject.Properties['Overrides'] -and $script:BlBaseline.Overrides) { "$($script:BlBaseline.Overrides) value(s) of this blueprint come from the customer file (marked 'Customer' in the reason)." } else { 'no overrides for this menu.' }) +
                 $(if ($script:Customer.TenantId) { " Applies only to tenant $($script:Customer.TenantId)." } else { '' })
         }
     }
@@ -8890,8 +8950,8 @@ function Invoke-MenuBaselineApply {
     if (-not $baseline -or -not $script:BlState -or -not $script:BlTable) { throw 'Read the tenant first.' }
     $dgBl.CommitEdit() | Out-Null
     $selected = @($script:BlTable.Rows | Where-Object { $_.Selected -and $_.CanApply } | ForEach-Object { "$($_.Key)" })
-    if (-not $selected.Count) { throw 'Tick at least one setting that differs from the baseline.' }
-    # the values come from the baseline, never from the grid
+    if (-not $selected.Count) { throw 'Tick at least one setting that differs from the blueprint.' }
+    # the values come from the blueprint, never from the grid
     $wanted = @($baseline.Settings | Where-Object { $selected -contains "$($_.Area)|$($_.Name)" })
     Assert-BlSameTenant $wanted
     Assert-CustomerTenant (Get-BlSessions $wanted)
@@ -8903,9 +8963,9 @@ function Invoke-MenuBaselineApply {
     if ($wanted.Count -gt 14) { $lines += " - ... and $($wanted.Count - 14) more" }
     $tenants = @((Get-BlSessions $wanted) | ForEach-Object { $c = if ($_ -eq 'Exo') { $script:ExoConnection } else { $script:Connection }; "$($script:BlSessionNames[$_] -replace ' Sign-in', ''): tenant $($c.TenantId) as $($c.UserName)" })
     $notes = @(Get-BlApplyNotes $wanted)
-    $question = "Apply $($wanted.Count) setting(s) of the baseline '$($baseline.Name)'?`n`n$($tenants -join "`n")`n`n$($lines -join "`n")" +
+    $question = "Apply $($wanted.Count) setting(s) of the blueprint '$($baseline.Name)'?`n`n$($tenants -join "`n")`n`n$($lines -join "`n")" +
         $(if ($notes.Count) { "`n`nPlease note:`n - " + ($notes -join "`n - ") } else { '' }) + "`n`nThe changes take effect immediately for the whole tenant."
-    if ((Show-Message $question 'Apply Baseline' 'Warning' 'YesNo') -ne 'Yes') { return }
+    if ((Show-Message $question 'Apply Blueprint' 'Warning' 'YesNo') -ne 'Yes') { return }
 
     # read again right before writing: the tenant may have changed meanwhile
     $script:BlState = Read-MenuBaselineState $baseline 'Checking the tenant before the change...'
@@ -8916,7 +8976,7 @@ function Invoke-MenuBaselineApply {
         if (-not $changes.Contains($row.Area)) { $changes[$row.Area] = @{} }
         $changes[$row.Area][$row.Name] = $row.Baseline
     }
-    if (-not $before.Count) { Show-BlComparison; Show-Message 'The selected settings already match the baseline, or can no longer be set; nothing was changed.' 'Apply Baseline' | Out-Null; return }
+    if (-not $before.Count) { Show-BlComparison; Show-Message 'The selected settings already match the blueprint, or can no longer be set; nothing was changed.' 'Apply Blueprint' | Out-Null; return }
 
     $problems = @()
     foreach ($area in @($changes.Keys)) {
@@ -8935,12 +8995,12 @@ function Invoke-MenuBaselineApply {
 
     $ok = @($applied | Where-Object { $_.Succeeded }).Count; $failed = $applied.Count - $ok
     $txtBlApplyInfo.Text = "$ok setting(s) applied" + $(if ($failed) { ", $failed not applied" } else { '' }) + ". Save the report for the customer file."
-    $txtStatus.Text = "Baseline '$($baseline.Name)': $ok setting(s) applied."
+    $txtStatus.Text = "Blueprint '$($baseline.Name)': $ok setting(s) applied."
     if ($failed -or $problems.Count) {
         $text = "$ok setting(s) were applied, $failed were not.`n`nThe grid shows which ones still differ."
         if ($problems.Count) { $text += "`n`nMessages:`n - " + ((@($problems | Select-Object -Unique -First 6)) -join "`n - ") }
-        Show-Message $text 'Apply Baseline' 'Warning' | Out-Null
-    } else { Show-Message "All $ok setting(s) were applied and verified." 'Apply Baseline' | Out-Null }
+        Show-Message $text 'Apply Blueprint' 'Warning' | Out-Null
+    } else { Show-Message "All $ok setting(s) were applied and verified." 'Apply Blueprint' | Out-Null }
 }
 
 function New-BlReportHtml {
@@ -8951,13 +9011,13 @@ function New-BlReportHtml {
     $rows = @(Compare-MenuBaseline $Baseline $State)
     $body = New-Object System.Text.StringBuilder
     [void]$body.Append('<section class="card"><h2>Summary</h2><table class="meta"><tbody>')
-    $facts = [ordered]@{ 'Menu' = $script:BaselineMenus[$Baseline.Menu].Title; 'Baseline' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; 'Baseline file' = $Baseline.Path }
+    $facts = [ordered]@{ 'Menu' = $script:BaselineMenus[$Baseline.Menu].Title; 'Blueprint' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; 'Blueprint file' = $Baseline.Path }
     if ($Baseline.PSObject.Properties['Overrides'] -and $Baseline.Overrides) { $facts['Customer overrides'] = "$($Baseline.Overrides) value(s) from the customer file of $($Baseline.Customer)" }
     foreach ($key in $State.Tenants.Keys) { $facts["Tenant ($key)"] = $State.Tenants[$key] }
     $facts['Read at'] = $State.ReadAt.ToString('yyyy-MM-dd HH:mm')
-    $facts['Settings in the baseline'] = $rows.Count
-    $facts['Match the baseline'] = @($rows | Where-Object { $_.State -eq 'Match' }).Count
-    $facts['Differ from the baseline'] = @($rows | Where-Object { $_.State -eq 'Differs' }).Count
+    $facts['Settings in the blueprint'] = $rows.Count
+    $facts['Match the blueprint'] = @($rows | Where-Object { $_.State -eq 'Match' }).Count
+    $facts['Differ from the blueprint'] = @($rows | Where-Object { $_.State -eq 'Differs' }).Count
     $facts['Need a change in the portal'] = @($rows | Where-Object { $_.State -eq 'Manual' }).Count
     $facts['Cannot be compared or set'] = @($rows | Where-Object { $_.State -eq 'Unavailable' }).Count
     foreach ($key in $facts.Keys) { [void]$body.Append("<tr><td>$(& $h $key)</td><td>$(& $h $facts[$key])</td></tr>") }
@@ -8971,13 +9031,13 @@ function New-BlReportHtml {
         if (@($LastApply.Errors).Count) { [void]$body.Append('<p class="error">Messages:<br>' + ((@($LastApply.Errors) | ForEach-Object { & $h $_ }) -join '<br>') + '</p>') }
         [void]$body.Append('</section>')
     }
-    [void]$body.Append('<section class="card"><h2>Baseline compared with the tenant</h2><table><thead><tr><th>Area</th><th>Setting</th><th>Baseline</th><th>Tenant</th><th>Status</th><th style="width:34%">Reason</th></tr></thead><tbody>')
+    [void]$body.Append('<section class="card"><h2>Blueprint compared with the tenant</h2><table><thead><tr><th>Area</th><th>Setting</th><th>Blueprint</th><th>Tenant</th><th>Status</th><th style="width:34%">Reason</th></tr></thead><tbody>')
     foreach ($row in $rows) {
         $status = switch ($row.State) { 'Match' { & $pill 'good' 'Matches' } 'Differs' { & $pill 'bad' 'Differs' } default { & $pill 'warn' $row.Status } }
         [void]$body.Append("<tr><td>$(& $h $script:BaselineAreas[$row.Area].Label)</td><td>$(& $h (& $name $row.Area $row.Name))</td><td>$(& $h (Format-BlValue $row.Baseline))</td><td>$(& $h (Format-BlValue $row.Current))</td><td>$status</td><td class=`"desc`">$(& $h $row.Reason)</td></tr>")
     }
     [void]$body.Append('</tbody></table></section>')
-    $title = "$($script:BaselineMenus[$Baseline.Menu].Title) baseline report"
+    $title = "$($script:BaselineMenus[$Baseline.Menu].Title) blueprint report"
     return @"
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9021,24 +9081,24 @@ $btnBlBrowse.Add_Click({
     try {
         if (-not $script:BlMenu) { return }
         $dialog = New-Object Microsoft.Win32.OpenFileDialog
-        $dialog.Filter = 'Baseline files (*.json)|*.json|All files (*.*)|*.*'
+        $dialog.Filter = 'Blueprint files (*.json)|*.json|All files (*.*)|*.*'
         $folder = if ($script:BlPath) { Split-Path -Parent $script:BlPath } else { $script:BaselineFolder }
         if (Test-Path -LiteralPath $folder) { $dialog.InitialDirectory = $folder }
         if (-not $dialog.ShowDialog($Form)) { return }
         [void](Import-MenuBaseline $dialog.FileName $script:BlMenu)    # check first, so a wrong file does not replace the loaded one
         Set-BlMenu $script:BlMenu $dialog.FileName
-        $txtStatus.Text = "Baseline '$($script:BlBaseline.Name)' loaded."
+        $txtStatus.Text = "Blueprint '$($script:BlBaseline.Name)' loaded."
     }
-    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+    catch { Show-Message "$($_.Exception.Message)" 'Blueprint' 'Error' | Out-Null }
 })
-$btnBlReload.Add_Click({ if ($script:BlMenu) { Set-BlMenu $script:BlMenu $script:BlPath; if ($script:BlBaseline) { $txtStatus.Text = "Baseline '$($script:BlBaseline.Name)' reloaded." } } })
+$btnBlReload.Add_Click({ if ($script:BlMenu) { Set-BlMenu $script:BlMenu $script:BlPath; if ($script:BlBaseline) { $txtStatus.Text = "Blueprint '$($script:BlBaseline.Name)' reloaded." } } })
 $btnBlEdit.Add_Click({
     try {
-        if (-not $script:BlPath -or -not (Test-Path -LiteralPath $script:BlPath)) { throw "The baseline file '$($script:BlPath)' does not exist." }
+        if (-not $script:BlPath -or -not (Test-Path -LiteralPath $script:BlPath)) { throw "The blueprint file '$($script:BlPath)' does not exist." }
         Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$($script:BlPath)`""
         $txtStatus.Text = 'After saving the file, click Reload.'
     }
-    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+    catch { Show-Message "$($_.Exception.Message)" 'Blueprint' 'Error' | Out-Null }
 })
 $btnBlFolder.Add_Click({
     try {
@@ -9046,11 +9106,11 @@ $btnBlFolder.Add_Click({
         if (-not (Test-Path -LiteralPath $folder)) { throw "The folder '$folder' does not exist." }
         Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList "`"$folder`""
     }
-    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+    catch { Show-Message "$($_.Exception.Message)" 'Blueprint' 'Error' | Out-Null }
 })
 $btnBlRead.Add_Click({
     try {
-        if (-not $script:BlBaseline) { throw 'Load a baseline first.' }
+        if (-not $script:BlBaseline) { throw 'Load a blueprint first.' }
         $sessions = Get-BlSessions $script:BlBaseline.Settings
         if (-not @($sessions | Where-Object { Test-BlSession $_ }).Count) { throw "Sign in first on the $((@($sessions | ForEach-Object { $script:BlSessionNames[$_] })) -join ' and ') page." }
         $script:BlState = Read-MenuBaselineState $script:BlBaseline
@@ -9060,13 +9120,13 @@ $btnBlRead.Add_Click({
         $txtBlApplyInfo.Text = 'Tick the settings to change, then click Apply. Nothing is changed until you confirm.'
         $txtStatus.Text = 'Tenant settings read.'
     }
-    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Baselines' 'Error' | Out-Null } }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Blueprints' 'Error' | Out-Null } }
 })
 $btnBlSelectDiff.Add_Click({ if ($script:BlTable) { foreach ($row in $script:BlTable.Rows) { $row.Selected = [bool]$row.CanApply } } })
 $btnBlSelectNone.Add_Click({ if ($script:BlTable) { foreach ($row in $script:BlTable.Rows) { $row.Selected = $false } } })
 $btnBlApply.Add_Click({
     try { Invoke-MenuBaselineApply }
-    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Apply Baseline' 'Error' | Out-Null } }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Apply Blueprint' 'Error' | Out-Null } }
 })
 $btnBlReport.Add_Click({
     try {
@@ -9074,7 +9134,7 @@ $btnBlReport.Add_Click({
         $tenant = @($script:BlState.Tenants.Values)[0]
         $dialog = New-Object Microsoft.Win32.SaveFileDialog
         $dialog.Filter = 'HTML report (*.html)|*.html'
-        $dialog.FileName = "Baseline-$($script:BlBaseline.Menu)_$($tenant)_$(Get-Date -Format 'yyyyMMdd_HHmm').html"
+        $dialog.FileName = "Blueprint-$($script:BlBaseline.Menu)_$($tenant)_$(Get-Date -Format 'yyyyMMdd_HHmm').html"
         if (-not $dialog.ShowDialog($Form)) { return }
         [IO.File]::WriteAllText($dialog.FileName, (New-BlReportHtml $script:BlBaseline $script:BlState $script:BlLastApply), (New-Object Text.UTF8Encoding($true)))
         $txtStatus.Text = "Report saved: $($dialog.FileName)"
@@ -9085,12 +9145,12 @@ $btnBlReport.Add_Click({
 
 # ==================== CUSTOMER SETTINGS ====================
 # One JSON file per customer in the Customers folder, made from Customers\_Template.json. It holds what only this customer
-# gets and the baseline values this customer wants differently. Apply only adds what is missing; nothing in the tenant is
+# gets and the blueprint values this customer wants differently. Apply only adds what is missing; nothing in the tenant is
 # removed or replaced, except the user reported destination, which is a single setting. Every write uses the request of
 # the page that owns the item, checks the item again in the same call, and is read back afterwards.
 $script:CustomerFolder = Join-Path $PSScriptRoot 'Customers'
 $script:CustomerTemplate = Join-Path $script:CustomerFolder '_Template.json'
-$script:Customer = $null        # the chosen customer; its overrides are also used on the Apply Baselines page
+$script:Customer = $null        # the chosen customer; its overrides are also used on the Apply Blueprints page
 $script:CuState = $null
 $script:CuTable = $null
 $script:CuLastApply = $null
@@ -9117,12 +9177,18 @@ function Import-Customer {
     $tenant = "$(Get-CuProp $json 'tenantId')".Trim()
     if ($tenant -and $tenant -notmatch $script:CuGuid) { $p.Add("'tenantId': enter the tenant ID of the customer (a GUID), or leave it empty.") }
 
-    # baseline overrides: the same areas, names and value types as the baseline files
+    # blueprint overrides: the same areas, names and value types as the blueprint files.
+    # 'baselineOverrides' is the name in files made before the rename to blueprints; it is still read.
+    $overridesKey = 'blueprintOverrides'
+    $newItems = @(Get-CuProp $json 'blueprintOverrides' | Where-Object { $null -ne $_ })
+    $oldItems = @(Get-CuProp $json 'baselineOverrides' | Where-Object { $null -ne $_ })
+    if ($newItems.Count -and $oldItems.Count) { $p.Add("'blueprintOverrides' and 'baselineOverrides': use only blueprintOverrides (baselineOverrides is the old name).") }
+    elseif ($oldItems.Count) { $newItems = $oldItems; $overridesKey = 'baselineOverrides' }
     $overrides = @(); $seen = @{}; $n = 0
-    foreach ($item in @(Get-CuProp $json 'baselineOverrides' | Where-Object { $null -ne $_ })) {
-        $n++; $where = "baselineOverrides $n"
+    foreach ($item in $newItems) {
+        $n++; $where = "$overridesKey $n"
         $areaKey = @($script:BaselineAreas.Keys | Where-Object { $_ -eq "$(Get-CuProp $item 'area')" })[0]
-        if (-not $areaKey) { $p.Add("$where`: unknown area '$(Get-CuProp $item 'area')' (see Baseline\README.md)."); continue }
+        if (-not $areaKey) { $p.Add("$where`: unknown area '$(Get-CuProp $item 'area')' (see Blueprint\README.md)."); continue }
         $area = $script:BaselineAreas[$areaKey]
         $settingName = @($area.Settings.Keys | Where-Object { $_ -eq "$(Get-CuProp $item 'name')" })[0]
         if (-not $settingName) { $p.Add("$where`: '$(Get-CuProp $item 'name')' is not a known setting in $areaKey."); continue }
@@ -9231,7 +9297,7 @@ function Import-Customer {
     }
 }
 
-# The baseline with the chosen customer's values for its menu; Source 'Customer' marks a value from the customer file
+# The blueprint with the chosen customer's values for its menu; Source 'Customer' marks a value from the customer file
 function Merge-CustomerOverrides {
     param($Baseline)
     $customer = $script:Customer
@@ -9476,7 +9542,7 @@ function Read-CustomerState {
         }
     }
 
-    # ----- Exchange Online: user reported settings, priority accounts, additions to the baseline email policies
+    # ----- Exchange Online: user reported settings, priority accounts, additions to the blueprint email policies
     $need = @{ Reported = [bool]$Customer.Reported; Priority = [bool]@($Customer.Priority).Count; AntiPhish = [bool](@($Customer.PhishUsers).Count + @($Customer.PhishDomains).Count); SafeLinks = [bool]@($Customer.NoRewrite).Count; MalwareFilter = [bool]$Customer.MalwareAdmin }
     if (@($need.Values | Where-Object { $_ }).Count) {
         $exo = $null; $exoError = ''
@@ -9511,7 +9577,7 @@ function Read-CustomerState {
                 foreach ($user in @($vip | Where-Object { $u = $_; -not @($Customer.Priority | Where-Object { $_.ToLowerInvariant() -in "$($u.Upn)", "$($u.Mail)" }).Count })) { $rows.Add((New-CuRow "Extra|Priority|$($user.Upn)" $section "$($user.Upn)" '-' 'Priority account' 'Extra' 'In the tenant, not in the customer file (left as it is)')) }
             }
         }
-        # additions to a baseline email policy: only when that policy exists (otherwise Apply Baselines creates it with these values)
+        # additions to a blueprint email policy: only when that policy exists (otherwise Apply Blueprints creates it with these values)
         $policyRows = @(
             @{ Kind = 'AntiPhish'; Prefix = 'PhishUser'; Section = 'Impersonation: users'; Items = @($Customer.PhishUsers); Apply = 'AddPhishUser'; Have = { param($p) @($p.Users | ForEach-Object { Get-CuAddress "$_" }) }; Id = { param($i) Get-CuAddress $i } }
             @{ Kind = 'AntiPhish'; Prefix = 'PhishDomain'; Section = 'Impersonation: domains'; Items = @($Customer.PhishDomains); Apply = 'AddPhishDomain'; Have = { param($p) @($p.Domains | ForEach-Object { "$_".ToLowerInvariant() }) }; Id = { param($i) $i.ToLowerInvariant() } }
@@ -9521,7 +9587,7 @@ function Read-CustomerState {
             if (-not $spec.Items.Count) { continue }
             $policyName = $script:CuPolicyNames[$spec.Kind]
             $info = if ($exo) { Get-CuProp $exo $spec.Kind } else { $null }
-            $problem = if ($exoError) { $exoError } elseif (-not $info -or -not $info.Available) { 'Not available: needs Defender for Office 365' } elseif (-not $info.Exists) { "'$policyName' does not exist yet: Apply Baselines creates it with these values" } else { '' }
+            $problem = if ($exoError) { $exoError } elseif (-not $info -or -not $info.Available) { 'Not available: needs Defender for Office 365' } elseif (-not $info.Exists) { "'$policyName' does not exist yet: Apply Blueprints creates it with these values" } else { '' }
             if ($problem) { & $unavailable $spec.Prefix $spec.Section $spec.Items $problem; continue }
             $have = @(& $spec.Have $info)
             foreach ($entry in $spec.Items) {
@@ -9533,7 +9599,7 @@ function Read-CustomerState {
             $section = 'Anti-malware notification'; $policyName = $script:CuPolicyNames.MalwareFilter
             $info = if ($exo) { Get-CuProp $exo 'MalwareFilter' } else { $null }
             if ($exoError) { $rows.Add((New-CuRow 'MalwareAdmin' $section 'Admin notified about malware from internal senders' $Customer.MalwareAdmin '-' 'Unavailable' $exoError)) }
-            elseif (-not $info -or -not $info.Exists) { $rows.Add((New-CuRow 'MalwareAdmin' $section 'Admin notified about malware from internal senders' $Customer.MalwareAdmin '-' 'Unavailable' "'$policyName' does not exist yet: Apply Baselines creates it with this value")) }
+            elseif (-not $info -or -not $info.Exists) { $rows.Add((New-CuRow 'MalwareAdmin' $section 'Admin notified about malware from internal senders' $Customer.MalwareAdmin '-' 'Unavailable' "'$policyName' does not exist yet: Apply Blueprints creates it with this value")) }
             else {
                 $match = $info.AdminNotify -and "$($info.AdminAddress)" -ieq $Customer.MalwareAdmin
                 $rows.Add((New-CuRow 'MalwareAdmin' $section 'Admin notified about malware from internal senders' $Customer.MalwareAdmin $(if ($info.AdminNotify -and $info.AdminAddress) { "$($info.AdminAddress)" } else { '(none)' }) $(if ($match) { 'Match' } else { 'Differs' }) $(if ($match) { "Set in '$policyName'" } else { "Differs: set in '$policyName'" }) 'SetMalwareAdmin' $Customer.MalwareAdmin))
@@ -9612,7 +9678,7 @@ foreach ($range in @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-
 [PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
 '@
     Policies = @'
-# adds the customer's entries to the baseline email policies; the current lists are read in this same call and kept
+# adds the customer's entries to the blueprint email policies; the current lists are read in this same call and kept
 $errors = @()
 $c = ConvertFrom-Json -InputObject $Json
 $missing = @(foreach ($pair in @(@('Set-AntiPhishPolicy', (@($c.PhishUsers).Count -or @($c.PhishDomains).Count)), @('Set-SafeLinksPolicy', [bool]@($c.NoRewrite).Count), @('Set-MalwareFilterPolicy', [bool]"$($c.MalwareAdmin)"))) {
@@ -9716,7 +9782,7 @@ function Update-CuSessionText {
     $customer = $script:Customer
     if (-not $customer) { $txtCuSessions.Text = ''; return }
     $sessions = @(Get-CuSessions $customer)
-    if (-not $sessions.Count) { $txtCuSessions.Text = 'This customer file has no customer items yet (only baseline overrides, which are used on the Apply Baselines page).'; $txtCuSessions.Foreground = '#5B6472'; return }
+    if (-not $sessions.Count) { $txtCuSessions.Text = 'This customer file has no customer items yet (only blueprint overrides, which are used on the Apply Blueprints page).'; $txtCuSessions.Foreground = '#5B6472'; return }
     $parts = @(); $allConnected = $true; $mismatch = @()
     foreach ($session in $sessions) {
         $tenant = Get-CuSessionTenant $session
@@ -9802,7 +9868,7 @@ function Set-ActiveCustomer {
             $script:Customer = Import-Customer $Path
             $c = $script:Customer
             $parts = @()
-            foreach ($pair in @(@('baseline override(s)', @($c.Overrides).Count), @('device group(s)', @($c.Groups).Count), @('device tag(s)', @($c.Tags).Count), @('MDI account(s)', @($c.Accounts).Count), @('Defender role(s)', @($c.Roles).Count),
+            foreach ($pair in @(@('blueprint override(s)', @($c.Overrides).Count), @('device group(s)', @($c.Groups).Count), @('device tag(s)', @($c.Tags).Count), @('MDI account(s)', @($c.Accounts).Count), @('Defender role(s)', @($c.Roles).Count),
                                 @('managed domain(s)', @($c.Domains).Count), @('IP range(s)', @($c.Ranges).Count), @('priority account(s)', @($c.Priority).Count), @('user(s) to protect', @($c.PhishUsers).Count),
                                 @('partner domain(s) to protect', @($c.PhishDomains).Count), @('URL(s) not to rewrite', @($c.NoRewrite).Count))) { if ($pair[1]) { $parts += "$($pair[1]) $($pair[0])" } }
             if ($c.Reported) { $parts += 'user reported destination' }
@@ -9815,12 +9881,12 @@ function Set-ActiveCustomer {
             $txtCuFile.Foreground = '#B10E1C'
             $txtCuFile.Text = "$($_.Exception.Message)`nFile: $Path"
         }
-    } else { $txtCuFile.Foreground = '#5B6472'; $txtCuFile.Text = 'No customer chosen: the Apply Baselines page uses the baselines as they are. Choose a customer, or make one with New from Template.' }
+    } else { $txtCuFile.Foreground = '#5B6472'; $txtCuFile.Text = 'No customer chosen: the Apply Blueprints page uses the blueprints as they are. Choose a customer, or make one with New from Template.' }
     $script:CuPath = $Path
     $txtCuApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
     Show-CuComparison
     Update-CuSessionText
-    if ($script:BlMenu) { Set-BlMenu $script:BlMenu $script:BlPath }    # the baselines with (or without) this customer's overrides
+    if ($script:BlMenu) { Set-BlMenu $script:BlMenu $script:BlPath }    # the blueprints with (or without) this customer's overrides
 }
 
 # A small dialog that asks for one line of text; returns $null when cancelled
@@ -9879,7 +9945,7 @@ function Invoke-CustomerApply {
     if (@($chosen | Where-Object { $_.Kind -eq 'AddGroup' }).Count) { $notes += 'Device groups: the whole list is sent with the new groups above Ungrouped devices; membership and analyst access are recalculated, which can take a while.' }
     if (@($chosen | Where-Object { $_.Kind -eq 'AddMdi' }).Count) { $notes += 'MDI accounts: the gMSA must exist in Active Directory and the sensors must be allowed to retrieve its password.' }
     if (@($chosen | Where-Object { $_.Kind -eq 'AddPriority' }).Count) { $notes += 'Priority accounts: it can take up to eight hours before the tag applies everywhere.' }
-    if (@($chosen | Where-Object { $_.Kind -in 'AddPhishUser', 'AddPhishDomain', 'AddNoRewrite', 'SetMalwareAdmin' }).Count) { $notes += 'Email policies: the entries are added to the existing baseline policies; what is in them already is kept.' }
+    if (@($chosen | Where-Object { $_.Kind -in 'AddPhishUser', 'AddPhishDomain', 'AddNoRewrite', 'SetMalwareAdmin' }).Count) { $notes += 'Email policies: the entries are added to the existing blueprint policies; what is in them already is kept.' }
     if (@($chosen | Where-Object { $_.Kind -eq 'AddRole' }).Count) { $notes += 'Defender roles: an existing role is never changed; when the assignment fails, the new role is removed again.' }
     $who = @($sessions | ForEach-Object { "$($script:CuSessionNames[$_] -replace ' Sign-in', ''): tenant $(Get-CuSessionTenant $_)" })
     $question = "Add $($chosen.Count) item(s) of $($customer.Name)?`n`n$($who -join "`n")`n`n$($lines -join "`n")" + $(if ($notes.Count) { "`n`nPlease note:`n - " + ($notes -join "`n - ") } else { '' })
@@ -9922,7 +9988,7 @@ function New-CuReportHtml {
     $facts['Exist with other values'] = @($rows | Where-Object { $_.State -eq 'Manual' }).Count
     $facts['Cannot be compared or added'] = @($rows | Where-Object { $_.State -eq 'Unavailable' }).Count
     $facts['In the tenant, not in the file'] = @($rows | Where-Object { $_.State -eq 'Extra' }).Count
-    $facts['Baseline overrides in the file'] = @($Customer.Overrides).Count
+    $facts['Blueprint overrides in the file'] = @($Customer.Overrides).Count
     [void]$body.Append('<section class="card"><h2>Summary</h2><table class="meta"><tbody>')
     foreach ($key in $facts.Keys) { [void]$body.Append("<tr><td>$(& $h $key)</td><td>$(& $h $facts[$key])</td></tr>") }
     [void]$body.Append('</tbody></table></section>')
@@ -9940,11 +10006,11 @@ function New-CuReportHtml {
     }
     [void]$body.Append('</tbody></table></section>')
     if (@($Customer.Overrides).Count) {
-        [void]$body.Append('<section class="card"><h2>Baseline overrides</h2><p class="sub">Used on the Apply Baselines page while this customer is chosen.</p><table><thead><tr><th>Menu</th><th>Setting</th><th>Value</th><th>Reason</th></tr></thead><tbody>')
+        [void]$body.Append('<section class="card"><h2>Blueprint overrides</h2><p class="sub">Used on the Apply Blueprints page while this customer is chosen.</p><table><thead><tr><th>Menu</th><th>Setting</th><th>Value</th><th>Reason</th></tr></thead><tbody>')
         foreach ($o in $Customer.Overrides) { [void]$body.Append("<tr><td>$(& $h $script:BaselineMenus[$o.Menu].Title)</td><td>$(& $h $script:BaselineAreas[$o.Area].Settings[$o.Name].Label)</td><td>$(& $h (Format-BlValue $o.Value))</td><td class=`"desc`">$(& $h $o.Reason)</td></tr>") }
         [void]$body.Append('</tbody></table></section>')
     }
-    # the page layout of the baseline report
+    # the page layout of the blueprint report
     $template = New-BlReportHtml ([PSCustomObject]@{ Menu = 'Endpoints'; Name = ''; Version = ''; Path = ''; Settings = @() }) @{ ReadAt = Get-Date; Values = @{}; Notes = @{}; Tenants = [ordered]@{} } $null
     $start = $template.IndexOf('<main>') + 6; $end = $template.IndexOf('</main>')
     $html = $template.Substring(0, $start) + "`n" + $body.ToString() + "`n" + $template.Substring($end)
@@ -10024,11 +10090,11 @@ Update-ModuleStatus
 Update-ConnectionStatus
 Update-ExoModuleStatus
 Update-ExoStatus
-$startBaseline = if ($BaselinePath) { $BaselinePath } else { Join-Path $PSScriptRoot 'Baseline\Endpoints.json' }
+$startBaseline = if ($BlueprintPath) { $BlueprintPath } else { Join-Path $PSScriptRoot 'Blueprint\Endpoints.json' }
 try { Set-BaselineFile $startBaseline }
 catch { $txtBaselinePath.Text = $startBaseline; $txtBaselineInfo.Text = "$($_.Exception.Message)"; $txtBaselineInfo.Foreground = '#B10E1C' }
 Update-CuList
 Set-ActiveCustomer ''
-$cmbBlMenu.SelectedIndex = 0    # loads the first menu baseline on the Baselines page
+$cmbBlMenu.SelectedIndex = 0    # loads the first menu blueprint on the Blueprints page
 
 $Form.ShowDialog() | Out-Null

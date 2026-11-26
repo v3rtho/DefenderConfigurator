@@ -1,8 +1,8 @@
 {
   "menu": "CloudApps",
-  "name": "Cloud Apps baseline",
+  "name": "Cloud Apps blueprint",
   "version": "1.1",
-  "description": "Defender for Cloud Apps settings for a new customer tenant. Managed domains, IP address ranges and which app connectors exist are not part of a baseline: they differ per customer.",
+  "description": "Defender for Cloud Apps settings for a new customer tenant. Managed domains, IP address ranges and which app connectors exist are not part of a blueprint: they differ per customer.",
   "settings": [
     { "area": "MdaSettings", "name": "FileMonitoring", "value": true, "reason": "Needed for file policies and for malware detection on files in the connected apps." },
     { "area": "MdaSettings", "name": "EnforceAppAccess", "value": true, "reason": "Apps marked Unsanctioned are blocked on devices onboarded to Defender for Endpoint (needs network protection in block mode). Check which apps are marked Unsanctioned before applying." },

@@ -1,8 +1,8 @@
 # DefenderConfigurator
 
-A PowerShell tool with a graphical interface for setting a **Defender baseline on a new customer tenant** when you onboard a new customer. It has two parts:
+A PowerShell tool with a graphical interface for setting a **Defender blueprint on a new customer tenant** when you onboard a new customer. It has two parts:
 
-- **Defender portal.** Signs in to the customer's Defender portal, reads the tenant settings, shows them next to your baseline, applies the settings you tick and writes a before/after report for the customer file. Every menu has its own baseline file in the `Baseline` folder; the *Apply Baselines* page compares and applies them.
+- **Defender portal.** Signs in to the customer's Defender portal, reads the tenant settings, shows them next to your blueprint, applies the settings you tick and writes a before/after report for the customer file. Every menu has its own blueprint file in the `Blueprint` folder; the *Apply Blueprints* page compares and applies them.
 - **Intune policies.** Signs in to Microsoft Graph and creates Defender policies in Intune with a best-practice baseline: antivirus, forgotten Defender settings and attack surface reduction. It can also write an HTML document of those policies.
 
 > **Built on unofficial APIs.** The tool uses the community module [XDRInternals](https://github.com/MSCloudInternals/XDRInternals), which calls the internal APIs of the Defender portal. Microsoft does not document or support those APIs, so a portal update can break a setting without warning. Always check the result in the portal.
@@ -131,49 +131,53 @@ The Exchange session loads only the cmdlets the tool uses. After updating the to
 
 ```powershell
 pwsh -File .\DefenderConfigurator.ps1
-# or with another baseline file
-pwsh -File .\DefenderConfigurator.ps1 -BaselinePath .\Baseline\customer-x.json
+# or with another blueprint file
+pwsh -File .\DefenderConfigurator.ps1 -BlueprintPath .\Blueprint\customer-x.json
 ```
 
-### Baselines per menu
+`-BaselinePath` is the old name of `-BlueprintPath` and still works.
 
-**Apply Baselines** (under *Baselines*) applies one baseline per menu: Defender Portal, Endpoints, Identities, Cloud Apps, and Email and Collaboration.
+Click a section title in the left menu, such as *Endpoints*, to open or close that section. The section of the page you are on is always open.
 
-1. Sign in on the pages the baseline needs. The page shows which ones those are and whether they are connected. Email and Collaboration needs both the Exchange sign-in and the Defender sign-in, because MDO automation goes through the portal.
-2. Choose the menu. The tool loads `Baseline\<Menu>.json`. **Other File...** loads a copy instead, for example one made for a single customer.
+### Blueprints per menu
+
+**Apply Blueprints** (under *Blueprints*) applies one blueprint per menu: Defender Portal, Endpoints, Identities, Cloud Apps, and Email and Collaboration.
+
+1. Sign in on the pages the blueprint needs. The page shows which ones those are and whether they are connected. Email and Collaboration needs both the Exchange sign-in and the Defender sign-in, because MDO automation goes through the portal.
+2. Choose the menu. The tool loads `Blueprint\<Menu>.json`. **Other File...** loads a copy instead, for example one made for a single customer.
 3. Click **Read Tenant and Compare**. Each setting shows one of these:
    - *Matches*.
    - *Differs*: the tool can apply it.
-   - *Change it in the portal*: an email policy with the baseline's name already exists but has other values. The tool never changes an existing policy.
+   - *Change it in the portal*: an email policy with the blueprint's name already exists but has other values. The tool never changes an existing policy.
    - *Cannot be compared or set*: for example, a licence is missing or a sign-in is not connected.
 4. Tick the settings to change, then click **Apply Selected Settings**. The confirmation shows the tenant, every change, and warnings where they matter. Examples: automatic MDI sensor activation, Enforce app access, new email policies for all accepted domains, and the MDO automation approver.
 5. **Save Report** writes an HTML report with the changes and the full comparison.
 
 An apply works the same way as the menu's own pages. The tool reads again just before it writes, sends the same requests with the tenant checked in the same call, and reads everything back afterwards. If the Defender and Exchange sessions belong to different tenants, it refuses to apply.
 
-A baseline only holds settings that fit any tenant. Things that belong to one customer go in a customer file (see below) or stay on their own pages. Intune policies are not part of the menu baselines yet.
+A blueprint only holds settings that fit any tenant. Things that belong to one customer go in a customer file (see below) or stay on their own pages. Intune policies are not part of the menu blueprints yet.
 
 ### Customer settings
 
-**Customer Settings** (under *Baselines*) works with one file per customer in the `Customers` folder, made from `Customers\_Template.json` with **New from Template...**. A customer file holds:
+**Customer Settings** (under *Blueprints*) works with one file per customer in the `Customers` folder, made from `Customers\_Template.json` with **New from Template...**. A customer file holds:
 
 - device groups and device tags;
 - MDI directory services accounts;
 - Defender roles with their Entra ID groups;
 - managed domains and IP ranges;
 - the reporting mailbox, priority accounts, users and partner domains to protect, Safe Links URLs not to rewrite, and the malware admin;
-- the baseline values this customer wants differently.
+- the blueprint values this customer wants differently.
 
 How it works:
 - **Read Tenant and Compare**, then **Apply Selected Items**, with the same confirmation, fresh read and read-back as everywhere else.
 - **Apply only adds** what is missing. Items in the tenant that are not in the file are shown but never removed.
-- **Choosing a customer** also makes the Apply Baselines page use that customer's overrides, and new email policies get the customer's values.
+- **Choosing a customer** also makes the Apply Blueprints page use that customer's overrides, and new email policies get the customer's values.
 - **Tenant lock:** with a `tenantId` in the file, nothing of this customer is applied to another tenant.
 
 Customer files hold customer data, so git ignores them (only the template is committed). [Customers/README.md](Customers/README.md) describes every entry.
 
 1. **Defender Sign-in** (under *Authentication*). Sign in to the customer tenant in a browser window. A private browser session is the default, so a sign-in from another customer is never reused. The tenant you are working on is always shown at the top right.
-2. **Advanced Settings** (under *Endpoints*, together with *Compare and Apply*, *Device Groups* and *Device Tags*). Check the loaded baseline, choose another file, or open it in an editor and reload it.
+2. **Advanced Settings** (under *Endpoints*, together with *Compare and Apply*, *Device Groups* and *Device Tags*). Check the loaded blueprint, choose another file, or open it in an editor and reload it.
 3. **Compare and Apply.** Read the tenant. Each setting shows *Matches*, *Differs* or *Cannot be set in this tenant* (for example when a licence is missing). Tick the settings to change, or use *Select All Differences*, then click *Apply Selected Settings*.
 4. **Save Report.** This writes an HTML report with the changes made (before and after), the full comparison, and the device groups and workloads of the tenant.
 
@@ -185,7 +189,7 @@ Before anything is changed, the tool asks for confirmation and shows the tenant 
 
 A setting the portal refuses is shown as *Not applied*.
 
-**Save Tenant as Baseline** turns a tenant you configured by hand into a new baseline file.
+**Save Tenant as Blueprint** turns a tenant you configured by hand into a new blueprint file.
 
 ### Intune policies
 
@@ -195,14 +199,14 @@ A setting the portal refuses is shown as *Not applied*.
 
 The tool checks each setting against Intune's own definitions before it creates a policy. A setting or value Intune does not offer is left out and named in the confirmation.
 
-## Baseline files
+## Blueprint files
 
-Baselines live in the `Baseline` folder, one file per menu. Each setting has an area, a name, the wanted value and the reason. The reason appears in the tool and in the report. [Baseline/README.md](Baseline/README.md) explains what every setting in the baselines does, what it means for the customer and how the tool applies it.
+Blueprints live in the `Blueprint` folder, one file per menu. Each setting has an area, a name, the wanted value and the reason. The reason appears in the tool and in the report. [Blueprint/README.md](Blueprint/README.md) explains what every setting in the blueprints does, what it means for the customer and how the tool applies it.
 
 ```json
 {
   "menu": "Identities",
-  "name": "Identities baseline",
+  "name": "Identities blueprint",
   "version": "1.0",
   "description": "Defender for Identity settings for a new customer tenant.",
   "settings": [
@@ -224,7 +228,7 @@ Baselines live in the `Baseline` folder, one file per menu. Each setting has an 
 | | `MdoReported` | `TeamsReporting` |
 | | `MdoAutomation` | `EmailSimilarityClustersAutoRemediationEnabled`, `UrlSimilarityClustersAutoRemediationEnabled`, `FileSimilarityClustersAutoRemediationEnabled` |
 
-An email policy in the baseline is created with the name of its policy page, for example *Baseline anti-phishing*. It applies to all accepted domains and is turned on.
+An email policy in the blueprint is created with the name of its policy page, for example *Baseline anti-phishing*. It applies to all accepted domains and is turned on. These policy names stayed the same when baselines were renamed to blueprints, so policies created before are still recognised.
 
 The tool checks a file when it loads it and lists every unknown area or name, wrong value, duplicate, and area that belongs to another menu.
 

@@ -86,7 +86,7 @@ XDRInternals has no cmdlet for these, so the tool sends the same requests as the
 | GET | `/mcas/cas/api/v1/MDATP/is_mdatp_license_enabled/` | Whether the Defender for Endpoint integration is licensed (read only) |
 | POST | `/mcas/cas/api/v1/subnet/` | IP address ranges: list. This is a paged read, despite the POST |
 | POST | `/mcas/cas/api/v1/subnet/create_rule/` | IP address ranges: add |
-| DELETE | `/mcas/cas/api/v1/subnet/<id>/` | IP address ranges: remove. Only on the IP ranges page, after confirmation. Baselines and customer files never remove ranges |
+| DELETE | `/mcas/cas/api/v1/subnet/<id>/` | IP address ranges: remove. Only on the IP ranges page, after confirmation. Blueprints and customer files never remove ranges |
 
 #### Defender for Office 365 (`/di`)
 
@@ -109,13 +109,13 @@ The session comes from the **ExchangeOnlineManagement** module (`Connect-Exchang
 | --- | --- |
 | Session | `Get-AcceptedDomain` |
 | Threat policies: anti-phishing, anti-spam (inbound and outbound), anti-malware, Safe Attachments, Safe Links | `Get-`, `New-` and `Remove-` for `AntiPhishPolicy`/`Rule`, `HostedContentFilterPolicy`/`Rule`, `HostedOutboundSpamFilterPolicy`/`Rule`, `MalwareFilterPolicy`/`Rule`, `SafeAttachmentPolicy`/`Rule`, `SafeLinksPolicy`/`Rule` |
-| Customer file: add users, domains and URLs to the baseline policies | `Set-AntiPhishPolicy`, `Set-SafeLinksPolicy`, `Set-MalwareFilterPolicy` |
+| Customer file: add users, domains and URLs to the blueprint policies | `Set-AntiPhishPolicy`, `Set-SafeLinksPolicy`, `Set-MalwareFilterPolicy` |
 | Safe Attachments for SharePoint, OneDrive and Teams | `Get-AtpPolicyForO365`, `Set-AtpPolicyForO365` |
 | User reported settings | `Get-`/`Set-ReportSubmissionPolicy`, `Get-`/`New-`/`Set-`/`Remove-ReportSubmissionRule` |
 | Microsoft Teams protection | `Get-`/`Set-TeamsProtectionPolicy`, `Get-TeamsProtectionPolicyRule`, `Get-QuarantinePolicy` |
 | Priority accounts | `Get-EmailTenantSettings`, `Set-EmailTenantSettings`, `Get-User`, `Set-User`, `Get-Recipient` |
 
-The baselines create the threat policies only when they are missing. An existing policy is never changed by the baseline.
+The blueprints create the threat policies only when they are missing. An existing policy is never changed by the blueprint.
 
 ---
 

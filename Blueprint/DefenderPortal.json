@@ -1,8 +1,8 @@
 {
   "menu": "DefenderPortal",
-  "name": "Defender portal baseline",
+  "name": "Defender portal blueprint",
   "version": "1.0",
-  "description": "Defender portal settings for a new customer tenant. Defender RBAC roles are not part of a baseline: they depend on the groups of each customer.",
+  "description": "Defender portal settings for a new customer tenant. Defender RBAC roles are not part of a blueprint: they depend on the groups of each customer.",
   "settings": [
     { "area": "PreviewFeatures", "name": "XdrAndMdi", "value": true, "reason": "New Defender XDR and Defender for Identity capabilities are available as soon as they are released in preview." },
     { "area": "PreviewFeatures", "name": "Mde", "value": true, "reason": "New Defender for Endpoint capabilities are available as soon as they are released in preview." },

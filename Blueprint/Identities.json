@@ -1,8 +1,8 @@
 {
   "menu": "Identities",
-  "name": "Identities baseline",
+  "name": "Identities blueprint",
   "version": "1.0",
-  "description": "Defender for Identity settings for a new customer tenant. Sensors and directory services accounts are not part of a baseline: they differ per customer.",
+  "description": "Defender for Identity settings for a new customer tenant. Sensors and directory services accounts are not part of a blueprint: they differ per customer.",
   "settings": [
     { "area": "MdiFeatures", "name": "IsAutoWindowsAuditingEnabled", "value": true, "reason": "Defender for Identity configures the Windows event auditing it needs on the servers with a sensor; missing auditing is a common cause of health issues and missed detections." },
     { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": true, "reason": "Eligible servers onboarded to Defender for Endpoint are activated with the sensor v3.x automatically, so no domain controller is left without identity protection. Set to false when the customer wants to activate servers one by one." },

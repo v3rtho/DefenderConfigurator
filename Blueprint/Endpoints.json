@@ -1,8 +1,8 @@
 {
   "menu": "Endpoints",
-  "name": "Endpoints baseline",
+  "name": "Endpoints blueprint",
   "version": "1.1",
-  "description": "Defender for Endpoint advanced features for a new customer tenant. Device groups and device tags are not part of a baseline: they differ per customer. Edit the values and reasons to match your own standard.",
+  "description": "Defender for Endpoint advanced features for a new customer tenant. Device groups and device tags are not part of a blueprint: they differ per customer. Edit the values and reasons to match your own standard.",
   "settings": [
     { "area": "AdvancedFeatures", "name": "EnableEDRInBlockMode", "value": true, "reason": "Defender blocks malicious behaviour found by EDR, also when another antivirus is the primary one." },
     { "area": "AdvancedFeatures", "name": "AutomaticallyResolveAlerts", "value": true, "reason": "Alerts are closed automatically when the automated investigation found nothing or remediated everything." },

@@ -13,7 +13,7 @@ This page shows what to change in `_Template.json` for a new customer, field by 
 | `_help`, `_examples` | No | Ignored by the tool; you can keep or delete them |
 | Everything else | Only what applies | Leave the rest empty (`[]`, `""` or `null`) |
 
-A file that only has `customer` and `tenantId` filled in is valid: it does nothing on the Customer Settings page and uses the plain baselines.
+A file that only has `customer` and `tenantId` filled in is valid: it does nothing on the Customer Settings page and uses the plain blueprints.
 
 ## Step by step
 
@@ -32,7 +32,7 @@ A file that only has `customer` and `tenantId` filled in is valid: it does nothi
 "description": "Contoso Belgium, onboarded November 2026",
 ```
 
-- **`customer`**: required. The tool uses it in the customer list, in reports and in the reason of every baseline value you override.
+- **`customer`**: required. The tool uses it in the customer list, in reports and in the reason of every blueprint value you override.
 - **`tenantId`**: optional, but fill it in. With a tenant ID, the tool refuses to read or apply this file while you are signed in to another tenant, so you cannot apply one customer's settings to another customer by mistake. To find it, open Entra ID > Overview > *Tenant ID*.
 - **`description`**: optional, free text.
 
@@ -40,28 +40,30 @@ A file that only has `customer` and `tenantId` filled in is valid: it does nothi
 
 The sections are explained below in the order of the file. "Leave empty" shows what an unused section looks like.
 
-### `baselineOverrides`: a baseline value this customer wants differently
+### `blueprintOverrides`: a blueprint value this customer wants differently
 
 ```json
-"baselineOverrides": [
+"blueprintOverrides": [
   { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "This customer activates servers one by one." }
 ]
 ```
 
 | Field | What to enter |
 | --- | --- |
-| `area`, `name` | Copy both from the setting's line in the baseline file of its menu, for example `Baseline\Endpoints.json`: `{ "area": "AdvancedFeatures", "name": "TamperProtection", ... }`. Upper and lower case must match. [Baseline/README.md](../Baseline/README.md) explains what each setting does |
+| `area`, `name` | Copy both from the setting's line in the blueprint file of its menu, for example `Blueprint\Endpoints.json`: `{ "area": "AdvancedFeatures", "name": "TamperProtection", ... }`. Upper and lower case must match. [Blueprint/README.md](../Blueprint/README.md) explains what each setting does |
 | `value` | It depends on the setting. For on/off settings use `true` or `false`, **without quotes**. For threat policy levels use `"Standard"` or `"Strict"`. For name settings use a name in quotes |
 | `reason` | Optional: why this customer differs. It is shown in the comparison and the report |
 
 Leave empty: `[]`. List each setting once.
+
+Customer files made before the rename to blueprints call this section `baselineOverrides`. The tool still reads that name, so older files keep working. Use only one of the two names in a file.
 
 #### Settings you can override
 
 | Menu | `area` | `name` | `value` |
 | --- | --- | --- | --- |
 | Defender Portal | `PreviewFeatures` | `XdrAndMdi`, `Mde`, `Mda` | `true` / `false` |
-| Endpoints | `AdvancedFeatures` | Every name in `Baseline\Endpoints.json`, for example `TamperProtection` or `EnableEDRInBlockMode` | `true` / `false` |
+| Endpoints | `AdvancedFeatures` | Every name in `Blueprint\Endpoints.json`, for example `TamperProtection` or `EnableEDRInBlockMode` | `true` / `false` |
 | Identities | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` | `true` / `false` |
 | Identities | `MdiActionAccount` | `UseLocalSystem` | `true` / `false` |
 | Cloud Apps | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment` | `true` / `false` |
@@ -73,7 +75,7 @@ Leave empty: `[]`. List each setting once.
 | Email and Collaboration | `MdoReported` | `TeamsReporting` | `true` / `false` |
 | Email and Collaboration | `MdoAutomation` | `EmailSimilarityClustersAutoRemediationEnabled`, `UrlSimilarityClustersAutoRemediationEnabled`, `FileSimilarityClustersAutoRemediationEnabled` | `true` / `false` |
 
-You can also override a setting that is not in the baseline file, as long as it is in this table. The Apply Baselines page then adds it for this customer.
+You can also override a setting that is not in the blueprint file, as long as it is in this table. The Apply Blueprints page then adds it for this customer.
 
 ### `endpoints.deviceGroups`: device groups
 
@@ -206,7 +208,7 @@ Enter one email address. Leave empty: `""`.
 | --- | --- |
 | *not valid JSON* | Usually a missing or extra comma. Every entry in a list or object needs a comma after it **except the last one**. Check the line in the message, or paste the file into a JSON checker |
 | A `\` in a value | JSON reads `\` as an escape character. Write `\\`, for example `"CONTOSO\\svc"` |
-| `"true"` instead of `true` | On/off values in `baselineOverrides` are written without quotes |
+| `"true"` instead of `true` | On/off values in `blueprintOverrides` are written without quotes |
 | A single value where a list is expected | Lists always use `[ ]`, even for one item: `["contoso.com"]` |
 | Notepad saved the file in another encoding | Save it as UTF-8 |
 | The section was deleted | Missing sections are treated as empty, so this is allowed. Keeping them makes the file easier to read |
@@ -223,7 +225,7 @@ This is a small but complete file. It switches off automatic activation of Defen
   "customer": "Contoso",
   "tenantId": "00000000-0000-0000-0000-000000000000",
   "description": "Contoso Belgium",
-  "baselineOverrides": [
+  "blueprintOverrides": [
     { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "Servers are activated one by one." }
   ],
   "endpoints": {
