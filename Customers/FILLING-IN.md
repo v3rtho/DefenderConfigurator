@@ -216,7 +216,27 @@ Enter one email address. Leave empty: `""`.
 
 ## A complete example
 
-This is a small but complete file. It switches off automatic activation of Defender for Identity sensors, tags two servers, adds two domains and a head-office range, and sends reported messages to Microsoft and a mailbox.
+This file fills in every section, so you can see all options together. Replace the names, addresses and IDs with the customer's own, and remove what this customer does not need.
+
+**What this example does:**
+
+- **Blueprint overrides:**
+  - Defender for Identity sensors are activated one by one, not automatically.
+  - Anti-spam and anti-phishing are created with the Strict level.
+  - Teams uses its own quarantine policy for malware.
+  - User enrichment stays off, because this customer's Cloud Discovery logs are already uploaded.
+- **Endpoints:** tags the servers and the kiosk devices.
+- **Identities:** registers two gMSAs, one per Active Directory domain.
+- **Defender roles:** creates a SOC analyst role for all workloads and a read-only role for the endpoint and identity workloads.
+- **Cloud Apps:** adds three managed domains and three IP ranges (head office, VPN and the admin jump hosts).
+- **Email:**
+  - Sends reported messages to Microsoft and a mailbox.
+  - Tags three priority accounts.
+  - Protects two executives and a partner domain against impersonation.
+  - Keeps two internal URLs out of Safe Links rewriting.
+  - Notifies the security team about malware from internal senders.
+
+`deviceGroups` is the only section left empty. A device group has to be pasted from an **Export...** on the *Device Groups* page, because the rule format comes from the portal itself (see [`endpoints.deviceGroups`](#endpointsdevicegroups-device-groups)). The `tags` of an IP range also stay empty. Add range tags in the portal.
 
 ```json
 {
@@ -224,30 +244,71 @@ This is a small but complete file. It switches off automatic activation of Defen
   "version": 1,
   "customer": "Contoso",
   "tenantId": "00000000-0000-0000-0000-000000000000",
-  "description": "Contoso Belgium",
+  "description": "Contoso Belgium, onboarded November 2026",
   "blueprintOverrides": [
-    { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "Servers are activated one by one." }
+    { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "Servers are activated one by one after a change request." },
+    { "area": "MdoPolicies", "name": "AntiSpam", "value": "Strict", "reason": "Strict protection on request of the customer." },
+    { "area": "MdoPolicies", "name": "AntiPhishing", "value": "Strict", "reason": "The finance department is a frequent phishing target." },
+    { "area": "MdoTeams", "name": "MalwareQuarantineTag", "value": "AdminOnlyAccessPolicy", "reason": "Only the security team may release malware from quarantine." },
+    { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." }
   ],
   "endpoints": {
     "deviceGroups": [],
     "deviceTags": [
-      { "tag": "Server", "devices": ["SRV-DC01", "SRV-FILE01"] }
+      { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
+      { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] }
     ]
   },
-  "identities": { "directoryServicesAccounts": [] },
-  "rbac": { "roles": [] },
+  "identities": {
+    "directoryServicesAccounts": [
+      { "accountName": "gmsa_MDI", "domain": "contoso.local" },
+      { "accountName": "gmsa_MDI", "domain": "emea.contoso.local" }
+    ]
+  },
+  "rbac": {
+    "roles": [
+      {
+        "name": "SOC analyst",
+        "description": "Investigates and handles alerts and incidents.",
+        "permissions": [
+          "microsoft.xdr/secops/rawdata/huntingschema/read",
+          "microsoft.xdr/secops/securitydata/alerts/manage",
+          "microsoft.xdr/secops/securitydata/response/manage"
+        ],
+        "groups": ["SG-SOC-Analysts"],
+        "scopes": ["/"]
+      },
+      {
+        "name": "Security reader (endpoints and identities)",
+        "description": "Reads the security configuration and the security posture of devices and identities.",
+        "permissions": [
+          "microsoft.xdr/configuration/security/read",
+          "microsoft.xdr/securityposture/read"
+        ],
+        "groups": ["SG-Security-Readers", "00000000-0000-0000-0000-000000000001"],
+        "scopes": ["Mde", "Mdi"]
+      }
+    ]
+  },
   "cloudApps": {
-    "managedDomains": ["contoso.com", "contoso.be"],
+    "managedDomains": ["contoso.com", "contoso.be", "contoso.onmicrosoft.com"],
     "ipRanges": [
-      { "name": "Head office", "category": "Corporate", "subnets": ["203.0.113.0/24"], "tags": [] }
+      { "name": "Head office", "category": "Corporate", "subnets": ["203.0.113.0/24"], "tags": [] },
+      { "name": "VPN", "category": "VPN", "subnets": ["198.51.100.10", "198.51.100.11"], "tags": [] },
+      { "name": "Admin jump hosts", "category": "Administrative", "subnets": ["192.0.2.16/29"], "tags": [] }
     ]
   },
   "email": {
     "reportedMessages": { "destination": "Both", "mailbox": "reportedmessages@contoso.com" },
-    "priorityAccounts": ["ceo@contoso.com"],
-    "impersonationProtection": { "users": [], "domains": [] },
-    "safeLinksDoNotRewrite": [],
-    "malwareAdminNotification": ""
+    "priorityAccounts": ["ceo@contoso.com", "cfo@contoso.com", "hr.director@contoso.com"],
+    "impersonationProtection": {
+      "users": ["Jane Doe;jane.doe@contoso.com", "John Smith;john.smith@contoso.com"],
+      "domains": ["fabrikam.com"]
+    },
+    "safeLinksDoNotRewrite": ["https://intranet.contoso.com/*", "https://erp.contoso.com/*"],
+    "malwareAdminNotification": "secops@contoso.com"
   }
 }
 ```
+
+The IDs and addresses in this example are placeholders: `00000000-...` GUIDs, and the IP ranges reserved for documentation (`203.0.113.0/24`, `198.51.100.0/24`, `192.0.2.0/24`).
