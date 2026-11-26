@@ -4,7 +4,7 @@
   "customer": "",
   "tenantId": "",
   "description": "",
-  "_help": "Fill in only what applies to this customer and leave the rest empty. Apply only adds what is missing in the tenant. Fields that start with _ are ignored; _examples shows the shape of every entry. Required: customer. Advised: tenantId. Field-by-field guide, with every setting blueprintOverrides can change: Customers/FILLING-IN.md.",
+  "_help": "Fill in only what applies to this customer and leave the rest empty. Apply only adds what is missing in the tenant. Fields that start with _ are ignored; _examples shows every option filled in (the same configuration as 'A complete example' in Customers/FILLING-IN.md). Required: customer. Advised: tenantId. Field-by-field guide, with every setting blueprintOverrides can change: Customers/FILLING-IN.md.",
   "blueprintOverrides": [],
   "endpoints": {
     "deviceGroups": [],
@@ -32,29 +32,35 @@
   },
   "_examples": {
     "blueprintOverrides": [
-      { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "This customer activates servers one by one." },
+      { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "Servers are activated one by one after a change request." },
       { "area": "MdoPolicies", "name": "AntiSpam", "value": "Strict", "reason": "Strict protection on request of the customer." },
-      { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs of this customer are already uploaded; turning enrichment on now would show users twice." }
+      { "area": "MdoPolicies", "name": "AntiPhishing", "value": "Strict", "reason": "The finance department is a frequent phishing target." },
+      { "area": "MdoTeams", "name": "MalwareQuarantineTag", "value": "AdminOnlyAccessPolicy", "reason": "Only the security team may release malware from quarantine." },
+      { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." }
     ],
-    "deviceGroups": "Export the groups of a configured tenant on the Device Groups page (Export...) and paste the group objects here. Ungrouped devices is skipped.",
+    "deviceGroups": "Export the groups of a configured tenant on the Device Groups page (Export...) and paste the group objects here. The rule format comes from the portal, so do not type groups by hand. Ungrouped devices is skipped.",
     "deviceTags": [
-      { "tag": "Server", "devices": ["SRV-DC01", "SRV-FILE01"] }
+      { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
+      { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] }
     ],
     "directoryServicesAccounts": [
-      { "accountName": "gmsa_MDI", "domain": "contoso.local" }
+      { "accountName": "gmsa_MDI", "domain": "contoso.local" },
+      { "accountName": "gmsa_MDI", "domain": "emea.contoso.local" }
     ],
     "roles": [
-      { "name": "SOC analyst", "description": "Investigates and handles alerts and incidents.", "permissions": ["microsoft.xdr/secops/rawdata/huntingschema/read", "microsoft.xdr/secops/securitydata/alerts/manage", "microsoft.xdr/secops/securitydata/response/manage"], "groups": ["SG-SOC-Analysts"], "scopes": ["/"] }
+      { "name": "SOC analyst", "description": "Investigates and handles alerts and incidents.", "permissions": ["microsoft.xdr/secops/rawdata/huntingschema/read", "microsoft.xdr/secops/securitydata/alerts/manage", "microsoft.xdr/secops/securitydata/response/manage"], "groups": ["SG-SOC-Analysts"], "scopes": ["/"] },
+      { "name": "Security reader (endpoints and identities)", "description": "Reads the security configuration and the security posture of devices and identities.", "permissions": ["microsoft.xdr/configuration/security/read", "microsoft.xdr/securityposture/read"], "groups": ["SG-Security-Readers", "00000000-0000-0000-0000-000000000001"], "scopes": ["Mde", "Mdi"] }
     ],
-    "managedDomains": ["contoso.com", "contoso.be"],
+    "managedDomains": ["contoso.com", "contoso.be", "contoso.onmicrosoft.com"],
     "ipRanges": [
       { "name": "Head office", "category": "Corporate", "subnets": ["203.0.113.0/24"], "tags": [] },
-      { "name": "VPN", "category": "VPN", "subnets": ["198.51.100.10"], "tags": [] }
+      { "name": "VPN", "category": "VPN", "subnets": ["198.51.100.10", "198.51.100.11"], "tags": [] },
+      { "name": "Admin jump hosts", "category": "Administrative", "subnets": ["192.0.2.16/29"], "tags": [] }
     ],
     "reportedMessages": { "destination": "Both", "mailbox": "reportedmessages@contoso.com" },
-    "priorityAccounts": ["ceo@contoso.com", "cfo@contoso.com"],
-    "impersonationProtection": { "users": ["Jane Doe;jane.doe@contoso.com"], "domains": ["fabrikam.com"] },
-    "safeLinksDoNotRewrite": ["https://intranet.contoso.com/*"],
+    "priorityAccounts": ["ceo@contoso.com", "cfo@contoso.com", "hr.director@contoso.com"],
+    "impersonationProtection": { "users": ["Jane Doe;jane.doe@contoso.com", "John Smith;john.smith@contoso.com"], "domains": ["fabrikam.com"] },
+    "safeLinksDoNotRewrite": ["https://intranet.contoso.com/*", "https://erp.contoso.com/*"],
     "malwareAdminNotification": "secops@contoso.com"
   }
 }
