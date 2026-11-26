@@ -637,6 +637,11 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuCompare" Content="&#x2696;  Compare and Apply" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
                     <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
+                    <TextBlock Tag="Sub" Text="Intune policies" FontSize="11" FontStyle="Italic" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="22,8,0,2"/>
+                    <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
+                    <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
+                    <Button Name="btnMenuIntuneAsr" Content="&#x1F6A8;  Attack Surface Reduction" Style="{StaticResource MenuButton}" ToolTip="Create attack surface reduction policies in Intune"/>
+                    <Button Name="btnMenuIntuneDocs" Content="&#x1F4C4;  Intune Documentation" Style="{StaticResource MenuButton}" ToolTip="Document the endpoint security policies of the tenant"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="IDENTITIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuMdiSensors" Content="&#x1F4E1;  Sensors" Style="{StaticResource MenuButton}" ToolTip="Show the Defender for Identity sensors and their health issues (read-only)"/>
@@ -650,12 +655,6 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuMdaMde" Content="&#x1F6E1;  Defender for Endpoint" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: Enforce app access through Defender for Endpoint"/>
                     <Button Name="btnMenuMdaOrg" Content="&#x1F3E2;  Organization and Files" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: managed domains and file monitoring"/>
                     <Button Name="btnMenuMdaRanges" Content="&#x1F310;  IP Address Ranges" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: corporate, VPN and other IP address ranges"/>
-                    <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
-                    <TextBlock Text="INTUNE POLICIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
-                    <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
-                    <Button Name="btnMenuIntuneAsr" Content="&#x1F6A8;  Attack Surface Reduction" Style="{StaticResource MenuButton}" ToolTip="Create attack surface reduction policies in Intune"/>
-                    <Button Name="btnMenuIntuneDocs" Content="&#x1F4C4;  Documentation" Style="{StaticResource MenuButton}" ToolTip="Document the endpoint security policies of the tenant"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="EMAIL AND COLLABORATION" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
 $($script:MdoMenuXaml)
@@ -2506,7 +2505,8 @@ function Initialize-MenuSections {
     $navPanel.Children.Clear()
     $section = $null
     foreach ($child in $items) {
-        if ($child -is [System.Windows.Controls.TextBlock]) {
+        if ($section -and $child -is [System.Windows.Controls.TextBlock] -and "$($child.Tag)" -eq 'Sub') { [void]$section.Body.Children.Add($child) }    # a sub-heading inside a section
+        elseif ($child -is [System.Windows.Controls.TextBlock]) {
             $header = New-Object System.Windows.Controls.Button
             $header.Style = $Form.FindResource('MenuSectionButton')
             $header.ToolTip = 'Open or close this section'
