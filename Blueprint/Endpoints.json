@@ -1,8 +1,8 @@
 {
   "menu": "Endpoints",
   "name": "Endpoints blueprint",
-  "version": "1.1",
-  "description": "Defender for Endpoint advanced features for a new customer tenant. Device groups and device tags are not part of a blueprint: they differ per customer. Edit the values and reasons to match your own standard.",
+  "version": "1.2",
+  "description": "Defender for Endpoint advanced features and the enforcement scope of security settings management for a new customer tenant. Device groups and device tags are not part of a blueprint: they differ per customer. Edit the values and reasons to match your own standard.",
   "settings": [
     { "area": "AdvancedFeatures", "name": "EnableEDRInBlockMode", "value": true, "reason": "Defender blocks malicious behaviour found by EDR, also when another antivirus is the primary one." },
     { "area": "AdvancedFeatures", "name": "AutomaticallyResolveAlerts", "value": true, "reason": "Alerts are closed automatically when the automated investigation found nothing or remediated everything." },
@@ -22,6 +22,12 @@
     { "area": "AdvancedFeatures", "name": "LiveResponseUnsignedScriptExecution", "value": false, "reason": "Only signed scripts may run through live response." },
     { "area": "AdvancedFeatures", "name": "MicrosoftIntuneConnection", "value": true, "reason": "Shares device risk with Intune for compliance policies and Conditional Access." },
     { "area": "AdvancedFeatures", "name": "AuthenticatedTelemetry", "value": true, "reason": "Rejects telemetry from devices that cannot prove their identity." },
-    { "area": "AdvancedFeatures", "name": "PurviewSharing", "value": true, "reason": "Shares endpoint alerts with Microsoft Purview for insider risk and compliance." }
+    { "area": "AdvancedFeatures", "name": "PurviewSharing", "value": true, "reason": "Shares endpoint alerts with Microsoft Purview for insider risk and compliance." },
+    { "area": "MdeScope", "name": "Enabled", "value": true, "reason": "Defender for Endpoint applies the endpoint security policies from Intune, also on devices that are not enrolled in Intune." },
+    { "area": "MdeScope", "name": "WindowsClient", "value": "TaggedDevices", "reason": "Only devices tagged MDE-Management, so the policies are rolled out in a controlled way." },
+    { "area": "MdeScope", "name": "WindowsServer", "value": "TaggedDevices", "reason": "Only servers tagged MDE-Management." },
+    { "area": "MdeScope", "name": "DomainControllers", "value": "TaggedDevices", "reason": "Domain controllers can only be managed on tagged devices; only those tagged MDE-Management." },
+    { "area": "MdeScope", "name": "Linux", "value": "TaggedDevices", "reason": "Only Linux devices tagged MDE-Management." },
+    { "area": "MdeScope", "name": "MacOS", "value": "TaggedDevices", "reason": "Only macOS devices tagged MDE-Management." }
   ]
 }

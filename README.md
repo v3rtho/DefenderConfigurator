@@ -17,13 +17,14 @@ A PowerShell tool with a graphical interface for setting a **Defender blueprint 
 | Preview features (Defender XDR and Identity, Endpoint, Cloud Apps) | Yes | Yes |
 | Active Defender workloads | Yes | No, shown for information |
 
-Separate pages, each with its own read, confirmation and verification. Device Groups and Device Tags are in the *Endpoints* menu; Preview Features and Defender RBAC in *Defender Portal*:
+Separate pages, each with its own read, confirmation and verification. Device Groups, Device Tags and Enforcement Scope are in the *Endpoints* menu; Preview Features and Defender RBAC in *Defender Portal*:
 
 | Page | XDRInternals cmdlet | What you can do |
 | --- | --- | --- |
 | Preview Features | `Set-XdrConfigurationPreviewFeatures` | Turn preview features on or off per workload (XDR and Identity, Endpoint, Cloud Apps) |
 | Device Groups | `Set-XdrEndpointDeviceRbacGroup` | Reorder, edit (JSON), duplicate and delete device groups; export them to a file and import them into another tenant |
 | Device Tags | `Set-XdrEndpointDeviceTag` | Find devices by name and add or remove manual tags on the selected devices |
+| Enforcement Scope | `Invoke-XdrRestMethod` (portal API `mtp/siamApi/mdestatus`) | Security settings management: turn *Use MDE to enforce security configuration settings from Intune* on or off, and choose per platform (Windows Client, Windows Server, domain controllers, Linux, macOS) *Off*, *On all devices* or *On tagged devices* (tag `MDE-Management`). Ticking the switch starts the platforms on *tagged devices*, not the portal's *all devices* |
 | Defender RBAC | Microsoft Graph beta `roleManagement/defender` (not XDRInternals) | Show the unified RBAC status per workload; list roles and assignments; create custom roles from templates, your own selection of permissions or a JSON file; assign them to Entra ID groups for all or chosen workloads; export roles |
 
 **Defender RBAC.** XDRInternals cannot create roles, so this page uses Microsoft's documented Graph beta API for Defender XDR unified RBAC, through the Graph sign-in with the option *Also request the Defender RBAC permission* (`RoleManagement.ReadWrite.Defender`, admin consent needed). Microsoft does not publish the full list of Defender permissions: the templates use only the permission names from Microsoft's Graph examples, and the page loads the tenant's own list when Graph returns it (otherwise the documented names plus the ones existing roles use). An existing role is never changed; when the assignment fails, the new role is removed again. Defender roles only apply to workloads where unified RBAC is turned on, which the page shows through the Defender portal session.
@@ -150,7 +151,7 @@ Click a section title in the left menu, such as *Endpoints*, to open or close th
    - *Differs*: the tool can apply it.
    - *Change it in the portal*: an email policy with the blueprint's name already exists but has other values. The tool never changes an existing policy.
    - *Cannot be compared or set*: for example, a licence is missing or a sign-in is not connected.
-4. Tick the settings to change, then click **Apply Selected Settings**. The confirmation shows the tenant, every change, and warnings where they matter. Examples: automatic MDI sensor activation, Enforce app access, user enrichment, the app connectors, new email policies for all accepted domains, and the MDO automation approver.
+4. Tick the settings to change, then click **Apply Selected Settings**. The confirmation shows the tenant, every change, and warnings where they matter. Examples: automatic MDI sensor activation, the enforcement scope, Enforce app access, user enrichment, the app connectors, new email policies for all accepted domains, and the MDO automation approver.
 5. **Save Report** writes an HTML report with the changes and the full comparison.
 
 An apply works the same way as the menu's own pages. The tool reads again just before it writes, sends the same requests with the tenant checked in the same call, and reads everything back afterwards. If the Defender and Exchange sessions belong to different tenants, it refuses to apply.
@@ -228,6 +229,7 @@ Blueprints live in the `Blueprint` folder, one file per menu. Each setting has a
 | --- | --- | --- |
 | `DefenderPortal.json` | `PreviewFeatures` | `XdrAndMdi`, `Mde`, `Mda` |
 | `Endpoints.json` | `AdvancedFeatures` | The parameter names of `Set-XdrEndpointAdvancedFeatures`, such as `EnableEDRInBlockMode` and `TamperProtection` |
+| | `MdeScope` | `Enabled` (the main switch of the enforcement scope), plus `WindowsClient`, `WindowsServer`, `DomainControllers`, `Linux` and `MacOS`, each `Off`, `AllDevices` or `TaggedDevices` (domain controllers: `Off` or `TaggedDevices`) |
 | `Identities.json` | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` |
 | | `MdiActionAccount` | `UseLocalSystem` |
 | `CloudApps.json` | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment`, plus `M365Components` (all Microsoft 365 connector components on) and `AzureConnector` (the Microsoft Azure app connector enabled). The last two only accept `true` |
@@ -241,7 +243,7 @@ An email policy in the blueprint is created with the name of its policy page, fo
 
 The tool checks a file when it loads it and lists every unknown area or name, wrong value, duplicate, and area that belongs to another menu. `M365Components` and `AzureConnector` set to `false` are refused, because only switching them on was recorded from the portal.
 
-The **Advanced Settings** and **Compare and Apply** pages under *Endpoints* still work with `Endpoints.json`, or with any file holding `AdvancedFeatures` or `PreviewFeatures` settings. There, `Mde` is the same portal setting as `AdvancedFeatures/PreviewFeatures`, so use only one of the two.
+The **Advanced Settings** and **Compare and Apply** pages under *Endpoints* still work with `Endpoints.json`, or with any file holding `AdvancedFeatures` or `PreviewFeatures` settings. There, `Mde` is the same portal setting as `AdvancedFeatures/PreviewFeatures`, so use only one of the two. These two pages skip the `MdeScope` settings; the Apply Blueprints page and the Enforcement Scope page handle those.
 
 The values in the files are a starting point. Review them against your own standard, in particular:
 

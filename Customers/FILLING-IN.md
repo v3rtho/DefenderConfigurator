@@ -51,7 +51,7 @@ The sections are explained below in the order of the file. "Leave empty" shows w
 | Field | What to enter |
 | --- | --- |
 | `area`, `name` | Copy both from the setting's line in the blueprint file of its menu, for example `Blueprint\Endpoints.json`: `{ "area": "AdvancedFeatures", "name": "TamperProtection", ... }`. Upper and lower case must match. [Blueprint/README.md](../Blueprint/README.md) explains what each setting does |
-| `value` | It depends on the setting. For on/off settings use `true` or `false`, **without quotes**. For threat policy levels use `"Standard"` or `"Strict"`. For name settings use a name in quotes |
+| `value` | It depends on the setting. For on/off settings use `true` or `false`, **without quotes**. For threat policy levels use `"Standard"` or `"Strict"`. For the enforcement scope of a platform use `"Off"`, `"AllDevices"` or `"TaggedDevices"`. For name settings use a name in quotes |
 | `reason` | Optional: why this customer differs. It is shown in the comparison and the report |
 
 Leave empty: `[]`. List each setting once.
@@ -64,6 +64,9 @@ Customer files made before the rename to blueprints call this section `baselineO
 | --- | --- | --- | --- |
 | Defender Portal | `PreviewFeatures` | `XdrAndMdi`, `Mde`, `Mda` | `true` / `false` |
 | Endpoints | `AdvancedFeatures` | Every name in `Blueprint\Endpoints.json`, for example `TamperProtection` or `EnableEDRInBlockMode` | `true` / `false` |
+| Endpoints | `MdeScope` | `Enabled` | `true` / `false` |
+| Endpoints | `MdeScope` | `WindowsClient`, `WindowsServer`, `Linux`, `MacOS` | `"Off"` / `"AllDevices"` / `"TaggedDevices"` |
+| Endpoints | `MdeScope` | `DomainControllers` | `"Off"` / `"TaggedDevices"` |
 | Identities | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` | `true` / `false` |
 | Identities | `MdiActionAccount` | `UseLocalSystem` | `true` / `false` |
 | Cloud Apps | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment` | `true` / `false` |
@@ -225,6 +228,7 @@ This file fills in every section, so you can see all options together. Replace t
   - Anti-spam and anti-phishing are created with the Strict level.
   - Teams uses its own quarantine policy for malware.
   - User enrichment stays off, because this customer's Cloud Discovery logs are already uploaded.
+  - Security settings management stays off for macOS, because this customer manages its Macs with another tool.
 - **Endpoints:** tags the servers and the kiosk devices.
 - **Identities:** registers two gMSAs, one per Active Directory domain.
 - **Defender roles:** creates a SOC analyst role for all workloads and a read-only role for the endpoint and identity workloads.
@@ -250,7 +254,8 @@ This file fills in every section, so you can see all options together. Replace t
     { "area": "MdoPolicies", "name": "AntiSpam", "value": "Strict", "reason": "Strict protection on request of the customer." },
     { "area": "MdoPolicies", "name": "AntiPhishing", "value": "Strict", "reason": "The finance department is a frequent phishing target." },
     { "area": "MdoTeams", "name": "MalwareQuarantineTag", "value": "AdminOnlyAccessPolicy", "reason": "Only the security team may release malware from quarantine." },
-    { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." }
+    { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." },
+    { "area": "MdeScope", "name": "MacOS", "value": "Off", "reason": "The Macs are managed with another tool." }
   ],
   "endpoints": {
     "deviceGroups": [],

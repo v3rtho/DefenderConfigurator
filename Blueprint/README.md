@@ -67,7 +67,34 @@ Sign-in needed: **Defender Sign-in**. These are the Defender for Endpoint *Advan
 
 **How it is applied:** `Set-XdrEndpointAdvancedFeatures` (XDRInternals), one call with only the settings that differ.
 
-The **Advanced Settings** and **Compare and Apply** pages under Endpoints use this same file.
+### Enforcement scope
+
+Security settings management, under Settings > Endpoints > Configuration management > Enforcement scope. Defender for Endpoint applies the endpoint security policies from Intune, also to devices that are not enrolled in Intune.
+
+| Setting | Blueprint | What it does |
+| --- | --- | --- |
+| Use MDE to enforce security configuration settings from Intune (`MdeScope/Enabled`) | On | The main switch. |
+| Windows Client devices (`MdeScope/WindowsClient`) | Tagged devices | Only devices with the tag `MDE-Management` get the policies. |
+| Windows Server devices (`MdeScope/WindowsServer`) | Tagged devices | The same for servers. |
+| Windows Server Domain Controller devices (`MdeScope/DomainControllers`) | Tagged devices | The same for domain controllers. The portal offers no *all devices* option for them. |
+| Linux devices (`MdeScope/Linux`) | Tagged devices | The same for Linux. |
+| macOS devices (`MdeScope/MacOS`) | Tagged devices | The same for macOS. |
+
+The platform values are `Off`, `AllDevices` or `TaggedDevices` (domain controllers: `Off` or `TaggedDevices`).
+
+**Impact:**
+- With *tagged devices*, nothing happens on a device until it has the tag `MDE-Management`. Tag the devices on the *Device Tags* page, or in a customer file.
+- `AllDevices` applies the Intune endpoint security policies to every device of that platform. The confirmation warns about it.
+- Security settings management also needs the *Microsoft Defender for Endpoint* connector in Intune, with *Allow Microsoft Defender for Endpoint to enforce Endpoint Security Configurations* turned on.
+- Turning the main switch **on** in the portal resets every platform to *all devices*, and the Configuration Manager setting to off. The tool sends the blueprint's platform values in the same request instead. Only platforms without a blueprint value get the portal's reset.
+
+**How it is applied:**
+- The tool reads the setting again in the same call: `GET apiproxy/mtp/siamApi/mdestatus`.
+- It sends the whole object back with `PUT` to the same URL, as the portal does: `{"ascEnabled":true,"mdeEnabledWithSccm":...,"osFamilies":[{"osFamily":"Windows Client devices","mdeEnabled":2}, ...]}`.
+- `mdeEnabled` is `0` (off), `1` (all devices) or `2` (tagged devices).
+- The Configuration Manager setting (`mdeEnabledWithSccm`) is kept as it is. Turning the main switch off also turns it off, as in the portal.
+
+The **Advanced Settings** and **Compare and Apply** pages under Endpoints use this same file. They only handle the advanced features and skip the enforcement scope settings.
 
 ## Identities (`Identities.json`)
 

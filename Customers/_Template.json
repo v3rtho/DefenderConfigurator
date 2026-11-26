@@ -36,7 +36,8 @@
       { "area": "MdoPolicies", "name": "AntiSpam", "value": "Strict", "reason": "Strict protection on request of the customer." },
       { "area": "MdoPolicies", "name": "AntiPhishing", "value": "Strict", "reason": "The finance department is a frequent phishing target." },
       { "area": "MdoTeams", "name": "MalwareQuarantineTag", "value": "AdminOnlyAccessPolicy", "reason": "Only the security team may release malware from quarantine." },
-      { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." }
+      { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." },
+      { "area": "MdeScope", "name": "MacOS", "value": "Off", "reason": "The Macs are managed with another tool." }
     ],
     "deviceGroups": "Export the groups of a configured tenant on the Device Groups page (Export...) and paste the group objects here. The rule format comes from the portal, so do not type groups by hand. Ungrouped devices is skipped.",
     "deviceTags": [

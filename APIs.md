@@ -58,6 +58,13 @@ These cmdlets call the portal on `security.microsoft.com`. The module decides th
 
 XDRInternals has no cmdlet for these, so the tool sends the same requests as the portal page, on the same signed-in session. All URLs start with `https://security.microsoft.com/apiproxy`.
 
+#### Defender for Endpoint (`/mtp`)
+
+| Method | Endpoint | Used for |
+| --- | --- | --- |
+| GET | `/mtp/siamApi/mdestatus` | Enforcement scope (security settings management): read the main switch and the scope per platform |
+| PUT | `/mtp/siamApi/mdestatus` | Enforcement scope: save the whole object `{"ascEnabled":...,"mdeEnabledWithSccm":...,"osFamilies":[{"osFamily":"...","mdeEnabled":0/1/2}]}`. Used by the Enforcement Scope page and the Endpoints blueprint, after reading it again in the same call |
+
 #### Defender for Identity (`/aatp`)
 
 | Method | Endpoint | Used for |

@@ -637,6 +637,7 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuCompare" Content="&#x2696;  Compare and Apply" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
                     <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
+                    <Button Name="btnMenuMdeScope" Content="&#x1F3AF;  Enforcement Scope" Style="{StaticResource MenuButton}" ToolTip="Security settings management: use Defender for Endpoint to enforce Intune security settings, per platform"/>
                     <TextBlock Tag="Sub" Text="Intune policies" FontSize="11" FontStyle="Italic" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="22,8,0,2"/>
                     <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
                     <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
@@ -1207,6 +1208,47 @@ $($script:MdoMenuXaml)
                         </DockPanel>
                     </Border>
                 </Grid>
+
+                <!-- Page: Endpoints enforcement scope (portal API apiproxy/mtp/siamApi/mdestatus, Defender Sign-in) -->
+                <ScrollViewer Name="panelMdeScope" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Enforcement scope (security settings management)" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Settings > Endpoints > Configuration management > Enforcement scope. Defender for Endpoint applies the endpoint security policies from Intune to devices that are not enrolled in Intune. It also needs the integration in Intune (Microsoft Defender for Endpoint connector). 'On tagged devices' means only devices with the tag MDE-Management. The data comes from an undocumented portal API; every change is confirmed first and read back afterwards."/>
+                                <WrapPanel Margin="-5,0,0,10">
+                                    <Button Name="btnMdeScopeRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
+                                <CheckBox Name="chkMdeScopeEnabled" IsEnabled="False" Margin="4,4,0,0" FontFamily="Segoe UI" FontWeight="SemiBold" Content="Use MDE to enforce security configuration settings from Intune"/>
+                                <Label Name="lblMdeScopeEnabled" Content="-" Style="{StaticResource ValueLabel}" Margin="22,0,0,8"/>
+                                <Grid Name="gridMdeScope" Margin="22,0,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Windows Client devices" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" Name="cmbMdeScopeWindowsClient" IsEnabled="False" Margin="0,4"/>
+                                    <Label Grid.Row="0" Grid.Column="2" Name="lblMdeScopeWindowsClient" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Windows Server devices" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" Name="cmbMdeScopeWindowsServer" IsEnabled="False" Margin="0,4"/>
+                                    <Label Grid.Row="1" Grid.Column="2" Name="lblMdeScopeWindowsServer" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Windows Server Domain Controller devices" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" Name="cmbMdeScopeDomainControllers" IsEnabled="False" Margin="0,4"/>
+                                    <Label Grid.Row="2" Grid.Column="2" Name="lblMdeScopeDomainControllers" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="3" Grid.Column="0" Content="Linux devices" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="3" Grid.Column="1" Name="cmbMdeScopeLinux" IsEnabled="False" Margin="0,4"/>
+                                    <Label Grid.Row="3" Grid.Column="2" Name="lblMdeScopeLinux" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="4" Grid.Column="0" Content="macOS devices" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="4" Grid.Column="1" Name="cmbMdeScopeMacOS" IsEnabled="False" Margin="0,4"/>
+                                    <Label Grid.Row="4" Grid.Column="2" Name="lblMdeScopeMacOS" Content="-" Style="{StaticResource ValueLabel}"/>
+                                </Grid>
+                                <TextBlock Name="txtMdeScopeSccm" Style="{StaticResource Note}" Margin="22,8,0,0" Text="Configuration Manager setting: -"/>
+                                <WrapPanel Margin="-5,10,0,0">
+                                    <Button Name="btnMdeScopeApply" Content="Apply Changes" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                    <TextBlock Name="txtMdeScopeInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current settings first."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- Page: Defender for Identity advanced features (portal API apiproxy/aatp/api/defensor/defensorConfiguration) -->
                 <ScrollViewer Name="panelMdiFeatures" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
@@ -2112,7 +2154,10 @@ function Import-Baseline {
     foreach ($item in @($json.settings)) {
         $number++
         $area = "$($item.area)"; $name = "$($item.name)"
-        if (-not $script:KnownSettings.ContainsKey($area)) { $problems += "Setting $number`: unknown area '$area' (use AdvancedFeatures or PreviewFeatures)."; continue }
+        if (-not $script:KnownSettings.ContainsKey($area)) {
+            if ($script:BaselineAreas -and $script:BaselineAreas.Contains($area)) { $number--; continue }    # a blueprint area this older page does not handle (for example MdeScope): left to the Apply Blueprints page
+            $problems += "Setting $number`: unknown area '$area' (use AdvancedFeatures or PreviewFeatures)."; continue
+        }
         $known = @($script:KnownSettings[$area] | Where-Object { $_ -eq $name })    # -eq is case-insensitive; take the exact spelling of the module
         if ($known.Count -eq 0) { $problems += "Setting $number`: '$name' is not a known setting in $area."; continue }
         if ($item.value -isnot [bool]) { $problems += "Setting $number ($name): the value must be true or false."; continue }
@@ -2552,7 +2597,7 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
 # the four email settings pages
 foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'),
                        @('MdaOverview', 'Cloud Apps: Overview'), @('MdaConnectors', 'Cloud Apps: App Connectors'), @('MdaMde', 'Cloud Apps: Defender for Endpoint Integration'),
-                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Blueprints per Menu'), @('Customer', 'Customer Settings'))) {
+                       @('MdeScope', 'Endpoints: Enforcement Scope'), @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Blueprints per Menu'), @('Customer', 'Customer Settings'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -3099,7 +3144,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
-    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage', 'Clear-BaselinesPage', 'Clear-CustomerPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
+    foreach ($clear in 'Clear-MdeScopePage', 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage', 'Clear-BaselinesPage', 'Clear-CustomerPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -3579,6 +3624,143 @@ $null = Set-XdrEndpointDeviceTag @p -Confirm:$false -ErrorAction Continue -Error
     }
     catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tags' 'Error' | Out-Null } }
 })
+
+# ---------- Enforcement scope (security settings management) ----------
+# Recorded from the portal (Settings > Endpoints > Configuration management > Enforcement scope):
+#   GET apiproxy/mtp/siamApi/mdestatus -> {"ascEnabled":true,"mdeEnabledWithSccm":true,"osFamilies":[{"osFamily":"Windows Client devices","mdeEnabled":2}, ...]}
+#   PUT the same URL with the whole object (answer 200, empty). ascEnabled = the main switch; mdeEnabled: 0 = off, 1 = all devices,
+#   2 = devices tagged MDE-Management. Turning the switch off, the portal sends every platform 0 and mdeEnabledWithSccm false;
+#   turning it back on, it resets the platforms to all devices (domain controllers: tagged) and mdeEnabledWithSccm to false.
+$script:MdeScopeUri = 'https://security.microsoft.com/apiproxy/mtp/siamApi/mdestatus'
+$script:MdeScopePlatforms = [ordered]@{ WindowsClient = 'Windows Client devices'; WindowsServer = 'Windows Server devices'; DomainControllers = 'Windows Server Domain Controller devices'; Linux = 'Linux devices'; MacOS = 'macOS devices' }
+$script:MdeScopeNames = @{ 0 = 'Off'; 1 = 'AllDevices'; 2 = 'TaggedDevices' }
+$script:MdeScopeCodes = @{ Off = 0; AllDevices = 1; TaggedDevices = 2 }
+$script:MdeScopeText = @{ Off = 'Off'; AllDevices = 'On all devices'; TaggedDevices = 'On tagged devices' }
+$script:MdeScopeState = $null
+
+function Clear-MdeScopePage {
+    $script:MdeScopeState = $null
+    if (-not $chkMdeScopeEnabled) { return }
+    $chkMdeScopeEnabled.IsChecked = $false; $chkMdeScopeEnabled.IsEnabled = $false; Set-Value $lblMdeScopeEnabled '-' 'Muted'
+    foreach ($key in $script:MdeScopePlatforms.Keys) { $combo = Get-Variable -Name "cmbMdeScope$key" -ValueOnly; $combo.IsEnabled = $false; $combo.SelectedIndex = -1; Set-Value (Get-Variable -Name "lblMdeScope$key" -ValueOnly) '-' 'Muted' }
+    $txtMdeScopeSccm.Text = 'Configuration Manager setting: -'
+    $btnMdeScopeApply.IsEnabled = $false
+    $txtMdeScopeInfo.Text = if ($script:Connection) { 'Read the current settings first.' } else { 'Connect to a tenant on the Defender Sign-in page first.' }
+}
+
+# the choices of each platform; the portal offers domain controllers only on tagged devices
+foreach ($key in $script:MdeScopePlatforms.Keys) {
+    $combo = Get-Variable -Name "cmbMdeScope$key" -ValueOnly
+    foreach ($name in @('Off') + @(if ($key -ne 'DomainControllers') { 'AllDevices' }) + @('TaggedDevices')) {
+        $item = New-Object System.Windows.Controls.ComboBoxItem; $item.Content = $script:MdeScopeText[$name]; $item.Tag = $name; [void]$combo.Items.Add($item)
+    }
+}
+function Set-MdeScopeCombo($Combo, [string]$Name) { $Combo.SelectedIndex = -1; for ($i = 0; $i -lt $Combo.Items.Count; $i++) { if ("$($Combo.Items[$i].Tag)" -eq $Name) { $Combo.SelectedIndex = $i } } }
+function Get-MdeScopeCombo($Combo) { if ($Combo.SelectedItem) { return "$($Combo.SelectedItem.Tag)" }; return '' }
+
+# Turns the portal object into the page state; throws when the answer has another shape
+function ConvertFrom-MdeScope($Object) {
+    if (-not $Object -or $Object -is [string] -or $Object.ascEnabled -isnot [bool] -or $null -eq $Object.PSObject.Properties['osFamilies']) { throw 'The portal did not return the enforcement scope in the expected form. The portal API may have changed; use the portal for now.' }
+    $platforms = @{}
+    foreach ($family in @($Object.osFamilies | Where-Object { $_ })) {
+        $key = @($script:MdeScopePlatforms.Keys | Where-Object { $script:MdeScopePlatforms[$_] -eq "$($family.osFamily)" })[0]
+        if ($key) { $platforms[$key] = $script:MdeScopeNames[[int]$family.mdeEnabled] }
+    }
+    return @{ Enabled = [bool]$Object.ascEnabled; Sccm = [bool]$Object.mdeEnabledWithSccm; Platforms = $platforms; Families = @($Object.osFamilies | Where-Object { $_ }); Json = (ConvertTo-Json -InputObject $Object -Depth 5 -Compress) }
+}
+
+function Read-MdeScope {
+    $result = Invoke-PortalAction -Status 'Reading the enforcement scope...' -Body @"
+`$s = @(Invoke-XdrRestMethod -Uri '$($script:MdeScopeUri)' -ErrorAction Stop)[0]
+[PSCustomObject]@{ Kind = 'MdeScope'; Json = (ConvertTo-Json -InputObject `$s -Depth 5 -Compress) }
+"@
+    $item = Get-WorkerItem $result 'MdeScope' 'Reading the enforcement scope'
+    $state = ConvertFrom-MdeScope (ConvertFrom-Json -InputObject $item.Json)
+    $state.Json = $item.Json
+    $script:MdeScopeState = $state
+    $chkMdeScopeEnabled.IsChecked = $state.Enabled; $chkMdeScopeEnabled.IsEnabled = $true
+    Set-Value $lblMdeScopeEnabled $(if ($state.Enabled) { 'Now: on' } else { 'Now: off' }) $(if ($state.Enabled) { 'Good' } else { 'Bad' })
+    foreach ($key in $script:MdeScopePlatforms.Keys) {
+        $combo = Get-Variable -Name "cmbMdeScope$key" -ValueOnly; $label = Get-Variable -Name "lblMdeScope$key" -ValueOnly
+        $now = $state.Platforms[$key]
+        if ($now) { Set-MdeScopeCombo $combo $now; $combo.IsEnabled = $state.Enabled; Set-Value $label "Now: $($script:MdeScopeText[$now])" $(if ($now -eq 'Off') { 'Warn' } else { 'Neutral' }) }
+        else { $combo.SelectedIndex = -1; $combo.IsEnabled = $false; Set-Value $label 'Not reported by this tenant' 'Muted' }
+    }
+    $txtMdeScopeSccm.Text = "Configuration Manager setting (mdeEnabledWithSccm): $(if ($state.Sccm) { 'on' } else { 'off' }). The tool keeps it as it is; turning the main switch off also turns it off, as in the portal."
+    $btnMdeScopeApply.IsEnabled = $true
+    $txtMdeScopeInfo.Text = "Read at $((Get-Date).ToString('HH:mm:ss'))."
+}
+
+# ticking the main switch opens the platforms; when they were all off, they start as 'On tagged devices' (not the portal's 'all devices')
+$chkMdeScopeEnabled.Add_Click({
+    $on = [bool]$chkMdeScopeEnabled.IsChecked
+    foreach ($key in $script:MdeScopePlatforms.Keys) {
+        $combo = Get-Variable -Name "cmbMdeScope$key" -ValueOnly
+        if (-not $script:MdeScopeState -or -not $script:MdeScopeState.Platforms.ContainsKey($key)) { continue }
+        $combo.IsEnabled = $on
+        if ($on -and (Get-MdeScopeCombo $combo) -in '', 'Off') { Set-MdeScopeCombo $combo 'TaggedDevices' }
+    }
+})
+
+$btnMdeScopeRead.Add_Click({
+    try { Read-MdeScope }
+    catch { if (-not $script:Closing) { Clear-MdeScopePage; Show-Message "$($_.Exception.Message)" 'Enforcement Scope' 'Error' | Out-Null } }
+})
+
+# The whole object to send, from the state read: the main switch and the chosen platform values; platforms the tool
+# does not know keep their value. Off: every platform 0 and mdeEnabledWithSccm false, as the portal sends it.
+function New-MdeScopeBody {
+    param($State, [bool]$Enabled, [hashtable]$Platforms)
+    $families = @(foreach ($family in $State.Families) {
+        $key = @($script:MdeScopePlatforms.Keys | Where-Object { $script:MdeScopePlatforms[$_] -eq "$($family.osFamily)" })[0]
+        $code = if (-not $Enabled) { 0 } elseif ($key -and $Platforms.ContainsKey($key)) { $script:MdeScopeCodes[$Platforms[$key]] } else { [int]$family.mdeEnabled }
+        [ordered]@{ osFamily = "$($family.osFamily)"; mdeEnabled = [int]$code }
+    })
+    return (ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ ascEnabled = $Enabled; mdeEnabledWithSccm = $(if ($Enabled) { [bool]$State.Sccm } else { $false }); osFamilies = @($families) }))
+}
+
+$btnMdeScopeApply.Add_Click({
+    try {
+        $state = $script:MdeScopeState
+        if (-not $state) { throw 'Read the current settings first.' }
+        $enabled = [bool]$chkMdeScopeEnabled.IsChecked
+        $wanted = @{}
+        foreach ($key in $state.Platforms.Keys) { $value = Get-MdeScopeCombo (Get-Variable -Name "cmbMdeScope$key" -ValueOnly); $wanted[$key] = if ($enabled -and $value) { $value } elseif ($enabled) { $state.Platforms[$key] } else { 'Off' } }
+        $lines = @()
+        if ($enabled -ne $state.Enabled) { $lines += " - Use MDE to enforce security configuration settings from Intune: $(if ($enabled) { 'On' } else { 'OFF' })" }
+        foreach ($key in $script:MdeScopePlatforms.Keys) { if ($state.Platforms.ContainsKey($key) -and $wanted[$key] -ne $state.Platforms[$key]) { $lines += " - $($script:MdeScopePlatforms[$key]): $($script:MdeScopeText[$state.Platforms[$key]]) -> $($script:MdeScopeText[$wanted[$key]])" } }
+        if (-not $lines.Count) { Show-Message 'This is already the current setting; nothing was changed.' 'Enforcement Scope' | Out-Null; return }
+        $warn = @()
+        if (-not $enabled) { $warn += 'Turning the switch off stops security settings management for every device, and the portal also turns off the Configuration Manager setting.' }
+        if (@($wanted.Values | Where-Object { $_ -eq 'AllDevices' }).Count -and $enabled) { $warn += "'On all devices' applies the Intune endpoint security policies to every device of that platform, not only to devices tagged MDE-Management." }
+        $question = "Change the enforcement scope?`n`nTenant: $($script:Connection.TenantId)`n`n$($lines -join "`n")$(if ($warn.Count) { "`n`n" + ($warn -join "`n`n") })"
+        if ((Show-Message $question 'Enforcement Scope' $(if ($warn.Count) { 'Warning' } else { 'Question' }) 'YesNo') -ne 'Yes') { return }
+        $body = New-MdeScopeBody $state $enabled $wanted
+        $result = Invoke-PortalAction -Status 'Saving the enforcement scope...' -Params '$Expected, $Body' -Arguments @($state.Json, $body) -Body @"
+# read again in the same call: a change made meanwhile in the portal is not overwritten
+`$now = @(Invoke-XdrRestMethod -Uri '$($script:MdeScopeUri)' -ErrorAction Stop)[0]
+if ((ConvertTo-Json -InputObject `$now -Depth 5 -Compress) -ne `$Expected) { [PSCustomObject]@{ Kind = 'MdeScopeSet'; Status = 'Changed'; Errors = @() }; return }
+`$errors = @()
+try { [void](Invoke-XdrRestMethod -Uri '$($script:MdeScopeUri)' -Method PUT -Body `$Body -ContentType 'application/json' -ErrorAction Stop) } catch { `$errors += "`$(`$_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'MdeScopeSet'; Status = `$(if (`$errors.Count) { 'Failed' } else { 'Sent' }); Errors = @(`$errors) }
+"@
+        $outcome = Get-WorkerItem $result 'MdeScopeSet' 'Saving the enforcement scope'
+        $problems = @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        Read-MdeScope
+        $after = $script:MdeScopeState
+        if ($outcome.Status -eq 'Changed') { Show-Message 'The enforcement scope was changed in the tenant since it was read; nothing was saved. Check the settings shown now and try again.' 'Enforcement Scope' 'Warning' | Out-Null; return }
+        $wrong = @()
+        if ($after.Enabled -ne $enabled) { $wrong += 'the main switch' }
+        foreach ($key in $wanted.Keys) { if ($after.Platforms[$key] -ne $wanted[$key]) { $wrong += $script:MdeScopePlatforms[$key] } }
+        if ($wrong.Count -or $problems.Count) {
+            $text = if ($wrong.Count) { "Not applied: $($wrong -join ', ')." } else { 'The settings were read back as requested, but the portal reported a problem.' }
+            if ($problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($problems | Select-Object -First 3) -join "`n - ") }
+            Show-Message $text 'Enforcement Scope' 'Warning' | Out-Null
+        } else { Show-Message "The enforcement scope was saved and read back:`n$($lines -join "`n")" 'Enforcement Scope' | Out-Null }
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Enforcement Scope' 'Error' | Out-Null } }
+})
+Clear-MdeScopePage
 
 # ---------- Defender for Identity action account ----------
 $script:MdiState = $null
@@ -8331,6 +8513,13 @@ $script:BaselineAreas = [ordered]@{
         Mde       = @{ Label = 'Defender for Endpoint'; Type = 'Bool' }
         Mda       = @{ Label = 'Defender for Cloud Apps'; Type = 'Bool' } } }
     AdvancedFeatures = @{ Menu = 'Endpoints'; Label = 'Advanced features'; Session = 'Xdr'; Settings = [ordered]@{} }
+    MdeScope = @{ Menu = 'Endpoints'; Label = 'Enforcement scope'; Session = 'Xdr'; Settings = [ordered]@{
+        Enabled           = @{ Label = 'Use MDE to enforce security configuration settings from Intune'; Type = 'Bool' }
+        WindowsClient     = @{ Label = 'Enforcement scope: Windows Client devices'; Type = 'Choice'; Choices = @('Off', 'AllDevices', 'TaggedDevices') }
+        WindowsServer     = @{ Label = 'Enforcement scope: Windows Server devices'; Type = 'Choice'; Choices = @('Off', 'AllDevices', 'TaggedDevices') }
+        DomainControllers = @{ Label = 'Enforcement scope: Windows Server Domain Controller devices'; Type = 'Choice'; Choices = @('Off', 'TaggedDevices') }
+        Linux             = @{ Label = 'Enforcement scope: Linux devices'; Type = 'Choice'; Choices = @('Off', 'AllDevices', 'TaggedDevices') }
+        MacOS             = @{ Label = 'Enforcement scope: macOS devices'; Type = 'Choice'; Choices = @('Off', 'AllDevices', 'TaggedDevices') } } }
     MdiFeatures = @{ Menu = 'Identities'; Label = 'Advanced features'; Session = 'Xdr'; Settings = [ordered]@{
         IsAutoWindowsAuditingEnabled = @{ Label = 'Automatic Windows auditing configuration'; Type = 'Bool' }
         IsAutoActivationEnabled      = @{ Label = 'Automatic sensor v3.x activation'; Type = 'Bool' } } }
@@ -8404,6 +8593,7 @@ function Import-MenuBaseline {
             'Bool'  { if ($value -isnot [bool]) { $problems += "Setting $number ($name): the value must be true or false."; $value = $null } elseif ($area.Settings[$name].OnlyOn -and -not $value) { $problems += "Setting $number ($name): only true is supported; turning this off is done in the portal."; $value = $null } }
             'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $problems += "Setting $number ($name): the value must be Standard or Strict."; $value = $null } }
             'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $problems += "Setting $number ($name): the value must be a name (letters, digits, spaces, dots and dashes)."; $value = $null } }
+            'Choice' { $choice = @($area.Settings[$name].Choices | Where-Object { $_ -eq "$value" })[0]; if ($value -is [string] -and $choice) { $value = $choice } else { $problems += "Setting $number ($name): the value must be one of $($area.Settings[$name].Choices -join ', ')."; $value = $null } }
         }
         if ($null -eq $value) { continue }
         $key = "$areaKey|$name"
@@ -8509,6 +8699,15 @@ $script:BlXdrReaders = @{
     }
     foreach ($feature in @(Get-XdrEndpointAdvancedFeatures -ErrorAction Stop)) { $data["$($feature.Name)"] = $feature.Value }
 '@
+    MdeScope = @'
+    $s = @(Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mtp/siamApi/mdestatus' -ErrorAction Stop)[0]
+    if ($s -and $s -isnot [string] -and $s.ascEnabled -is [bool]) {
+        $data.Enabled = $s.ascEnabled
+        $map = @{ 'Windows Client devices' = 'WindowsClient'; 'Windows Server devices' = 'WindowsServer'; 'Windows Server Domain Controller devices' = 'DomainControllers'; 'Linux devices' = 'Linux'; 'macOS devices' = 'MacOS' }
+        $names = @{ 0 = 'Off'; 1 = 'AllDevices'; 2 = 'TaggedDevices' }
+        foreach ($family in @($s.osFamilies | Where-Object { $_ })) { $key = $map["$($family.osFamily)"]; if ($key -and $names.ContainsKey([int]$family.mdeEnabled)) { $data[$key] = $names[[int]$family.mdeEnabled] } }
+    }
+'@
     MdiFeatures = @'
     $c = @(Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/aatp/api/defensor/defensorConfiguration' -ErrorAction Stop)[0]
     foreach ($name in 'IsAutoWindowsAuditingEnabled', 'IsAutoActivationEnabled') { if ($c -and $c -isnot [string] -and $c.PSObject.Properties[$name]) { $data[$name] = $c.$name } }
@@ -8612,6 +8811,7 @@ function Add-BlAreaState {
             'MdoReported'      { if ($empty) { $note = 'No report submission policy yet: open Settings > Email & collaboration > User reported settings in the portal once' } }
             'MdoPolicies'      { if ("$raw" -eq 'NotAvailable') { $note = 'Not available: needs Defender for Office 365' } elseif (-not "$raw") { $note = 'Not read' } }
             'MdoAutomation'    { if ($empty) { $note = 'The portal did not return the automation settings' } }
+            'MdeScope'         { if ($empty) { $note = 'The portal did not return the enforcement scope' } elseif ($null -eq $raw) { $note = 'Not reported by this tenant' } }
         }
         if (-not $note -and $def.Settings[$name].Type -eq 'Bool' -and $value -isnot [bool]) { $note = if ($null -eq $value) { 'Not reported by this tenant' } else { "Cannot be set in this tenant ($value)" } }
         if ($note) { $State.Notes[$key] = $note } else { $State.Values[$key] = $value }
@@ -8705,6 +8905,33 @@ $p = @{}; foreach ($key in @($Changes.Keys)) { $p[$key] = [bool]$Changes[$key] }
 $e = @()
 try { $null = Set-XdrEndpointAdvancedFeatures @p -Confirm:$false -ErrorAction Continue -ErrorVariable +e } catch { $e += "$($_.Exception.Message)" }
 [PSCustomObject]@{ Kind = 'BlSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+    MdeScope = @'
+# recorded from the portal: PUT apiproxy/mtp/siamApi/mdestatus with the whole object, read again in the same call.
+# Off: every platform 0 and mdeEnabledWithSccm false, as the portal sends it. Turning on: platforms without a blueprint value
+# get the portal's reset (all devices, domain controllers tagged) and mdeEnabledWithSccm false, as the portal does.
+$errors = @()
+try {
+    $uri = 'https://security.microsoft.com/apiproxy/mtp/siamApi/mdestatus'
+    $s = @(Invoke-XdrRestMethod -Uri $uri -ErrorAction Stop)[0]
+    if (-not $s -or $s -is [string] -or $s.ascEnabled -isnot [bool]) { throw 'the portal did not return the enforcement scope in the expected form.' }
+    $map = @{ 'Windows Client devices' = 'WindowsClient'; 'Windows Server devices' = 'WindowsServer'; 'Windows Server Domain Controller devices' = 'DomainControllers'; 'Linux devices' = 'Linux'; 'macOS devices' = 'MacOS' }
+    $codes = @{ Off = 0; AllDevices = 1; TaggedDevices = 2 }
+    $enabled = if ($Changes.ContainsKey('Enabled')) { [bool]$Changes['Enabled'] } else { [bool]$s.ascEnabled }
+    $turningOn = $enabled -and -not $s.ascEnabled
+    $families = @(foreach ($family in @($s.osFamilies | Where-Object { $_ })) {
+        $key = $map["$($family.osFamily)"]
+        $code = if (-not $enabled) { 0 }
+                elseif ($key -and $Changes.ContainsKey($key)) { $codes["$($Changes[$key])"] }
+                elseif ($turningOn) { if ($key -eq 'DomainControllers') { 2 } else { 1 } }
+                else { [int]$family.mdeEnabled }
+        [ordered]@{ osFamily = "$($family.osFamily)"; mdeEnabled = [int]$code }
+    })
+    $sccm = if ($enabled -and -not $turningOn) { [bool]$s.mdeEnabledWithSccm } else { $false }
+    $body = ConvertTo-Json -Compress -Depth 5 -InputObject ([ordered]@{ ascEnabled = $enabled; mdeEnabledWithSccm = $sccm; osFamilies = @($families) })
+    [void](Invoke-XdrRestMethod -Uri $uri -Method PUT -Body $body -ContentType 'application/json' -ErrorAction Stop)
+} catch { $errors += "Enforcement scope: $($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
 '@
     MdiFeatures = @'
 # one POST per switch, with only that field, as the portal does
@@ -8870,12 +9097,16 @@ function Get-BlApplyNotes {
         switch ("$($setting.Area)|$($setting.Name)") {
             'MdiFeatures|IsAutoActivationEnabled' { if ($setting.Value) { $notes += 'Automatic sensor activation: every eligible server onboarded to Defender for Endpoint is activated with the Defender for Identity sensor v3.x, starting within about an hour.' } }
             'MdiActionAccount|UseLocalSystem'     { if (-not $setting.Value) { $notes += 'Dedicated action account: register the account (preferably a gMSA) under Settings > Identities > Manage action accounts, or response actions fail.' } }
+            'MdeScope|Enabled'                    { if ($setting.Value) { $notes += 'Enforcement scope: Defender for Endpoint applies the endpoint security policies from Intune to the chosen platforms. It also needs the Microsoft Defender for Endpoint connector in Intune.' } else { $notes += 'Enforcement scope off: security settings management stops for every device, and the Configuration Manager setting is turned off too.' } }
             'MdaSettings|UserEnrichment'          { if ($setting.Value) { $notes += 'User enrichment: users from Cloud Discovery logs that were uploaded before can show up twice.' } }
             'MdaSettings|M365Components'          { $notes += 'Microsoft 365 connector components: all six are turned on, as Edit settings in the portal does. Defender for Cloud Apps then collects this data from Microsoft 365.' }
             'MdaSettings|AzureConnector'          { $notes += 'Microsoft Azure app connector: enabled with the connection set up before. If that connection no longer works, the connector stays disconnected: connect it again in the portal.' }
             'MdaSettings|EnforceAppAccess'        { if ($setting.Value) { $notes += 'Enforce app access: apps marked Unsanctioned are blocked on devices onboarded to Defender for Endpoint. Check which apps are marked Unsanctioned first.' } else { $notes += 'Enforce app access off: the portal also removes the blocked app domains it gave to Defender for Endpoint.' } }
         }
     }
+    $scopeAll = @($Settings | Where-Object { $_.Area -eq 'MdeScope' -and "$($_.Value)" -eq 'AllDevices' } | ForEach-Object { $_.Name })
+    if ($scopeAll.Count) { $notes += "Enforcement scope 'all devices' ($($scopeAll -join ', ')): the Intune endpoint security policies apply to every device of that platform, not only to devices tagged MDE-Management." }
+    if (@($Settings | Where-Object { $_.Area -eq 'MdeScope' -and "$($_.Value)" -eq 'TaggedDevices' }).Count) { $notes += "Enforcement scope 'tagged devices': only devices with the tag MDE-Management get the Intune endpoint security policies." }
     if (@($Settings | Where-Object { $_.Area -eq 'MdoPolicies' }).Count) { $notes += "New email policies apply to all accepted domains ($(@($script:ExoConnection.Domains) -join ', ')) and are turned on immediately." }
     if (@($Settings | Where-Object { $_.Area -eq 'MdoAutomation' }).Count) { $notes += "MDO automation: like the portal, $($script:Connection.UserName) is recorded as the automation approver." }
     return $notes
@@ -9224,6 +9455,7 @@ function Import-Customer {
             'Bool'  { if ($value -isnot [bool]) { $p.Add("$where ($settingName): the value must be true or false."); $value = $null } elseif ($area.Settings[$settingName].OnlyOn -and -not $value) { $p.Add("$where ($settingName): only true is supported; turning this off is done in the portal."); $value = $null } }
             'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $p.Add("$where ($settingName): the value must be Standard or Strict."); $value = $null } }
             'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $p.Add("$where ($settingName): the value must be a name."); $value = $null } }
+            'Choice' { $choice = @($area.Settings[$settingName].Choices | Where-Object { $_ -eq "$value" })[0]; if ($value -is [string] -and $choice) { $value = $choice } else { $p.Add("$where ($settingName): the value must be one of $($area.Settings[$settingName].Choices -join ', ')."); $value = $null } }
         }
         if ($null -eq $value) { continue }
         if ($seen.ContainsKey("$areaKey|$settingName")) { $p.Add("$where ($settingName): listed more than once."); continue }
