@@ -125,6 +125,8 @@ The Exchange session loads only the cmdlets the tool uses. After updating the to
   - An account that may manage threat policies, such as Security Administrator. CSP partners can enter the customer tenant for a delegated sign-in.
   - Safe Attachments, Safe Links and impersonation protection need Microsoft Defender for Office 365 Plan 1 or 2.
 
+[APIs.md](APIs.md) lists every service, endpoint and cmdlet the tool contacts, with the sign-in each one needs and whether it reads or writes.
+
 ## Usage
 
 ```powershell
