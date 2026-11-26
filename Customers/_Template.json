@@ -1,0 +1,59 @@
+{
+  "type": "DefenderConfigurator.Customer",
+  "version": 1,
+  "customer": "",
+  "tenantId": "",
+  "description": "",
+  "_help": "Fill in only what applies to this customer and leave the rest empty. Apply only adds what is missing in the tenant. Fields that start with _ are ignored; _examples shows the shape of every entry. See Customers/README.md.",
+  "baselineOverrides": [],
+  "endpoints": {
+    "deviceGroups": [],
+    "deviceTags": []
+  },
+  "identities": {
+    "directoryServicesAccounts": []
+  },
+  "rbac": {
+    "roles": []
+  },
+  "cloudApps": {
+    "managedDomains": [],
+    "ipRanges": []
+  },
+  "email": {
+    "reportedMessages": null,
+    "priorityAccounts": [],
+    "impersonationProtection": {
+      "users": [],
+      "domains": []
+    },
+    "safeLinksDoNotRewrite": [],
+    "malwareAdminNotification": ""
+  },
+  "_examples": {
+    "baselineOverrides": [
+      { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "This customer activates servers one by one." },
+      { "area": "MdoPolicies", "name": "AntiSpam", "value": "Strict", "reason": "Strict protection on request of the customer." }
+    ],
+    "deviceGroups": "Export the groups of a configured tenant on the Device Groups page (Export...) and paste the group objects here. Ungrouped devices is skipped.",
+    "deviceTags": [
+      { "tag": "Server", "devices": ["SRV-DC01", "SRV-FILE01"] }
+    ],
+    "directoryServicesAccounts": [
+      { "accountName": "gmsa_MDI", "domain": "contoso.local" }
+    ],
+    "roles": [
+      { "name": "SOC analyst", "description": "Investigates and handles alerts and incidents.", "permissions": ["microsoft.xdr/secops/rawdata/huntingschema/read", "microsoft.xdr/secops/securitydata/alerts/manage", "microsoft.xdr/secops/securitydata/response/manage"], "groups": ["SG-SOC-Analysts"], "scopes": ["/"] }
+    ],
+    "managedDomains": ["contoso.com", "contoso.be"],
+    "ipRanges": [
+      { "name": "Head office", "category": "Corporate", "subnets": ["203.0.113.0/24"], "tags": [] },
+      { "name": "VPN", "category": "VPN", "subnets": ["198.51.100.10"], "tags": [] }
+    ],
+    "reportedMessages": { "destination": "Both", "mailbox": "reportedmessages@contoso.com" },
+    "priorityAccounts": ["ceo@contoso.com", "cfo@contoso.com"],
+    "impersonationProtection": { "users": ["Jane Doe;jane.doe@contoso.com"], "domains": ["fabrikam.com"] },
+    "safeLinksDoNotRewrite": ["https://intranet.contoso.com/*"],
+    "malwareAdminNotification": "secops@contoso.com"
+  }
+}

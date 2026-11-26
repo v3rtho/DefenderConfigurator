@@ -603,6 +603,7 @@ $script:MdoSettingsXaml = @'
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="BASELINES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuBaselines" Content="&#x1F4CB;  Apply Baselines" Style="{StaticResource MenuButton}" ToolTip="Compare the tenant with the baseline file of a menu and apply its settings"/>
+                    <Button Name="btnMenuCustomer" Content="&#x1F465;  Customer Settings" Style="{StaticResource MenuButton}" ToolTip="Apply the settings of one customer from its customer file, and choose the customer whose baseline overrides are used"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="DEFENDER PORTAL" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuTenant" Content="&#x1F3E2;  Tenant Overview" Style="{StaticResource MenuButton}"/>
@@ -788,6 +789,75 @@ $($script:MdoMenuXaml)
                             <Button DockPanel.Dock="Right" Name="btnBlReport" Content="Save Report..." Style="{StaticResource ActionButton}" Width="150" IsEnabled="False"/>
                             <Button DockPanel.Dock="Left" Name="btnBlApply" Content="Apply Selected Settings" Style="{StaticResource PrimaryButton}" Width="210" IsEnabled="False"/>
                             <TextBlock Name="txtBlApplyInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Nothing is changed until you click Apply and confirm."/>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Page: Customer settings -->
+                <Grid Name="panelCustomer" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="A customer file holds what only this customer gets: device groups and tags, Defender for Identity accounts, Defender roles, managed domains, IP ranges and email settings, and the baseline values this customer wants differently. Make one from the template per customer. Apply only adds what is missing: nothing in the tenant is removed. The chosen customer's overrides are also used on the Apply Baselines page."/>
+                            <DockPanel>
+                                <Label DockPanel.Dock="Left" Content="Customer:" Style="{StaticResource HeaderLabel}" Width="170"/>
+                                <ComboBox DockPanel.Dock="Left" Name="cmbCustomer" Width="240" Margin="0,5,0,0" Padding="6,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
+                                <WrapPanel Margin="6,0,0,0">
+                                    <Button Name="btnCuNew" Content="New from Template..." Style="{StaticResource ActionButton}"/>
+                                    <Button Name="btnCuReload" Content="Reload" Style="{StaticResource ActionButton}"/>
+                                    <Button Name="btnCuEdit" Content="Open in Editor" Style="{StaticResource ActionButton}"/>
+                                    <Button Name="btnCuFolder" Content="Open Folder" Style="{StaticResource ActionButton}"/>
+                                </WrapPanel>
+                            </DockPanel>
+                            <TextBlock Name="txtCuFile" Margin="0,8,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827"/>
+                            <TextBlock Name="txtCuSessions" Margin="0,6,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472"/>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnCuRead" Content="Read Tenant and Compare" Style="{StaticResource PrimaryButton}" Width="220" IsEnabled="False"/>
+                                <Button Name="btnCuSelectDiff" Content="Select All Missing" Style="{StaticResource ActionButton}" Width="190" IsEnabled="False"/>
+                                <Button Name="btnCuSelectNone" Content="Select None" Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtCuSummary" Margin="0,8,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgCu" AutoGenerateColumns="False" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Apply" Width="60">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanApply}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Section" Binding="{Binding Section}" Width="170" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Item" Binding="{Binding Item}" Width="2*" MinWidth="200" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Customer file" Binding="{Binding Wanted}" Width="180" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Tenant" Binding="{Binding Current}" Width="180" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="3*" IsReadOnly="True">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                            <Setter Property="Foreground" Value="#5B6472"/>
+                                            <Setter Property="ToolTip" Value="{Binding Status}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding State}" Value="Match"><Setter Property="Foreground" Value="#0E700E"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Differs"><Setter Property="Foreground" Value="#B10E1C"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Manual"><Setter Property="Foreground" Value="#8A5A00"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Extra"><Setter Property="FontWeight" Value="Normal"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Applied"><Setter Property="Foreground" Value="#0F6CBD"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="#B10E1C"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Name="btnCuReport" Content="Save Report..." Style="{StaticResource ActionButton}" Width="150" IsEnabled="False"/>
+                            <Button DockPanel.Dock="Left" Name="btnCuApply" Content="Apply Selected Items" Style="{StaticResource PrimaryButton}" Width="210" IsEnabled="False"/>
+                            <TextBlock Name="txtCuApplyInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Nothing is changed until you click Apply and confirm."/>
                         </DockPanel>
                     </Border>
                 </Grid>
@@ -2406,7 +2476,7 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
 # the four email settings pages
 foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'),
                        @('MdaOverview', 'Cloud Apps: Overview'), @('MdaConnectors', 'Cloud Apps: App Connectors'), @('MdaMde', 'Cloud Apps: Defender for Endpoint Integration'),
-                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Baselines per Menu'))) {
+                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Baselines per Menu'), @('Customer', 'Customer Settings'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -2952,7 +3022,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
-    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage', 'Clear-BaselinesPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
+    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage', 'Clear-BaselinesPage', 'Clear-CustomerPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -4264,7 +4334,9 @@ $script:ExoCommands = @('Get-AcceptedDomain', 'Get-AtpPolicyForO365', 'Set-AtpPo
     # User Reported Settings, Teams Protection and Priority Accounts pages
     'Get-ReportSubmissionPolicy', 'Set-ReportSubmissionPolicy', 'Get-ReportSubmissionRule', 'New-ReportSubmissionRule', 'Set-ReportSubmissionRule', 'Remove-ReportSubmissionRule',
     'Get-TeamsProtectionPolicy', 'Set-TeamsProtectionPolicy', 'Get-TeamsProtectionPolicyRule', 'Get-QuarantinePolicy',
-    'Get-EmailTenantSettings', 'Set-EmailTenantSettings', 'Get-User', 'Set-User', 'Get-Recipient')
+    'Get-EmailTenantSettings', 'Set-EmailTenantSettings', 'Get-User', 'Set-User', 'Get-Recipient',
+    # Customer Settings page: adds the customer's users, domains and URLs to the baseline email policies
+    'Set-AntiPhishPolicy', 'Set-SafeLinksPolicy', 'Set-MalwareFilterPolicy')
 
 $script:ExoGuard = @'
 function Assert-ExoTenant([string]$Expected) {
@@ -4317,6 +4389,7 @@ function Update-ExoStatus {
     # the settings pages: what they read belongs to the previous session
     if (Get-Command Update-MdoSettingsPages -ErrorAction SilentlyContinue) { Update-MdoSettingsPages }
     if (Get-Command Clear-BaselinesPage -ErrorAction SilentlyContinue) { Clear-BaselinesPage }
+    if (Get-Command Clear-CustomerPage -ErrorAction SilentlyContinue) { Clear-CustomerPage }
     # a loaded policy file was checked in the previous session; those checks no longer apply
     foreach ($key in @($script:MdoImports.Keys)) {
         foreach ($item in $script:MdoImports[$key].Items) { $item.Check = '' }
@@ -8147,11 +8220,20 @@ function Format-BlValue {
 }
 
 # The options of an email policy page with their defaults; Safe Attachments for SharePoint, OneDrive and Teams is a
-# separate baseline setting, so the policy itself is created without it
-function Get-BlMdoOptions([string]$PageKey) {
+# separate baseline setting, so the policy itself is created without it. -WithCustomer adds the values of the chosen
+# customer file (users and partner domains to protect, URLs not to rewrite, admin to notify), used when a policy is created.
+function Get-BlMdoOptions([string]$PageKey, [switch]$WithCustomer) {
     $options = @{}
     foreach ($option in $script:MdoPages[$PageKey].Options) { $options[$option.Id] = $option.Default }
     if ($PageKey -eq 'SafeAttach') { $options.SpoTeams = $false }
+    $customer = $script:Customer
+    if ($WithCustomer -and $customer) {
+        switch ($PageKey) {
+            'Phish'     { $options.Users = @($customer.PhishUsers) -join ', '; $options.PartnerDomains = @($customer.PhishDomains) -join ', ' }
+            'Malware'   { $options.AdminAddress = "$($customer.MalwareAdmin)" }
+            'SafeLinks' { $options.DoNotRewrite = @($customer.NoRewrite) -join ', ' }
+        }
+    }
     return $options
 }
 
@@ -8176,7 +8258,7 @@ function Get-BlPolicySpecs {
 function Get-BlMdoParts {
     param([string]$PageKey, [string]$Level)
     $page = $script:MdoPages[$PageKey]
-    $options = Get-BlMdoOptions $PageKey
+    $options = Get-BlMdoOptions $PageKey -WithCustomer
     $settings = @(Get-MdoSettings $PageKey $Level $options)
     foreach ($part in $page.Parts) {
         if ($part.Kind -eq 'Tenant' -or ($part.OnlyIf -and -not $options[$part.OnlyIf])) { continue }
@@ -8586,12 +8668,16 @@ function Set-BlMenu {
     $script:BlMenu = $Menu; $script:BlPath = $Path
     $script:BlBaseline = $null; $script:BlState = $null; $script:BlLastApply = $null
     try {
-        $script:BlBaseline = Import-MenuBaseline $Path $Menu
+        $script:BlBaseline = Merge-CustomerOverrides (Import-MenuBaseline $Path $Menu)
         $script:BlPath = $script:BlBaseline.Path
         $script:BlFiles[$Menu] = $script:BlBaseline.Path
         $version = if ($script:BlBaseline.Version) { " (version $($script:BlBaseline.Version))" } else { '' }
         $txtBlFile.Foreground = '#111827'
         $txtBlFile.Text = "$($script:BlBaseline.Name)$version  -  $(@($script:BlBaseline.Settings).Count) setting(s).  $($script:BlBaseline.Description)`nFile: $($script:BlBaseline.Path)"
+        if ($script:Customer) {
+            $txtBlFile.Text += "`nCustomer: $($script:Customer.Name) - " + $(if ($script:BlBaseline.PSObject.Properties['Overrides'] -and $script:BlBaseline.Overrides) { "$($script:BlBaseline.Overrides) value(s) of this baseline come from the customer file (marked 'Customer' in the reason)." } else { 'no overrides for this menu.' }) +
+                $(if ($script:Customer.TenantId) { " Applies only to tenant $($script:Customer.TenantId)." } else { '' })
+        }
     }
     catch {
         $txtBlFile.Foreground = '#B10E1C'
@@ -8611,6 +8697,7 @@ function Invoke-MenuBaselineApply {
     # the values come from the baseline, never from the grid
     $wanted = @($baseline.Settings | Where-Object { $selected -contains "$($_.Area)|$($_.Name)" })
     Assert-BlSameTenant $wanted
+    Assert-CustomerTenant (Get-BlSessions $wanted)
     if (@($wanted | Where-Object { $_.Area -eq 'MdoAutomation' }).Count -and -not "$($script:Connection.UserName)") { throw 'The name of the signed-in account is not known, and the portal records it as the MDO automation approver. Sign in again on the Defender Sign-in page.' }
     if (@($wanted | Where-Object { $_.Area -eq 'MdoPolicies' }).Count -and -not @($script:ExoConnection.Domains).Count) { throw 'No accepted domains were found in the Exchange session, so the email policies would apply to nobody. Sign in to Exchange again.' }
 
@@ -8668,6 +8755,7 @@ function New-BlReportHtml {
     $body = New-Object System.Text.StringBuilder
     [void]$body.Append('<section class="card"><h2>Summary</h2><table class="meta"><tbody>')
     $facts = [ordered]@{ 'Menu' = $script:BaselineMenus[$Baseline.Menu].Title; 'Baseline' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; 'Baseline file' = $Baseline.Path }
+    if ($Baseline.PSObject.Properties['Overrides'] -and $Baseline.Overrides) { $facts['Customer overrides'] = "$($Baseline.Overrides) value(s) from the customer file of $($Baseline.Customer)" }
     foreach ($key in $State.Tenants.Keys) { $facts["Tenant ($key)"] = $State.Tenants[$key] }
     $facts['Read at'] = $State.ReadAt.ToString('yyyy-MM-dd HH:mm')
     $facts['Settings in the baseline'] = $rows.Count
@@ -8798,6 +8886,942 @@ $btnBlReport.Add_Click({
     catch { Show-Message "$($_.Exception.Message)" 'Report' 'Error' | Out-Null }
 })
 
+# ==================== CUSTOMER SETTINGS ====================
+# One JSON file per customer in the Customers folder, made from Customers\_Template.json. It holds what only this customer
+# gets and the baseline values this customer wants differently. Apply only adds what is missing; nothing in the tenant is
+# removed or replaced, except the user reported destination, which is a single setting. Every write uses the request of
+# the page that owns the item, checks the item again in the same call, and is read back afterwards.
+$script:CustomerFolder = Join-Path $PSScriptRoot 'Customers'
+$script:CustomerTemplate = Join-Path $script:CustomerFolder '_Template.json'
+$script:Customer = $null        # the chosen customer; its overrides are also used on the Apply Baselines page
+$script:CuState = $null
+$script:CuTable = $null
+$script:CuLastApply = $null
+$script:CuSessionNames = @{ Xdr = 'Defender Sign-in'; Exo = 'Exchange Sign-in'; Graph = 'Graph Sign-in' }
+$script:CuCategoryIds = [ordered]@{ Corporate = 1; Administrative = 2; Risky = 3; VPN = 4; 'Cloud provider' = 5; Other = 6 }
+$script:CuRbacScopes = @('/', 'Mde', 'Mdo', 'Mdi', 'Mda', 'Mdc')
+$script:CuGuid = '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+$script:CuDomain = '^(?=.{1,253}$)([a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?\.)+[a-z0-9\-]{2,63}$'
+
+function Get-CuProp { param($Object, [string]$Name) if ($null -ne $Object -and $Object -isnot [string] -and $Object -isnot [ValueType] -and $Object.PSObject.Properties[$Name]) { return $Object.$Name }; return $null }
+function ConvertTo-CuList { param($Value) return @(@($Value) | Where-Object { $null -ne $_ -and "$_".Trim() } | ForEach-Object { "$_".Trim() } | Select-Object -Unique) }
+function Get-CuAddress { param([string]$Entry) return ($Entry -split ';')[-1].Trim().ToLowerInvariant() }
+
+# Reads and checks a customer file. Throws with a message that names every problem found.
+function Import-Customer {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The customer file '$Path' does not exist." }
+    try { $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop } catch { throw "The customer file is not valid JSON: $($_.Exception.Message)" }
+    if ($json -is [array] -or $null -eq $json) { throw 'The customer file must be one JSON object.' }
+    if ((Get-CuProp $json 'type') -and "$($json.type)" -ne 'DefenderConfigurator.Customer') { throw "This is not a customer file (type '$($json.type)')." }
+    $p = [System.Collections.Generic.List[string]]::new()
+    $name = "$(Get-CuProp $json 'customer')".Trim()
+    if (-not $name) { $p.Add("'customer': enter the name of the customer.") }
+    $tenant = "$(Get-CuProp $json 'tenantId')".Trim()
+    if ($tenant -and $tenant -notmatch $script:CuGuid) { $p.Add("'tenantId': enter the tenant ID of the customer (a GUID), or leave it empty.") }
+
+    # baseline overrides: the same areas, names and value types as the baseline files
+    $overrides = @(); $seen = @{}; $n = 0
+    foreach ($item in @(Get-CuProp $json 'baselineOverrides' | Where-Object { $null -ne $_ })) {
+        $n++; $where = "baselineOverrides $n"
+        $areaKey = @($script:BaselineAreas.Keys | Where-Object { $_ -eq "$(Get-CuProp $item 'area')" })[0]
+        if (-not $areaKey) { $p.Add("$where`: unknown area '$(Get-CuProp $item 'area')' (see Baseline\README.md)."); continue }
+        $area = $script:BaselineAreas[$areaKey]
+        $settingName = @($area.Settings.Keys | Where-Object { $_ -eq "$(Get-CuProp $item 'name')" })[0]
+        if (-not $settingName) { $p.Add("$where`: '$(Get-CuProp $item 'name')' is not a known setting in $areaKey."); continue }
+        $value = Get-CuProp $item 'value'
+        switch ($area.Settings[$settingName].Type) {
+            'Bool'  { if ($value -isnot [bool]) { $p.Add("$where ($settingName): the value must be true or false."); $value = $null } }
+            'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $p.Add("$where ($settingName): the value must be Standard or Strict."); $value = $null } }
+            'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $p.Add("$where ($settingName): the value must be a name."); $value = $null } }
+        }
+        if ($null -eq $value) { continue }
+        if ($seen.ContainsKey("$areaKey|$settingName")) { $p.Add("$where ($settingName): listed more than once."); continue }
+        $seen["$areaKey|$settingName"] = $true
+        $overrides += [PSCustomObject]@{ Menu = $area.Menu; Area = $areaKey; Name = $settingName; Value = $value; Reason = "$(Get-CuProp $item 'reason')" }
+    }
+
+    # endpoints
+    $endpoints = Get-CuProp $json 'endpoints'
+    $groups = @(); $groupNames = @{}
+    foreach ($group in @(Get-CuProp $endpoints 'deviceGroups' | Where-Object { $null -ne $_ })) {
+        if ($group -is [string] -or -not "$(Get-CuProp $group 'Name')".Trim()) { $p.Add('endpoints.deviceGroups: every group needs a Name. Export the groups of a configured tenant on the Device Groups page and paste them here.'); continue }
+        if (Get-CuProp $group 'IsUnassignedMachineGroup') { continue }    # every tenant has its own Ungrouped devices
+        $key = "$($group.Name)".Trim().ToLowerInvariant()
+        if ($groupNames.ContainsKey($key)) { $p.Add("endpoints.deviceGroups: '$($group.Name)' is listed more than once."); continue }
+        $groupNames[$key] = $true; $groups += $group
+    }
+    $tags = @()
+    foreach ($entry in @(Get-CuProp $endpoints 'deviceTags' | Where-Object { $null -ne $_ })) {
+        $tag = "$(Get-CuProp $entry 'tag')".Trim(); $devices = @(ConvertTo-CuList (Get-CuProp $entry 'devices'))
+        if (-not $tag -or $tag.Length -gt 200 -or $tag -match '[,;]') { $p.Add("endpoints.deviceTags: '$tag' is not a valid tag (1 to 200 characters, no comma or semicolon)."); continue }
+        if (-not $devices.Count) { $p.Add("endpoints.deviceTags: the tag '$tag' lists no devices."); continue }
+        $tags += [PSCustomObject]@{ Tag = $tag; Devices = $devices }
+    }
+
+    # identities
+    $accounts = @()
+    foreach ($entry in @(Get-CuProp (Get-CuProp $json 'identities') 'directoryServicesAccounts' | Where-Object { $null -ne $_ })) {
+        $account = "$(Get-CuProp $entry 'accountName')".Trim(); $domain = "$(Get-CuProp $entry 'domain')".Trim().TrimEnd('.')
+        if ($account -notmatch '^[A-Za-z0-9_.\-]{1,64}$') { $p.Add("identities.directoryServicesAccounts: '$account' is not a gMSA name (letters, digits, _ . -, without the domain and without the `$ at the end)."); continue }
+        if ($domain -notmatch '^[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*$') { $p.Add("identities.directoryServicesAccounts: '$domain' is not the DNS name of an Active Directory domain."); continue }
+        $accounts += [PSCustomObject]@{ Account = $account; Domain = $domain; Id = "$account@$domain".ToLowerInvariant() }
+    }
+
+    # Defender RBAC
+    $roles = @()
+    foreach ($entry in @(Get-CuProp (Get-CuProp $json 'rbac') 'roles' | Where-Object { $null -ne $_ })) {
+        $roleName = "$(Get-CuProp $entry 'name')".Trim()
+        $permissions = @(ConvertTo-CuList (Get-CuProp $entry 'permissions'))
+        $bad = @($permissions | Where-Object { $_ -notmatch '^microsoft\.xdr/[a-z0-9/._-]+$' })
+        $scopes = @(ConvertTo-CuList (Get-CuProp $entry 'scopes')); if (-not $scopes.Count) { $scopes = @('/') }
+        $scopes = @($scopes | ForEach-Object { $s = $_; $known = @($script:CuRbacScopes | Where-Object { $_ -eq $s })[0]; if ($known) { $known } else { $p.Add("rbac.roles '$roleName': unknown scope '$s' (use $($script:CuRbacScopes -join ', '))."); $null } } | Where-Object { $_ })
+        if (-not $roleName -or $roleName.Length -gt 100) { $p.Add('rbac.roles: every role needs a name of at most 100 characters.'); continue }
+        if (-not $permissions.Count) { $p.Add("rbac.roles '$roleName': no permissions."); continue }
+        if ($bad.Count) { $p.Add("rbac.roles '$roleName': not a Defender permission name: $($bad -join ', ')"); continue }
+        if (@($roles | Where-Object { $_.Name -eq $roleName }).Count) { $p.Add("rbac.roles: '$roleName' is listed more than once."); continue }
+        $roles += [PSCustomObject]@{ Name = $roleName; Description = "$(Get-CuProp $entry 'description')"; Permissions = $permissions; Groups = @(ConvertTo-CuList (Get-CuProp $entry 'groups')); Scopes = $scopes }
+    }
+
+    # cloud apps
+    $cloud = Get-CuProp $json 'cloudApps'
+    $domains = @(ConvertTo-CuList (Get-CuProp $cloud 'managedDomains') | ForEach-Object { $_.ToLowerInvariant().TrimEnd('.') } | Select-Object -Unique)
+    foreach ($domain in @($domains | Where-Object { $_ -notmatch $script:CuDomain })) { $p.Add("cloudApps.managedDomains: '$domain' is not a domain name.") }
+    $ranges = @()
+    foreach ($entry in @(Get-CuProp $cloud 'ipRanges' | Where-Object { $null -ne $_ })) {
+        $rangeName = "$(Get-CuProp $entry 'name')".Trim()
+        if (-not $rangeName -or $rangeName.Length -gt 100 -or $rangeName -match '[<>"\\]') { $p.Add("cloudApps.ipRanges: '$rangeName' is not a valid name (1 to 100 characters, no < > `" \)."); continue }
+        $categoryText = "$(Get-CuProp $entry 'category')".Trim()
+        $category = if ($categoryText -match '^[1-6]$') { [int]$categoryText } else { $c = @($script:CuCategoryIds.Keys | Where-Object { $_ -eq $categoryText })[0]; if ($c) { $script:CuCategoryIds[$c] } else { 0 } }
+        if (-not $category) { $p.Add("cloudApps.ipRanges '$rangeName': the category must be one of $(@($script:CuCategoryIds.Keys) -join ', ')."); continue }
+        $subnets = @(); $wrong = @()
+        foreach ($text in @(ConvertTo-CuList (Get-CuProp $entry 'subnets'))) { $s = ConvertTo-MdaSubnet $text; if ($s) { $subnets += $s } else { $wrong += $text } }
+        if ($wrong.Count -or -not $subnets.Count) { $p.Add("cloudApps.ipRanges '$rangeName': $(if ($wrong.Count) { "not an IP address or range in CIDR notation: $($wrong -join ', ')" } else { 'no subnets' })."); continue }
+        if (@($ranges | Where-Object { $_.Name -ieq $rangeName }).Count) { $p.Add("cloudApps.ipRanges: '$rangeName' is listed more than once."); continue }
+        $ranges += [PSCustomObject]@{ Name = $rangeName; Category = $category; Subnets = @($subnets | Select-Object -Unique); Tags = @(ConvertTo-CuList (Get-CuProp $entry 'tags')) }
+    }
+
+    # email
+    $email = Get-CuProp $json 'email'
+    $reported = $null
+    $reportedEntry = Get-CuProp $email 'reportedMessages'
+    if ($reportedEntry) {
+        $destination = @('Microsoft', 'Both', 'Mailbox' | Where-Object { $_ -eq "$(Get-CuProp $reportedEntry 'destination')" })[0]
+        $mailbox = "$(Get-CuProp $reportedEntry 'mailbox')".Trim()
+        if (-not $destination) { $p.Add("email.reportedMessages.destination: use Microsoft, Both (Microsoft and the reporting mailbox) or Mailbox.") }
+        elseif ($destination -ne 'Microsoft' -and -not (Test-MailAddress $mailbox)) { $p.Add('email.reportedMessages.mailbox: enter the address of the reporting mailbox (a user or shared mailbox of the tenant).') }
+        else { $reported = [PSCustomObject]@{ Destination = $destination; Mailbox = $(if ($destination -eq 'Microsoft') { '' } else { $mailbox }) } }
+    }
+    $priority = @(ConvertTo-CuList (Get-CuProp $email 'priorityAccounts'))
+    foreach ($user in @($priority | Where-Object { -not (Test-MailAddress $_) })) { $p.Add("email.priorityAccounts: '$user' is not an email address or user principal name.") }
+    if ($priority.Count -gt $script:MdoPriorityLimit) { $p.Add("email.priorityAccounts: at most $($script:MdoPriorityLimit) priority accounts are allowed.") }
+    $impersonation = Get-CuProp $email 'impersonationProtection'
+    $phishUsers = @(ConvertTo-CuList (Get-CuProp $impersonation 'users') | ForEach-Object { if ($_ -match ';') { $_ } else { "$_;$_" } })
+    foreach ($user in @($phishUsers | Where-Object { $_ -match ',' -or -not (Test-MailAddress (Get-CuAddress $_)) })) { $p.Add("email.impersonationProtection.users: '$user' must be 'Name;address' (no comma in the name).") }
+    if ($phishUsers.Count -gt 350) { $p.Add('email.impersonationProtection.users: Microsoft allows at most 350 users.') }
+    $phishDomains = @(ConvertTo-CuList (Get-CuProp $impersonation 'domains') | ForEach-Object { $_.ToLowerInvariant().TrimEnd('.') } | Select-Object -Unique)
+    foreach ($domain in @($phishDomains | Where-Object { $_ -notmatch $script:CuDomain })) { $p.Add("email.impersonationProtection.domains: '$domain' is not a domain name.") }
+    $noRewrite = @(ConvertTo-CuList (Get-CuProp $email 'safeLinksDoNotRewrite'))
+    foreach ($url in @($noRewrite | Where-Object { $_ -match '[,\s]' })) { $p.Add("email.safeLinksDoNotRewrite: '$url' cannot contain a comma or a space.") }
+    $malwareAdmin = "$(Get-CuProp $email 'malwareAdminNotification')".Trim()
+    if ($malwareAdmin -and -not (Test-MailAddress $malwareAdmin)) { $p.Add("email.malwareAdminNotification: '$malwareAdmin' is not an email address.") }
+
+    if ($p.Count) { throw "The customer file has $($p.Count) problem(s):`n - " + ($p -join "`n - ") }
+    return [PSCustomObject]@{
+        Name = $name; TenantId = $tenant.ToLowerInvariant(); Description = "$(Get-CuProp $json 'description')"; Path = (Resolve-Path -LiteralPath $Path).Path
+        Overrides = $overrides; Groups = $groups; Tags = $tags; Accounts = $accounts; Roles = $roles; Domains = $domains; Ranges = $ranges
+        Reported = $reported; Priority = $priority; PhishUsers = $phishUsers; PhishDomains = $phishDomains; NoRewrite = $noRewrite; MalwareAdmin = $malwareAdmin
+    }
+}
+
+# The baseline with the chosen customer's values for its menu; Source 'Customer' marks a value from the customer file
+function Merge-CustomerOverrides {
+    param($Baseline)
+    $customer = $script:Customer
+    if (-not $customer -or -not $Baseline) { return $Baseline }
+    $mine = @($customer.Overrides | Where-Object { $_.Menu -eq $Baseline.Menu })
+    if (-not $mine.Count) { return $Baseline }
+    $reason = { param($o) "Customer $($customer.Name): $(if ($o.Reason) { $o.Reason } else { 'value from the customer file' })" }
+    $settings = @(foreach ($setting in $Baseline.Settings) {
+        $override = @($mine | Where-Object { $_.Area -eq $setting.Area -and $_.Name -eq $setting.Name })[0]
+        if ($override) { [PSCustomObject]@{ Area = $setting.Area; Name = $setting.Name; Value = $override.Value; Reason = (& $reason $override); Source = 'Customer' } } else { $setting }
+    })
+    foreach ($override in $mine) {
+        if (-not @($Baseline.Settings | Where-Object { $_.Area -eq $override.Area -and $_.Name -eq $override.Name }).Count) { $settings += [PSCustomObject]@{ Area = $override.Area; Name = $override.Name; Value = $override.Value; Reason = (& $reason $override); Source = 'Customer' } }
+    }
+    $merged = $Baseline.PSObject.Copy()
+    $merged.Settings = $settings
+    $merged | Add-Member -NotePropertyName Overrides -NotePropertyValue $mine.Count -Force
+    $merged | Add-Member -NotePropertyName Customer -NotePropertyValue $customer.Name -Force
+    return $merged
+}
+
+function Get-CuSessionTenant([string]$Session) {
+    switch ($Session) {
+        'Xdr'   { return "$(if ($script:Connection) { $script:Connection.TenantId })".ToLowerInvariant() }
+        'Exo'   { return "$(if ($script:ExoConnection) { $script:ExoConnection.TenantId })".ToLowerInvariant() }
+        'Graph' { if (-not $script:Graph) { return '' }; return "$(if ($script:Graph.Claims -and $script:Graph.Claims.tid) { $script:Graph.Claims.tid } else { $script:Graph.Tenant })".ToLowerInvariant() }
+    }
+    return ''
+}
+
+# A customer file with a tenant ID is only applied to that tenant
+function Assert-CustomerTenant {
+    param([string[]]$Sessions)
+    $customer = $script:Customer
+    if (-not $customer -or -not $customer.TenantId) { return }
+    foreach ($session in @($Sessions)) {
+        $tenant = Get-CuSessionTenant $session
+        if ($tenant -match $script:CuGuid -and $tenant -ne $customer.TenantId) {
+            throw "The customer file of $($customer.Name) is for tenant $($customer.TenantId), but the $($script:CuSessionNames[$session]) session belongs to tenant $tenant. Nothing was changed. Choose the right customer on the Customer Settings page, or sign in to the right tenant."
+        }
+    }
+}
+
+function Test-CuSession([string]$Session) { switch ($Session) { 'Xdr' { return [bool]$script:Connection } 'Exo' { return [bool]$script:ExoConnection } 'Graph' { return [bool]$script:Graph } }; return $false }
+function Get-CuSessions($Customer) {
+    $sessions = @()
+    if (@($Customer.Groups).Count -or @($Customer.Tags).Count -or @($Customer.Accounts).Count -or @($Customer.Domains).Count -or @($Customer.Ranges).Count) { $sessions += 'Xdr' }
+    if ($Customer.Reported -or @($Customer.Priority).Count -or @($Customer.PhishUsers).Count -or @($Customer.PhishDomains).Count -or @($Customer.NoRewrite).Count -or $Customer.MalwareAdmin) { $sessions += 'Exo' }
+    if (@($Customer.Roles).Count) { $sessions += 'Graph' }
+    return $sessions
+}
+
+# ---------- reading ----------
+$script:CuXdrReaders = @{
+    CuGroups = @'
+    $data = @{ Names = @(Get-XdrEndpointDeviceRbacGroup -Force -ErrorAction Stop | Where-Object { $_ -and -not ($_.PSObject.Properties['IsUnassignedMachineGroup'] -and $_.IsUnassignedMachineGroup) } | ForEach-Object { "$($_.Name)" }) }
+'@
+    CuTags = @'
+    $devices = @()
+    foreach ($name in @($TagDevices)) {
+        $found = @(Get-XdrEndpointDevice -MachineSearchPrefix $name -PageSize 100 -ErrorAction Stop | Where-Object { $_ } | ForEach-Object {
+            $device = $_
+            $deviceName = @('ComputerDnsName', 'ComputerName', 'MachineName', 'DeviceName', 'Name' | ForEach-Object { "$($device.$_)" } | Where-Object { $_ })[0]
+            $id = @('SenseMachineId', 'MachineId', 'DeviceId', 'Id' | ForEach-Object { "$($device.$_)" } | Where-Object { $_ -match '^[0-9a-fA-F]{40}$' })[0]
+            [PSCustomObject]@{ Name = "$deviceName"; Id = "$id" }
+        } | Where-Object { $_.Id -and ($_.Name -ieq $name -or $_.Name.StartsWith("$name.", 'OrdinalIgnoreCase')) })
+        $tags = @(); $problem = ''
+        if ($found.Count -eq 1) { try { $t = Get-XdrEndpointDeviceTag -DeviceId $found[0].Id -Force -ErrorAction Stop; $tags = @($t.UserDefinedTags | Where-Object { $_ } | ForEach-Object { "$_" }) } catch { $problem = "$($_.Exception.Message)" } }
+        $devices += @{ Name = $name; Matches = $found.Count; Id = $(if ($found.Count -eq 1) { $found[0].Id } else { '' }); Tags = $tags; Error = $problem }
+    }
+    $data = @{ Devices = $devices }
+'@
+    CuMdi = $script:MdiDirectoryReadWorker + @'
+
+    $data = @{ Ids = @($all | ForEach-Object { "$($_.Id)".ToLowerInvariant() }) }
+'@
+    CuMda = @'
+    $s = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/' -ErrorAction Stop
+    if ($s -is [string] -or -not $s.PSObject.Properties['domains']) { throw 'The portal did not return the Defender for Cloud Apps settings in the expected form.' }
+    $data = @{ Domains = @($s.domains | Where-Object { $_ } | ForEach-Object { "$_".ToLowerInvariant() })
+               Ranges = @(Read-Ranges | Where-Object { -not $_.builtIn } | ForEach-Object { @{ Name = "$($_.name)"; Category = $_.category; Subnets = @($_.subnets | ForEach-Object { if ("$($_.originalString)") { "$($_.originalString)" } else { "$($_.address)/$($_.mask)" } }) } }) }
+'@
+}
+$script:CuExoReader = @'
+    $data = @{}
+    if ($Need.Reported -and (Get-Command Get-ReportSubmissionPolicy -ErrorAction SilentlyContinue)) {
+        $p = @(Get-ReportSubmissionPolicy -ErrorAction Stop)[0]
+        if ($p) {
+            $data.Reported = @{ EnableReportToMicrosoft = [bool]$p.EnableReportToMicrosoft; EnableThirdPartyAddress = [bool]$p.EnableThirdPartyAddress; ThirdPartyReportAddresses = @($p.ThirdPartyReportAddresses | ForEach-Object { "$_" })
+                ReportJunkToCustomizedAddress = [bool]$p.ReportJunkToCustomizedAddress; ReportNotJunkToCustomizedAddress = [bool]$p.ReportNotJunkToCustomizedAddress; ReportPhishToCustomizedAddress = [bool]$p.ReportPhishToCustomizedAddress
+                ReportPhishAddresses = @($p.ReportPhishAddresses | ForEach-Object { "$_" })
+                Rules = @(Get-ReportSubmissionRule -ErrorAction Stop | Where-Object { $_ } | ForEach-Object { @{ State = "$($_.State)"; SentTo = @($_.SentTo | ForEach-Object { "$_" }) } }) }
+        }
+    }
+    if ($Need.Priority) {
+        $vip = @(Get-User -IsVIP -ResultSize Unlimited -ErrorAction Stop)
+        $data.Priority = @{ Count = $vip.Count; Users = @($vip | ForEach-Object { @{ Upn = "$($_.UserPrincipalName)".ToLowerInvariant(); Mail = "$($_.WindowsEmailAddress)".ToLowerInvariant() } }) }
+    }
+    foreach ($kind in 'AntiPhish', 'SafeLinks', 'MalwareFilter') {
+        if (-not $Need[$kind]) { continue }
+        if (-not (Get-Command "Get-$($kind)Policy" -ErrorAction SilentlyContinue)) { $data[$kind] = @{ Available = $false }; continue }
+        $policy = @(& "Get-$($kind)Policy" -ErrorAction Stop | Where-Object { "$($_.Name)" -eq $Names[$kind] })[0]
+        if (-not $policy) { $data[$kind] = @{ Available = $true; Exists = $false }; continue }
+        $data[$kind] = @{ Available = $true; Exists = $true; Users = @($policy.TargetedUsersToProtect | ForEach-Object { "$_" }); Domains = @($policy.TargetedDomainsToProtect | ForEach-Object { "$_" })
+            Urls = @($policy.DoNotRewriteUrls | ForEach-Object { "$_" }); AdminAddress = "$($policy.InternalSenderAdminAddress)"; AdminNotify = [bool]$policy.EnableInternalSenderAdminNotifications }
+    }
+'@
+$script:CuPolicyNames = @{ AntiPhish = $script:MdoPages.Phish.DefaultName; SafeLinks = $script:MdoPages.SafeLinks.DefaultName; MalwareFilter = $script:MdoPages.Malware.DefaultName }
+
+function New-CuRow {
+    param([string]$Key, [string]$Section, [string]$Item, [string]$Wanted, [string]$Current, [string]$State, [string]$Status, [string]$Kind = '', $Data = $null)
+    return [PSCustomObject]@{ Key = $Key; Section = $Section; Item = $Item; Wanted = $Wanted; Current = $Current; State = $State; Status = $Status; Kind = $Kind; Data = $Data; CanApply = ($State -eq 'Differs' -and [bool]$Kind) }
+}
+
+# Reads the tenant and compares it with the customer file. Returns @{ ReadAt; Rows; Warnings; Tenants }.
+function Read-CustomerState {
+    param($Customer, [string]$Status = 'Reading the customer settings in the tenant...')
+    $rows = [System.Collections.Generic.List[object]]::new()
+    $state = @{ ReadAt = Get-Date; Rows = $rows; Warnings = @(); Tenants = [ordered]@{} }
+    $unavailable = { param([string]$Prefix, [string]$Section, [string[]]$Items, [string]$Message) foreach ($i in $Items) { $rows.Add((New-CuRow "$Prefix|$i" $Section $i '' '-' 'Unavailable' $Message)) } }
+    $notSignedIn = { param($Session) "Not read: sign in on the $($script:CuSessionNames[$Session]) page first" }
+
+    # ----- Defender portal: device groups and tags, MDI accounts, managed domains and IP ranges
+    $xdrAreas = @(); if (@($Customer.Groups).Count) { $xdrAreas += 'CuGroups' }; if (@($Customer.Tags).Count) { $xdrAreas += 'CuTags' }; if (@($Customer.Accounts).Count) { $xdrAreas += 'CuMdi' }; if (@($Customer.Domains).Count -or @($Customer.Ranges).Count) { $xdrAreas += 'CuMda' }
+    $xdr = @{}
+    if ($xdrAreas.Count) {
+        if (-not $script:Connection) { foreach ($a in $xdrAreas) { $xdr[$a] = @{ Error = (& $notSignedIn 'Xdr') } } }
+        else {
+            $code = $script:MdaRangesReadWorker + "`n"
+            foreach ($area in $xdrAreas) { $code += $script:BlAreaTemplate.Replace('#AREA#', $area).Replace('#BODY#', $script:CuXdrReaders[$area]) + "`n" }
+            $tagDevices = [string[]]@($Customer.Tags | ForEach-Object { $_.Devices } | Select-Object -Unique)
+            $result = Invoke-PortalAction -Status $Status -Params '$TagDevices' -Arguments @(, $tagDevices) -Body $code
+            $state.Tenants['Defender portal'] = $script:Connection.TenantId
+            foreach ($area in $xdrAreas) {
+                $item = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'BlArea' -and $_.Area -eq $area })[-1]
+                if (-not $item -or $item.Error) { $message = if ($item) { "$($item.Error)" } elseif (@($result.Errors).Count) { "$(@($result.Errors)[0])" } else { 'no answer' }; $xdr[$area] = @{ Error = "Could not be read: $message" }; $state.Warnings += $message }
+                else { $xdr[$area] = @{ Data = (ConvertFrom-Json -InputObject $item.Json) } }
+            }
+        }
+    }
+    if (@($Customer.Groups).Count) {
+        $section = 'Device groups'
+        if ($xdr.CuGroups.Error) { & $unavailable 'Group' $section @($Customer.Groups | ForEach-Object { "$($_.Name)" }) $xdr.CuGroups.Error }
+        else {
+            $names = @($xdr.CuGroups.Data.Names | ForEach-Object { "$_" })
+            foreach ($group in $Customer.Groups) {
+                $present = @($names | Where-Object { $_ -ieq "$($group.Name)" }).Count -gt 0
+                $rows.Add((New-CuRow "Group|$($group.Name)" $section "$($group.Name)" 'Group' $(if ($present) { 'Group' } else { '-' }) $(if ($present) { 'Match' } else { 'Differs' }) $(if ($present) { 'Exists (not compared field by field)' } else { 'Missing: the group is added above Ungrouped devices' }) 'AddGroup' $group))
+            }
+            foreach ($name in @($names | Where-Object { $n = $_; -not @($Customer.Groups | Where-Object { "$($_.Name)" -ieq $n }).Count })) { $rows.Add((New-CuRow "Extra|Group|$name" $section $name '-' 'Group' 'Extra' 'In the tenant, not in the customer file (left as it is)')) }
+        }
+    }
+    if (@($Customer.Tags).Count) {
+        $section = 'Device tags'
+        foreach ($entry in $Customer.Tags) {
+            foreach ($deviceName in $entry.Devices) {
+                $key = "Tag|$($entry.Tag)|$deviceName"; $item = "$deviceName : $($entry.Tag)"
+                if ($xdr.CuTags.Error) { $rows.Add((New-CuRow $key $section $item $entry.Tag '-' 'Unavailable' $xdr.CuTags.Error)); continue }
+                $device = @($xdr.CuTags.Data.Devices | Where-Object { "$($_.Name)" -eq $deviceName })[0]
+                if (-not $device -or [int]$device.Matches -eq 0) { $rows.Add((New-CuRow $key $section $item $entry.Tag '-' 'Unavailable' 'No Defender for Endpoint device with this name')); continue }
+                if ([int]$device.Matches -gt 1) { $rows.Add((New-CuRow $key $section $item $entry.Tag '-' 'Unavailable' "$($device.Matches) devices match this name: use the full name")); continue }
+                if ($device.Error) { $rows.Add((New-CuRow $key $section $item $entry.Tag '-' 'Unavailable' "The tags could not be read: $($device.Error)")); continue }
+                $tags = @($device.Tags | ForEach-Object { "$_" })
+                $has = @($tags | Where-Object { $_ -ieq $entry.Tag }).Count -gt 0
+                $rows.Add((New-CuRow $key $section $item $entry.Tag $(if ($tags.Count) { $tags -join ', ' } else { '(no tags)' }) $(if ($has) { 'Match' } else { 'Differs' }) $(if ($has) { 'The device has the tag' } else { 'Missing: the tag is added' }) 'AddTag' @{ Id = "$($device.Id)"; Tag = $entry.Tag; Device = $deviceName }))
+            }
+        }
+    }
+    if (@($Customer.Accounts).Count) {
+        $section = 'MDI directory accounts'
+        if ($xdr.CuMdi.Error) { & $unavailable 'Mdi' $section @($Customer.Accounts | ForEach-Object { "$($_.Account) ($($_.Domain))" }) $xdr.CuMdi.Error }
+        else {
+            $ids = @($xdr.CuMdi.Data.Ids | ForEach-Object { "$_" })
+            foreach ($account in $Customer.Accounts) {
+                $present = $ids -contains $account.Id
+                $rows.Add((New-CuRow "Mdi|$($account.Id)" $section "$($account.Account) ($($account.Domain))" 'gMSA' $(if ($present) { 'gMSA' } else { '-' }) $(if ($present) { 'Match' } else { 'Differs' }) $(if ($present) { 'Registered' } else { 'Missing: the gMSA is registered' }) 'AddMdi' $account))
+            }
+        }
+    }
+    if (@($Customer.Domains).Count) {
+        $section = 'Managed domains'
+        if ($xdr.CuMda.Error) { & $unavailable 'Domain' $section $Customer.Domains $xdr.CuMda.Error }
+        else {
+            $current = @($xdr.CuMda.Data.Domains | ForEach-Object { "$_" })
+            foreach ($domain in $Customer.Domains) { $present = $current -contains $domain; $rows.Add((New-CuRow "Domain|$domain" $section $domain 'Managed' $(if ($present) { 'Managed' } else { '-' }) $(if ($present) { 'Match' } else { 'Differs' }) $(if ($present) { 'Managed domain' } else { 'Missing: the domain is added' }) 'AddDomain' $domain)) }
+            foreach ($domain in @($current | Where-Object { $Customer.Domains -notcontains $_ })) { $rows.Add((New-CuRow "Extra|Domain|$domain" $section $domain '-' 'Managed' 'Extra' 'In the tenant, not in the customer file (left as it is)')) }
+        }
+    }
+    if (@($Customer.Ranges).Count) {
+        $section = 'IP address ranges'
+        if ($xdr.CuMda.Error) { & $unavailable 'Range' $section @($Customer.Ranges | ForEach-Object { $_.Name }) $xdr.CuMda.Error }
+        else {
+            $current = @($xdr.CuMda.Data.Ranges)
+            foreach ($range in $Customer.Ranges) {
+                $wanted = "$($script:MdaCategories[$range.Category]): $($range.Subnets -join ', ')"
+                $existing = @($current | Where-Object { "$($_.Name)" -ieq $range.Name })[0]
+                if (-not $existing) { $rows.Add((New-CuRow "Range|$($range.Name)" $section $range.Name $wanted '-' 'Differs' 'Missing: the range is added' 'AddRange' $range)); continue }
+                $subnets = @($existing.Subnets | ForEach-Object { ConvertTo-MdaSubnet "$_" } | Where-Object { $_ } | Sort-Object -Unique)
+                $category = [int]$existing.Category
+                $currentText = "$(if ($script:MdaCategories.ContainsKey($category)) { $script:MdaCategories[$category] } else { $category }): $($subnets -join ', ')"
+                $same = $category -eq $range.Category -and (($subnets -join ',') -eq (@($range.Subnets | Sort-Object -Unique) -join ','))
+                $rows.Add((New-CuRow "Range|$($range.Name)" $section $range.Name $wanted $currentText $(if ($same) { 'Match' } else { 'Manual' }) $(if ($same) { 'Exists with these ranges' } else { 'Exists with other ranges or another category: change it on the IP Address Ranges page' })))
+            }
+            foreach ($range in @($current | Where-Object { $n = "$($_.Name)"; -not @($Customer.Ranges | Where-Object { $_.Name -ieq $n }).Count })) { $rows.Add((New-CuRow "Extra|Range|$($range.Name)" $section "$($range.Name)" '-' 'Range' 'Extra' 'In the tenant, not in the customer file (left as it is)')) }
+        }
+    }
+
+    # ----- Microsoft Graph: Defender roles
+    if (@($Customer.Roles).Count) {
+        $section = 'Defender roles'
+        if (-not $script:Graph) { & $unavailable 'Role' $section @($Customer.Roles | ForEach-Object { $_.Name }) (& $notSignedIn 'Graph') }
+        else {
+            $definitions = $null; $graphError = ''
+            Set-Busy $true 'Reading the Defender roles...'
+            try { [void](Get-GraphAccessToken); $definitions = @(Get-IntuneGraphPaged "$($script:RbacBase)/roleDefinitions") } catch { $graphError = "$($_.Exception.Message)" } finally { Set-Busy $false }
+            $state.Tenants['Microsoft Graph'] = Get-CuSessionTenant 'Graph'
+            if ($graphError) { & $unavailable 'Role' $section @($Customer.Roles | ForEach-Object { $_.Name }) "Could not be read: $graphError"; $state.Warnings += $graphError }
+            else {
+                foreach ($role in $Customer.Roles) {
+                    $existing = @($definitions | Where-Object { "$($_.displayName)" -eq $role.Name })[0]
+                    $wanted = "$($role.Permissions.Count) permission(s)$(if ($role.Groups.Count) { ", $($role.Groups.Count) group(s)" })"
+                    if ($existing) {
+                        $now = @($existing.rolePermissions | ForEach-Object { $_.allowedResourceActions } | Where-Object { $_ })
+                        $missing = @($role.Permissions | Where-Object { $now -notcontains $_ })
+                        $rows.Add((New-CuRow "Role|$($role.Name)" $section $role.Name $wanted "$($now.Count) permission(s)" $(if ($missing.Count) { 'Manual' } else { 'Match' }) $(if ($missing.Count) { "Exists without $($missing -join ', '): change it in the Defender portal (the tool never changes a role)" } else { 'Exists (the assignment is not compared)' })))
+                        continue
+                    }
+                    # groups by object ID or by display name; a name must match exactly one group
+                    $groupIds = @(); $groupProblem = ''
+                    foreach ($group in $role.Groups) {
+                        if ($group -match $script:CuGuid) { $groupIds += $group; continue }
+                        try {
+                            $filter = [uri]::EscapeDataString("displayName eq '$($group.Replace("'", "''"))'")
+                            $found = @((Invoke-IntuneGraph -Path "groups?`$filter=$filter&`$select=id,displayName").value)
+                            if ($found.Count -eq 1) { $groupIds += "$($found[0].id)" } else { $groupProblem = "$($found.Count) Entra ID groups are named '$group': use its object ID"; break }
+                        } catch { $groupProblem = "The group '$group' could not be looked up: $($_.Exception.Message)"; break }
+                    }
+                    if ($groupProblem) { $rows.Add((New-CuRow "Role|$($role.Name)" $section $role.Name $wanted '-' 'Unavailable' $groupProblem)); continue }
+                    $rows.Add((New-CuRow "Role|$($role.Name)" $section $role.Name $wanted '-' 'Differs' "Missing: the role is created$(if ($groupIds.Count) { " and assigned for $(Format-RbacScopes $role.Scopes)" })" 'AddRole' @{ Role = $role; GroupIds = $groupIds }))
+                }
+            }
+        }
+    }
+
+    # ----- Exchange Online: user reported settings, priority accounts, additions to the baseline email policies
+    $need = @{ Reported = [bool]$Customer.Reported; Priority = [bool]@($Customer.Priority).Count; AntiPhish = [bool](@($Customer.PhishUsers).Count + @($Customer.PhishDomains).Count); SafeLinks = [bool]@($Customer.NoRewrite).Count; MalwareFilter = [bool]$Customer.MalwareAdmin }
+    if (@($need.Values | Where-Object { $_ }).Count) {
+        $exo = $null; $exoError = ''
+        if (-not $script:ExoConnection) { $exoError = & $notSignedIn 'Exo' }
+        else {
+            $result = Invoke-ExoAction -Status $Status -Params '$Need, $Names' -Arguments @($need, $script:CuPolicyNames) -Body $script:BlAreaTemplate.Replace('#AREA#', 'CuEmail').Replace('#BODY#', $script:CuExoReader)
+            $state.Tenants['Exchange Online'] = $script:ExoConnection.TenantId
+            $item = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'BlArea' })[-1]
+            if (-not $item -or $item.Error) { $exoError = "Could not be read: $(if ($item) { $item.Error } elseif (@($result.Errors).Count) { @($result.Errors)[0] } else { 'no answer' })"; $state.Warnings += $exoError }
+            else { $exo = ConvertFrom-Json -InputObject $item.Json }
+        }
+        if ($Customer.Reported) {
+            $section = 'User reported settings'; $wanted = $script:MdoReportedDestinations[$Customer.Reported.Destination] + $(if ($Customer.Reported.Mailbox) { " ($($Customer.Reported.Mailbox))" })
+            if ($exoError) { $rows.Add((New-CuRow 'Reported' $section 'Outlook: reported messages go to' $wanted '-' 'Unavailable' $exoError)) }
+            elseif (-not (Get-CuProp $exo 'Reported')) { $rows.Add((New-CuRow 'Reported' $section 'Outlook: reported messages go to' $wanted '-' 'Unavailable' 'No report submission policy yet: open Settings > Email & collaboration > User reported settings in the portal once')) }
+            else {
+                $policy = $exo.Reported
+                $destination = Get-MdoReportedDestination $policy
+                $address = "$(@($policy.ReportPhishAddresses)[0])"
+                $sentTo = @($policy.Rules | ForEach-Object { @($_.SentTo) } | ForEach-Object { "$_" })
+                $match = $destination -eq $Customer.Reported.Destination -and $(if ($destination -eq 'Microsoft') { -not @($policy.Rules).Count } else { $address -ieq $Customer.Reported.Mailbox -and @($sentTo | Where-Object { $_ -ieq $Customer.Reported.Mailbox }).Count })
+                $rows.Add((New-CuRow 'Reported' $section 'Outlook: reported messages go to' $wanted ($script:MdoReportedDestinations[$destination] + $(if ($address -and $destination -in 'Both', 'Mailbox') { " ($address)" })) $(if ($match) { 'Match' } else { 'Differs' }) $(if ($match) { 'Matches the customer file' } else { 'Differs: the destination and the report submission rule are set' }) 'SetReported' $Customer.Reported))
+            }
+        }
+        if (@($Customer.Priority).Count) {
+            $section = 'Priority accounts'
+            if ($exoError) { & $unavailable 'Priority' $section $Customer.Priority $exoError }
+            else {
+                $vip = @($exo.Priority.Users)
+                $known = @($vip | ForEach-Object { "$($_.Upn)"; "$($_.Mail)" } | Where-Object { $_ })
+                foreach ($user in $Customer.Priority) { $present = $known -contains $user.ToLowerInvariant(); $rows.Add((New-CuRow "Priority|$user" $section $user 'Priority account' $(if ($present) { 'Priority account' } else { '-' }) $(if ($present) { 'Match' } else { 'Differs' }) $(if ($present) { 'Tagged as priority account' } else { 'Missing: the user is tagged' }) 'AddPriority' $user)) }
+                foreach ($user in @($vip | Where-Object { $u = $_; -not @($Customer.Priority | Where-Object { $_.ToLowerInvariant() -in "$($u.Upn)", "$($u.Mail)" }).Count })) { $rows.Add((New-CuRow "Extra|Priority|$($user.Upn)" $section "$($user.Upn)" '-' 'Priority account' 'Extra' 'In the tenant, not in the customer file (left as it is)')) }
+            }
+        }
+        # additions to a baseline email policy: only when that policy exists (otherwise Apply Baselines creates it with these values)
+        $policyRows = @(
+            @{ Kind = 'AntiPhish'; Prefix = 'PhishUser'; Section = 'Impersonation: users'; Items = @($Customer.PhishUsers); Apply = 'AddPhishUser'; Have = { param($p) @($p.Users | ForEach-Object { Get-CuAddress "$_" }) }; Id = { param($i) Get-CuAddress $i } }
+            @{ Kind = 'AntiPhish'; Prefix = 'PhishDomain'; Section = 'Impersonation: domains'; Items = @($Customer.PhishDomains); Apply = 'AddPhishDomain'; Have = { param($p) @($p.Domains | ForEach-Object { "$_".ToLowerInvariant() }) }; Id = { param($i) $i.ToLowerInvariant() } }
+            @{ Kind = 'SafeLinks'; Prefix = 'NoRewrite'; Section = 'Safe Links: do not rewrite'; Items = @($Customer.NoRewrite); Apply = 'AddNoRewrite'; Have = { param($p) @($p.Urls | ForEach-Object { "$_".ToLowerInvariant() }) }; Id = { param($i) $i.ToLowerInvariant() } }
+        )
+        foreach ($spec in $policyRows) {
+            if (-not $spec.Items.Count) { continue }
+            $policyName = $script:CuPolicyNames[$spec.Kind]
+            $info = if ($exo) { Get-CuProp $exo $spec.Kind } else { $null }
+            $problem = if ($exoError) { $exoError } elseif (-not $info -or -not $info.Available) { 'Not available: needs Defender for Office 365' } elseif (-not $info.Exists) { "'$policyName' does not exist yet: Apply Baselines creates it with these values" } else { '' }
+            if ($problem) { & $unavailable $spec.Prefix $spec.Section $spec.Items $problem; continue }
+            $have = @(& $spec.Have $info)
+            foreach ($entry in $spec.Items) {
+                $present = $have -contains (& $spec.Id $entry)
+                $rows.Add((New-CuRow "$($spec.Prefix)|$entry" $spec.Section $entry "In '$policyName'" $(if ($present) { "In '$policyName'" } else { '-' }) $(if ($present) { 'Match' } else { 'Differs' }) $(if ($present) { 'In the policy' } else { "Missing: added to '$policyName'" }) $spec.Apply $entry))
+            }
+        }
+        if ($Customer.MalwareAdmin) {
+            $section = 'Anti-malware notification'; $policyName = $script:CuPolicyNames.MalwareFilter
+            $info = if ($exo) { Get-CuProp $exo 'MalwareFilter' } else { $null }
+            if ($exoError) { $rows.Add((New-CuRow 'MalwareAdmin' $section 'Admin notified about malware from internal senders' $Customer.MalwareAdmin '-' 'Unavailable' $exoError)) }
+            elseif (-not $info -or -not $info.Exists) { $rows.Add((New-CuRow 'MalwareAdmin' $section 'Admin notified about malware from internal senders' $Customer.MalwareAdmin '-' 'Unavailable' "'$policyName' does not exist yet: Apply Baselines creates it with this value")) }
+            else {
+                $match = $info.AdminNotify -and "$($info.AdminAddress)" -ieq $Customer.MalwareAdmin
+                $rows.Add((New-CuRow 'MalwareAdmin' $section 'Admin notified about malware from internal senders' $Customer.MalwareAdmin $(if ($info.AdminNotify -and $info.AdminAddress) { "$($info.AdminAddress)" } else { '(none)' }) $(if ($match) { 'Match' } else { 'Differs' }) $(if ($match) { "Set in '$policyName'" } else { "Differs: set in '$policyName'" }) 'SetMalwareAdmin' $Customer.MalwareAdmin))
+            }
+        }
+    }
+    return $state
+}
+
+# ---------- applying ----------
+$script:CuWriters = @{
+    AddGroup = @'
+# read the list in the same call, add only groups whose name is not there yet, keep Ungrouped devices last
+$current = @(Get-XdrEndpointDeviceRbacGroup -Force -ErrorAction Stop | Where-Object { $null -ne $_ })
+$isUngrouped = { param($g) [bool]($g.PSObject.Properties['IsUnassignedMachineGroup'] -and $g.IsUnassignedMachineGroup) }
+$names = @($current | ForEach-Object { "$($_.Name)".ToLowerInvariant() })
+$add = @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { $_ } | Where-Object { $names -notcontains "$($_.Name)".ToLowerInvariant() })
+if (-not $add.Count) { [PSCustomObject]@{ Kind = 'BlSet'; Errors = @() }; return }
+$custom = @($current | Where-Object { -not (& $isUngrouped $_) }); $ungrouped = @($current | Where-Object { & $isUngrouped $_ })
+$priorities = @($custom | ForEach-Object { $_.Priority } | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_ })
+$next = if ($priorities.Count) { ($priorities | Measure-Object -Maximum).Maximum + 1 } else { 0 }
+foreach ($group in $add) {
+    foreach ($name in @($group.PSObject.Properties.Name)) { if ($name -in 'MachineGroupId', 'Id', 'id', 'LastUpdated', 'LastUpdatedBy') { $group.PSObject.Properties.Remove($name) } }
+    if ($group.PSObject.Properties['IsUnassignedMachineGroup']) { $group.IsUnassignedMachineGroup = $false }
+    if ($group.PSObject.Properties['Priority']) { $group.Priority = $next } else { $group | Add-Member -NotePropertyName Priority -NotePropertyValue $next }
+    $next++
+}
+$e = @()
+$null = Set-XdrEndpointDeviceRbacGroup -GroupObject (@($custom) + @($add) + @($ungrouped)) -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+    AddTag = @'
+$errors = @()
+foreach ($group in @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { $_ })) {
+    $e = @()
+    $null = Set-XdrEndpointDeviceTag -DeviceId ([string[]]@($group.Ids)) -Add @("$($group.Tag)") -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+    $errors += @($e | ForEach-Object { "Tag $($group.Tag): $_" })
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    AddMdi = $script:MdiDirectoryReadWorker + @'
+
+# checked again in the same call: an account that exists already is not added again; the exact body the portal sends for a gMSA
+$errors = @()
+foreach ($account in @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { $_ })) {
+    if (@($all | Where-Object { "$($_.Id)".ToLowerInvariant() -eq "$($account.Id)" }).Count) { continue }
+    $body = [ordered]@{ Id = ''; AccountName = "$($account.Account)"; DomainDnsName = "$($account.Domain)"; AccountPassword = $null; IsGroupManagedServiceAccount = $true; IsSingleLabelAccountDomainName = (-not "$($account.Domain)".Contains('.')) } | ConvertTo-Json -Compress
+    try { [void](Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/aatp/odata/directoryServices' -Method POST -Body $body -ContentType 'application/json' -ErrorAction Stop) }
+    catch { $errors += "$($account.Account): $($_.Exception.Message)" }
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    AddDomain = @'
+# the fields of the Organization details page as the portal sends them; the domains read in this same call plus the new ones
+$s = Read-MdaSettings
+$now = @($s.domains | Where-Object { $_ } | ForEach-Object { "$_" })
+$add = @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { "$_" } | Where-Object { $d = $_; -not @($now | Where-Object { $_ -ieq $d }).Count })
+$errors = @()
+if ($add.Count) {
+    $fields = [ordered]@{ environmentName = "$($s.environmentName)"; orgDisplayName = "$($s.orgDisplayName)"; domains = (@($now) + @($add)) -join ',' }
+    try { [void](Send-MdaSettingsForm $fields) } catch { $errors += "$($_.Exception.Message)" }
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    AddRange = $script:MdaRangesReadWorker + @'
+
+# checked again in the same call: never a second custom range with the same name; the body the portal sends
+$current = @(Read-Ranges)
+$errors = @()
+foreach ($range in @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { $_ })) {
+    if (@($current | Where-Object { -not $_.builtIn -and "$($_.name)" -ieq "$($range.Name)" }).Count) { continue }
+    $body = [ordered]@{ tags = @($range.Tags | ForEach-Object { "$_" }); subnets = @($range.Subnets | ForEach-Object { "$_" }); overrideOrganization = $false; overrideLocation = $false; name = "$($range.Name)"; category = [int]$range.Category } | ConvertTo-Json -Compress
+    try { [void](Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/subnet/create_rule/' -Method POST -Body $body -ContentType 'application/json' -ErrorAction Stop) }
+    catch { $errors += "$($range.Name): $($_.Exception.Message)" }
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    Policies = @'
+# adds the customer's entries to the baseline email policies; the current lists are read in this same call and kept
+$errors = @()
+$c = ConvertFrom-Json -InputObject $Json
+$missing = @(foreach ($pair in @(@('Set-AntiPhishPolicy', (@($c.PhishUsers).Count -or @($c.PhishDomains).Count)), @('Set-SafeLinksPolicy', [bool]@($c.NoRewrite).Count), @('Set-MalwareFilterPolicy', [bool]"$($c.MalwareAdmin)"))) {
+    if ($pair[1] -and -not (Get-Command $pair[0] -ErrorAction SilentlyContinue)) { $pair[0] }
+})
+foreach ($name in $missing) { $errors += "$name is not available in this Exchange session: sign in to Exchange again on the Exchange Sign-in page (a session started before this tool version does not load it)." }
+if ((@($c.PhishUsers).Count -or @($c.PhishDomains).Count) -and $missing -notcontains 'Set-AntiPhishPolicy') {
+    try {
+        $policy = @(Get-AntiPhishPolicy -ErrorAction Stop | Where-Object { "$($_.Name)" -eq $Names.AntiPhish })[0]
+        if (-not $policy) { throw "the policy '$($Names.AntiPhish)' does not exist" }
+        $p = @{ Identity = $Names.AntiPhish; ErrorAction = 'Stop' }
+        if (@($c.PhishUsers).Count) {
+            $now = @($policy.TargetedUsersToProtect | ForEach-Object { "$_" } | Where-Object { $_ })
+            $known = @($now | ForEach-Object { ($_ -split ';')[-1].Trim().ToLowerInvariant() })
+            $p.TargetedUsersToProtect = [string[]](@($now) + @($c.PhishUsers | ForEach-Object { "$_" } | Where-Object { $known -notcontains ($_ -split ';')[-1].Trim().ToLowerInvariant() }))
+            $p.EnableTargetedUserProtection = $true
+            if (-not "$($policy.TargetedUserProtectionAction)" -or "$($policy.TargetedUserProtectionAction)" -eq 'NoAction') { $p.TargetedUserProtectionAction = 'Quarantine'; $p.TargetedUserQuarantineTag = 'DefaultFullAccessWithNotificationPolicy' }
+        }
+        if (@($c.PhishDomains).Count) {
+            $now = @($policy.TargetedDomainsToProtect | ForEach-Object { "$_" } | Where-Object { $_ })
+            $p.TargetedDomainsToProtect = [string[]](@($now) + @($c.PhishDomains | ForEach-Object { "$_" } | Where-Object { $d = $_; -not @($now | Where-Object { $_ -ieq $d }).Count }))
+            $p.EnableTargetedDomainsProtection = $true
+        }
+        Set-AntiPhishPolicy @p
+    } catch { $errors += "Anti-phishing: $($_.Exception.Message)" }
+}
+if (@($c.NoRewrite).Count -and $missing -notcontains 'Set-SafeLinksPolicy') {
+    try {
+        $policy = @(Get-SafeLinksPolicy -ErrorAction Stop | Where-Object { "$($_.Name)" -eq $Names.SafeLinks })[0]
+        if (-not $policy) { throw "the policy '$($Names.SafeLinks)' does not exist" }
+        $now = @($policy.DoNotRewriteUrls | ForEach-Object { "$_" } | Where-Object { $_ })
+        Set-SafeLinksPolicy -Identity $Names.SafeLinks -DoNotRewriteUrls ([string[]](@($now) + @($c.NoRewrite | ForEach-Object { "$_" } | Where-Object { $u = $_; -not @($now | Where-Object { $_ -ieq $u }).Count }))) -ErrorAction Stop
+    } catch { $errors += "Safe Links: $($_.Exception.Message)" }
+}
+if ("$($c.MalwareAdmin)" -and $missing -notcontains 'Set-MalwareFilterPolicy') {
+    try { Set-MalwareFilterPolicy -Identity $Names.MalwareFilter -EnableInternalSenderAdminNotifications $true -InternalSenderAdminAddress "$($c.MalwareAdmin)" -ErrorAction Stop }
+    catch { $errors += "Anti-malware: $($_.Exception.Message)" }
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+}
+
+# Runs one writer in the Defender portal or Exchange session; returns the problems reported
+function Invoke-CuWriter {
+    param([string]$Session, [string]$Status, [string]$Body, [string]$Json, [string]$Prefix = '')
+    $code = $Prefix + "`n" + $Body
+    $result = if ($Session -eq 'Exo') { Invoke-ExoAction -Status $Status -Params '$Json, $Names' -Arguments @($Json, $script:CuPolicyNames) -Body $code }
+              else { Invoke-PortalAction -Status $Status -Params '$Json' -Arguments @($Json) -Body $code }
+    $item = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'BlSet' })[-1]
+    return @(@(if ($item) { @($item.Errors) } else { 'No answer from the worker.' }) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+}
+
+# Applies the selected rows; returns the problems reported, each prefixed with its section
+function Invoke-CuChanges {
+    param($Rows)
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $byKind = @{}; foreach ($row in $Rows) { if (-not $byKind.ContainsKey($row.Kind)) { $byKind[$row.Kind] = @() }; $byKind[$row.Kind] += $row }
+    $run = { param([string]$Label, [scriptblock]$Action) try { foreach ($message in @(& $Action | Where-Object { $_ })) { $problems.Add("$Label`: $message") } } catch { $problems.Add("$Label`: $($_.Exception.Message)") } }
+    if ($byKind.AddGroup) { & $run 'Device groups' { Invoke-CuWriter 'Xdr' 'Adding the device groups...' $script:CuWriters.AddGroup (ConvertTo-Json -InputObject @($byKind.AddGroup | ForEach-Object { $_.Data }) -Depth 20 -Compress) } }
+    if ($byKind.AddTag) {
+        $groups = @($byKind.AddTag | Group-Object { $_.Data.Tag } | ForEach-Object { @{ Tag = $_.Name; Ids = @($_.Group | ForEach-Object { $_.Data.Id } | Select-Object -Unique) } })
+        & $run 'Device tags' { Invoke-CuWriter 'Xdr' 'Adding the device tags...' $script:CuWriters.AddTag (ConvertTo-Json -InputObject @($groups) -Depth 5 -Compress) }
+    }
+    if ($byKind.AddMdi) { & $run 'MDI directory accounts' { Invoke-CuWriter 'Xdr' 'Registering the directory services accounts...' $script:CuWriters.AddMdi (ConvertTo-Json -InputObject @($byKind.AddMdi | ForEach-Object { $_.Data }) -Depth 5 -Compress) } }
+    if ($byKind.AddDomain) { & $run 'Managed domains' { Invoke-CuWriter 'Xdr' 'Adding the managed domains...' $script:CuWriters.AddDomain (ConvertTo-Json -InputObject @($byKind.AddDomain | ForEach-Object { "$($_.Data)" }) -Compress) $script:MdaFormHelper } }
+    if ($byKind.AddRange) { & $run 'IP address ranges' { Invoke-CuWriter 'Xdr' 'Adding the IP address ranges...' $script:CuWriters.AddRange (ConvertTo-Json -InputObject @($byKind.AddRange | ForEach-Object { $_.Data }) -Depth 5 -Compress) } }
+    foreach ($row in @(@($byKind.AddRole) | Where-Object { $_ })) {
+        & $run "Defender role '$($row.Data.Role.Name)'" {
+            Set-Busy $true "Creating the role '$($row.Data.Role.Name)'..."
+            try { $outcome = New-RbacRole -Name $row.Data.Role.Name -Description $row.Data.Role.Description -Permissions $row.Data.Role.Permissions -Groups $row.Data.GroupIds -Scopes $(if (@($row.Data.GroupIds).Count) { $row.Data.Role.Scopes } else { @() }) }
+            finally { Set-Busy $false }
+            if ($outcome.Status -ne 'Created') { "$($outcome.Status): $($outcome.Message)" }
+            foreach ($difference in @($outcome.Differences | Where-Object { $_ })) { "read back: $difference" }
+        }
+    }
+    if ($byKind.SetReported) {
+        $reported = $byKind.SetReported[0].Data
+        & $run 'User reported settings' {
+            $result = Invoke-ExoAction -Status 'Saving the user reported settings...' -Params '$Dest, $Mailbox, $TeamsJson' -Arguments @($reported.Destination, "$($reported.Mailbox)", '') -Body $script:MdoReportedApplyWorker
+            $outcome = Get-MdoWorkerItem $result 'MdoReportedSet' 'Saving the user reported settings'
+            @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique)
+        }
+    }
+    if ($byKind.AddPriority) {
+        $users = [string[]]@($byKind.AddPriority | ForEach-Object { "$($_.Data)" })
+        & $run 'Priority accounts' {
+            $result = Invoke-ExoAction -Status 'Adding priority accounts...' -Params '$Users, $Vip, $Limit' -Arguments (@(, $users) + @($true, $script:MdoPriorityLimit)) -Body $script:MdoPriorityUsersWorker
+            $outcome = Get-MdoWorkerItem $result 'MdoPriorityUsers' 'Adding priority accounts'
+            @(ConvertFrom-JsonArray $outcome.Results | Where-Object { $_.Status -notin 'Added', 'Already a priority account' } | ForEach-Object { "$($_.User): $($_.Status)$(if ($_.Message) { " ($($_.Message))" })" }) + @($result.Errors)
+        }
+    }
+    $values = { param($Kind) @(@($byKind[$Kind]) | Where-Object { $_ } | ForEach-Object { "$($_.Data)" } | Where-Object { $_ }) }    # nothing selected = an empty list, never one empty entry
+    $policy = @{ PhishUsers = @(& $values 'AddPhishUser'); PhishDomains = @(& $values 'AddPhishDomain'); NoRewrite = @(& $values 'AddNoRewrite'); MalwareAdmin = "$(@(& $values 'SetMalwareAdmin')[0])" }
+    if ($policy.PhishUsers.Count -or $policy.PhishDomains.Count -or $policy.NoRewrite.Count -or $policy.MalwareAdmin) { & $run 'Email policies' { Invoke-CuWriter 'Exo' 'Adding the customer values to the email policies...' $script:CuWriters.Policies (ConvertTo-Json -InputObject $policy -Compress) } }
+    return @($problems)
+}
+
+# ---------- page ----------
+function Update-CuSessionText {
+    if (-not $txtCuSessions) { return }
+    $customer = $script:Customer
+    if (-not $customer) { $txtCuSessions.Text = ''; return }
+    $sessions = @(Get-CuSessions $customer)
+    if (-not $sessions.Count) { $txtCuSessions.Text = 'This customer file has no customer items yet (only baseline overrides, which are used on the Apply Baselines page).'; $txtCuSessions.Foreground = '#5B6472'; return }
+    $parts = @(); $allConnected = $true; $mismatch = @()
+    foreach ($session in $sessions) {
+        $tenant = Get-CuSessionTenant $session
+        if (-not (Test-CuSession $session)) { $allConnected = $false; $parts += "$($script:CuSessionNames[$session]): not connected"; continue }
+        $parts += "$($script:CuSessionNames[$session]): connected (tenant $tenant)"
+        if ($customer.TenantId -and $tenant -match $script:CuGuid -and $tenant -ne $customer.TenantId) { $mismatch += $script:CuSessionNames[$session] }
+    }
+    $text = "Needs $($parts -join '   |   ')"
+    if ($mismatch.Count) { $text += "`nWARNING: $($mismatch -join ' and ') $(if ($mismatch.Count -gt 1) { 'are' } else { 'is' }) signed in to another tenant than the one in the customer file ($($customer.TenantId))." }
+    $txtCuSessions.Text = $text
+    $txtCuSessions.Foreground = if ($mismatch.Count) { '#B10E1C' } elseif ($allConnected) { '#0E700E' } else { '#8A5A00' }
+}
+
+function Show-CuComparison {
+    param([hashtable]$Results = @{})
+    foreach ($button in $btnCuSelectDiff, $btnCuSelectNone, $btnCuApply, $btnCuReport) { $button.IsEnabled = $false }
+    $customer = $script:Customer
+    $btnCuRead.IsEnabled = [bool]($customer -and @(Get-CuSessions $customer).Count)
+    if (-not $customer -or -not $script:CuState) { $dgCu.ItemsSource = $null; $script:CuTable = $null; $txtCuSummary.Text = $(if ($customer -and @(Get-CuSessions $customer).Count) { 'Read the tenant to compare it with the customer file.' } else { '' }); return }
+    $table = New-Object System.Data.DataTable
+    foreach ($column in 'Section', 'Item', 'Wanted', 'Current', 'Status', 'State', 'Key') { [void]$table.Columns.Add($column, [string]) }
+    [void]$table.Columns.Add('Selected', [bool]); [void]$table.Columns.Add('CanApply', [bool])
+    foreach ($row in $script:CuState.Rows) {
+        $state = $row.State; $status = $row.Status
+        if ($Results.ContainsKey($row.Key)) { if ($row.State -eq 'Match') { $state = 'Applied'; $status = 'Applied' } else { $state = 'Failed'; $status = "Not applied: $($row.Status)" } }
+        $new = $table.NewRow()
+        $new.Section = $row.Section; $new.Item = $row.Item; $new.Wanted = $row.Wanted; $new.Current = $row.Current
+        $new.Status = $status; $new.State = $state; $new.Key = $row.Key; $new.CanApply = [bool]$row.CanApply; $new.Selected = $false
+        $table.Rows.Add($new)
+    }
+    $script:CuTable = $table
+    $dgCu.ItemsSource = $table.DefaultView
+    $rows = @($script:CuState.Rows)
+    $count = @{}; foreach ($name in 'Match', 'Differs', 'Manual', 'Unavailable', 'Extra') { $count[$name] = @($rows | Where-Object { $_.State -eq $name }).Count }
+    $inFile = $rows.Count - $count.Extra
+    $summary = "$($count.Match) of $inFile item(s) of $($customer.Name) are in place, $($count.Differs) missing"
+    if ($count.Manual) { $summary += ", $($count.Manual) exist with other values (change them on their page or in the portal)" }
+    if ($count.Unavailable) { $summary += ", $($count.Unavailable) cannot be compared or added" }
+    if ($count.Extra) { $summary += ". $($count.Extra) item(s) in the tenant are not in the customer file; they are left as they are" }
+    $summary += ".  Read at $($script:CuState.ReadAt.ToString('HH:mm:ss'))"
+    if ($script:CuState.Tenants.Count) { $summary += " from " + (@($script:CuState.Tenants.Keys | ForEach-Object { "$_ (tenant $($script:CuState.Tenants[$_]))" }) -join ', ') }
+    $summary += '.'
+    if (@($script:CuState.Warnings).Count) { $summary += "`nSome information could not be read: $(@($script:CuState.Warnings | Select-Object -Unique) -join '; ')" }
+    $txtCuSummary.Text = $summary
+    $btnCuSelectDiff.IsEnabled = ($count.Differs -gt 0); $btnCuSelectNone.IsEnabled = ($count.Differs -gt 0); $btnCuApply.IsEnabled = ($count.Differs -gt 0)
+    $btnCuReport.IsEnabled = $true
+}
+
+function Clear-CustomerPage {
+    $script:CuState = $null; $script:CuLastApply = $null
+    if (-not $dgCu) { return }
+    Show-CuComparison
+    Update-CuSessionText
+    $txtCuApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
+}
+
+# Lists the customer files in the folder (the template, whose name starts with _, is not a customer)
+function Update-CuList {
+    param([string]$Select)
+    $script:CuListing = $true
+    try {
+        $cmbCustomer.Items.Clear()
+        $none = New-Object System.Windows.Controls.ComboBoxItem; $none.Content = '(no customer)'; $none.Tag = ''
+        [void]$cmbCustomer.Items.Add($none)
+        $selected = $none
+        if (Test-Path -LiteralPath $script:CustomerFolder) {
+            foreach ($file in @(Get-ChildItem -LiteralPath $script:CustomerFolder -Filter '*.json' -File | Where-Object { -not $_.Name.StartsWith('_') } | Sort-Object Name)) {
+                $entry = New-Object System.Windows.Controls.ComboBoxItem; $entry.Content = $file.BaseName; $entry.Tag = $file.FullName
+                [void]$cmbCustomer.Items.Add($entry)
+                if ($Select -and $file.FullName -eq $Select) { $selected = $entry }
+            }
+        }
+        $cmbCustomer.SelectedItem = $selected
+    } finally { $script:CuListing = $false }
+}
+
+function Set-ActiveCustomer {
+    param([string]$Path)
+    $script:Customer = $null
+    $script:CuState = $null; $script:CuLastApply = $null
+    if ($Path) {
+        try {
+            $script:Customer = Import-Customer $Path
+            $c = $script:Customer
+            $parts = @()
+            foreach ($pair in @(@('baseline override(s)', @($c.Overrides).Count), @('device group(s)', @($c.Groups).Count), @('device tag(s)', @($c.Tags).Count), @('MDI account(s)', @($c.Accounts).Count), @('Defender role(s)', @($c.Roles).Count),
+                                @('managed domain(s)', @($c.Domains).Count), @('IP range(s)', @($c.Ranges).Count), @('priority account(s)', @($c.Priority).Count), @('user(s) to protect', @($c.PhishUsers).Count),
+                                @('partner domain(s) to protect', @($c.PhishDomains).Count), @('URL(s) not to rewrite', @($c.NoRewrite).Count))) { if ($pair[1]) { $parts += "$($pair[1]) $($pair[0])" } }
+            if ($c.Reported) { $parts += 'user reported destination' }
+            if ($c.MalwareAdmin) { $parts += 'malware admin notification' }
+            $txtCuFile.Foreground = '#111827'
+            $txtCuFile.Text = "$($c.Name)$(if ($c.TenantId) { "  -  tenant $($c.TenantId)" } else { '  -  no tenant ID in the file (add it, so the file cannot be applied to another tenant)' })`n" +
+                $(if ($parts.Count) { $parts -join ', ' } else { 'The file is empty: fill it in with Open in Editor, then Reload.' }) + $(if ($c.Description) { "`n$($c.Description)" } else { '' }) + "`nFile: $($c.Path)"
+        }
+        catch {
+            $txtCuFile.Foreground = '#B10E1C'
+            $txtCuFile.Text = "$($_.Exception.Message)`nFile: $Path"
+        }
+    } else { $txtCuFile.Foreground = '#5B6472'; $txtCuFile.Text = 'No customer chosen: the Apply Baselines page uses the baselines as they are. Choose a customer, or make one with New from Template.' }
+    $script:CuPath = $Path
+    $txtCuApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
+    Show-CuComparison
+    Update-CuSessionText
+    if ($script:BlMenu) { Set-BlMenu $script:BlMenu $script:BlPath }    # the baselines with (or without) this customer's overrides
+}
+
+# A small dialog that asks for one line of text; returns $null when cancelled
+function Read-TextInput {
+    param([string]$Title, [string]$Prompt)
+    $window = New-Object System.Windows.Window -Property @{ Title = $Title; Width = 460; SizeToContent = 'Height'; WindowStartupLocation = 'CenterOwner'; Owner = $Form; ResizeMode = 'NoResize'; Background = '#F3F4F6' }
+    $panel = New-Object System.Windows.Controls.StackPanel -Property @{ Margin = (New-Object System.Windows.Thickness(14)) }
+    [void]$panel.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $Prompt; TextWrapping = 'Wrap'; FontFamily = 'Segoe UI'; Margin = (New-Object System.Windows.Thickness(0, 0, 0, 8)) }))
+    $box = New-Object System.Windows.Controls.TextBox -Property @{ FontFamily = 'Segoe UI'; Padding = (New-Object System.Windows.Thickness(4, 3, 4, 3)) }
+    [void]$panel.Children.Add($box)
+    $buttons = New-Object System.Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; HorizontalAlignment = 'Right'; Margin = (New-Object System.Windows.Thickness(0, 12, 0, 0)) }
+    $ok = New-Object System.Windows.Controls.Button -Property @{ Content = 'OK'; Width = 100; IsDefault = $true; Margin = (New-Object System.Windows.Thickness(0, 0, 8, 0)); Padding = (New-Object System.Windows.Thickness(8, 4, 8, 4)) }
+    $cancel = New-Object System.Windows.Controls.Button -Property @{ Content = 'Cancel'; Width = 100; IsCancel = $true; Padding = (New-Object System.Windows.Thickness(8, 4, 8, 4)) }
+    [void]$buttons.Children.Add($ok); [void]$buttons.Children.Add($cancel); [void]$panel.Children.Add($buttons)
+    $window.Content = $panel
+    $ok.Add_Click({ param($src, $e) ([System.Windows.Window]::GetWindow($src)).DialogResult = $true })
+    $window.Add_ContentRendered({ param($src, $e) $box.Focus() | Out-Null })
+    if ($window.ShowDialog()) { return $box.Text.Trim() }
+    return $null
+}
+
+# Makes Customers\<name>.json from the template, with the customer's name filled in
+function New-CustomerFile {
+    param([string]$Name)
+    if (-not $Name) { throw 'Enter the name of the customer.' }
+    if (-not (Test-Path -LiteralPath $script:CustomerTemplate)) { throw "The template '$($script:CustomerTemplate)' does not exist." }
+    $fileName = (($Name -replace '[\\/:*?"<>|]', '') -replace '\s+', ' ').Trim().TrimStart('_', '.')
+    if (-not $fileName) { throw 'Use a name with letters or digits.' }
+    $path = Join-Path $script:CustomerFolder "$fileName.json"
+    if (Test-Path -LiteralPath $path) { throw "A customer file named '$fileName.json' already exists." }
+    $json = Get-Content -LiteralPath $script:CustomerTemplate -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+    $json.customer = $Name
+    [IO.File]::WriteAllText($path, ($json | ConvertTo-Json -Depth 30), (New-Object Text.UTF8Encoding($false)))
+    return $path
+}
+
+function Invoke-CustomerApply {
+    $customer = $script:Customer
+    if (-not $customer -or -not $script:CuState -or -not $script:CuTable) { throw 'Read the tenant first.' }
+    $dgCu.CommitEdit() | Out-Null
+    $selected = @($script:CuTable.Rows | Where-Object { $_.Selected -and $_.CanApply } | ForEach-Object { "$($_.Key)" })
+    if (-not $selected.Count) { throw 'Tick at least one missing item.' }
+    $chosen = @($script:CuState.Rows | Where-Object { $selected -contains $_.Key })
+    $sessions = @(@($chosen | ForEach-Object { switch -Wildcard ($_.Kind) { 'AddRole' { 'Graph' } 'SetReported' { 'Exo' } 'AddPriority' { 'Exo' } 'AddPhish*' { 'Exo' } 'AddNoRewrite' { 'Exo' } 'SetMalwareAdmin' { 'Exo' } default { 'Xdr' } } }) | Select-Object -Unique)
+    Assert-CustomerTenant $sessions
+    $tenants = @($sessions | ForEach-Object { Get-CuSessionTenant $_ } | Where-Object { $_ -match $script:CuGuid } | Select-Object -Unique)
+    if ($tenants.Count -gt 1) { throw "The sign-ins needed for these items belong to different tenants ($($tenants -join ', ')). Sign in to the same customer everywhere first." }
+    if (@($chosen | Where-Object { $_.Kind -eq 'AddPriority' }).Count) {
+        $vipNow = @($script:CuState.Rows | Where-Object { $_.Section -eq 'Priority accounts' -and $_.State -in 'Match', 'Extra' }).Count
+        if ($vipNow + @($chosen | Where-Object { $_.Kind -eq 'AddPriority' }).Count -gt $script:MdoPriorityLimit) { throw "Adding these priority accounts would exceed the maximum of $($script:MdoPriorityLimit)." }
+    }
+
+    $lines = @($chosen | Select-Object -First 16 | ForEach-Object { " - $($_.Section): $($_.Item)$(if ($_.Kind -like 'Set*') { " -> $($_.Wanted)" })" })
+    if ($chosen.Count -gt 16) { $lines += " - ... and $($chosen.Count - 16) more" }
+    $notes = @()
+    if (@($chosen | Where-Object { $_.Kind -eq 'AddGroup' }).Count) { $notes += 'Device groups: the whole list is sent with the new groups above Ungrouped devices; membership and analyst access are recalculated, which can take a while.' }
+    if (@($chosen | Where-Object { $_.Kind -eq 'AddMdi' }).Count) { $notes += 'MDI accounts: the gMSA must exist in Active Directory and the sensors must be allowed to retrieve its password.' }
+    if (@($chosen | Where-Object { $_.Kind -eq 'AddPriority' }).Count) { $notes += 'Priority accounts: it can take up to eight hours before the tag applies everywhere.' }
+    if (@($chosen | Where-Object { $_.Kind -in 'AddPhishUser', 'AddPhishDomain', 'AddNoRewrite', 'SetMalwareAdmin' }).Count) { $notes += 'Email policies: the entries are added to the existing baseline policies; what is in them already is kept.' }
+    if (@($chosen | Where-Object { $_.Kind -eq 'AddRole' }).Count) { $notes += 'Defender roles: an existing role is never changed; when the assignment fails, the new role is removed again.' }
+    $who = @($sessions | ForEach-Object { "$($script:CuSessionNames[$_] -replace ' Sign-in', ''): tenant $(Get-CuSessionTenant $_)" })
+    $question = "Add $($chosen.Count) item(s) of $($customer.Name)?`n`n$($who -join "`n")`n`n$($lines -join "`n")" + $(if ($notes.Count) { "`n`nPlease note:`n - " + ($notes -join "`n - ") } else { '' })
+    if ((Show-Message $question 'Customer Settings' 'Warning' 'YesNo') -ne 'Yes') { return }
+
+    # read again right before writing: only what is still missing is sent
+    $script:CuState = Read-CustomerState $customer 'Checking the tenant before the change...'
+    $rows = @($script:CuState.Rows | Where-Object { $selected -contains $_.Key -and $_.CanApply })
+    if (-not $rows.Count) { Show-CuComparison; Show-Message 'The selected items are in place already, or can no longer be added; nothing was changed.' 'Customer Settings' | Out-Null; return }
+    $before = @{}; foreach ($row in $rows) { $before[$row.Key] = $row.Current }
+    $problems = @(Invoke-CuChanges $rows)
+    $script:CuState = Read-CustomerState $customer 'Reading the tenant again to verify the change...'
+    $after = @{}; foreach ($row in $script:CuState.Rows) { $after[$row.Key] = $row }
+    $applied = @(foreach ($row in $rows) { [PSCustomObject]@{ Section = $row.Section; Item = $row.Item; Wanted = $row.Wanted; Before = $before[$row.Key]; After = "$($after[$row.Key].Current)"; Succeeded = ($after[$row.Key] -and $after[$row.Key].State -eq 'Match') } })
+    $script:CuLastApply = [PSCustomObject]@{ At = Get-Date; Changes = $applied; Errors = @($problems | Select-Object -Unique) }
+    $results = @{}; foreach ($row in $rows) { $results[$row.Key] = $true }
+    Show-CuComparison -Results $results
+    $ok = @($applied | Where-Object { $_.Succeeded }).Count; $failed = $applied.Count - $ok
+    $txtCuApplyInfo.Text = "$ok item(s) added" + $(if ($failed) { ", $failed not" } else { '' }) + '. Save the report for the customer file.'
+    $txtStatus.Text = "$($customer.Name): $ok item(s) added."
+    if ($failed -or $problems.Count) {
+        $text = "$ok item(s) were added, $failed were not (or not visible yet).`n`nThe grid shows what the tenant has now."
+        if ($problems.Count) { $text += "`n`nMessages:`n - " + ((@($problems | Select-Object -Unique -First 6)) -join "`n - ") }
+        Show-Message $text 'Customer Settings' 'Warning' | Out-Null
+    } else { Show-Message "All $ok item(s) were added and verified." 'Customer Settings' | Out-Null }
+}
+
+function New-CuReportHtml {
+    param($Customer, $State, $LastApply)
+    $h = { param($t) [System.Net.WebUtility]::HtmlEncode("$t") }
+    $pill = { param($kind, $text) "<span class=`"pill $kind`">$(& $h $text)</span>" }
+    $rows = @($State.Rows)
+    $body = New-Object System.Text.StringBuilder
+    $facts = [ordered]@{ 'Customer' = $Customer.Name; 'Customer file' = $Customer.Path }
+    if ($Customer.TenantId) { $facts['Tenant in the customer file'] = $Customer.TenantId }
+    foreach ($key in $State.Tenants.Keys) { $facts["Tenant ($key)"] = $State.Tenants[$key] }
+    $facts['Read at'] = $State.ReadAt.ToString('yyyy-MM-dd HH:mm')
+    $facts['In place'] = @($rows | Where-Object { $_.State -eq 'Match' }).Count
+    $facts['Missing'] = @($rows | Where-Object { $_.State -eq 'Differs' }).Count
+    $facts['Exist with other values'] = @($rows | Where-Object { $_.State -eq 'Manual' }).Count
+    $facts['Cannot be compared or added'] = @($rows | Where-Object { $_.State -eq 'Unavailable' }).Count
+    $facts['In the tenant, not in the file'] = @($rows | Where-Object { $_.State -eq 'Extra' }).Count
+    $facts['Baseline overrides in the file'] = @($Customer.Overrides).Count
+    [void]$body.Append('<section class="card"><h2>Summary</h2><table class="meta"><tbody>')
+    foreach ($key in $facts.Keys) { [void]$body.Append("<tr><td>$(& $h $key)</td><td>$(& $h $facts[$key])</td></tr>") }
+    [void]$body.Append('</tbody></table></section>')
+    if ($LastApply) {
+        [void]$body.Append("<section class=`"card`"><h2>Items added</h2><p class=`"sub`">On $(& $h $LastApply.At.ToString('yyyy-MM-dd HH:mm'))</p><table><thead><tr><th>Section</th><th>Item</th><th>Before</th><th>After</th><th>Result</th></tr></thead><tbody>")
+        foreach ($change in $LastApply.Changes) { [void]$body.Append("<tr><td>$(& $h $change.Section)</td><td>$(& $h $change.Item)</td><td>$(& $h $change.Before)</td><td>$(& $h $change.After)</td><td>$(if ($change.Succeeded) { & $pill 'good' 'Added' } else { & $pill 'bad' 'Not added' })</td></tr>") }
+        [void]$body.Append('</tbody></table>')
+        if (@($LastApply.Errors).Count) { [void]$body.Append('<p class="error">Messages:<br>' + ((@($LastApply.Errors) | ForEach-Object { & $h $_ }) -join '<br>') + '</p>') }
+        [void]$body.Append('</section>')
+    }
+    [void]$body.Append('<section class="card"><h2>Customer file compared with the tenant</h2><table><thead><tr><th>Section</th><th>Item</th><th>Customer file</th><th>Tenant</th><th>Status</th></tr></thead><tbody>')
+    foreach ($row in $rows) {
+        $status = switch ($row.State) { 'Match' { & $pill 'good' 'In place' } 'Differs' { & $pill 'bad' 'Missing' } 'Extra' { & $h $row.Status } default { & $pill 'warn' $row.Status } }
+        [void]$body.Append("<tr><td>$(& $h $row.Section)</td><td>$(& $h $row.Item)</td><td>$(& $h $row.Wanted)</td><td>$(& $h $row.Current)</td><td>$status</td></tr>")
+    }
+    [void]$body.Append('</tbody></table></section>')
+    if (@($Customer.Overrides).Count) {
+        [void]$body.Append('<section class="card"><h2>Baseline overrides</h2><p class="sub">Used on the Apply Baselines page while this customer is chosen.</p><table><thead><tr><th>Menu</th><th>Setting</th><th>Value</th><th>Reason</th></tr></thead><tbody>')
+        foreach ($o in $Customer.Overrides) { [void]$body.Append("<tr><td>$(& $h $script:BaselineMenus[$o.Menu].Title)</td><td>$(& $h $script:BaselineAreas[$o.Area].Settings[$o.Name].Label)</td><td>$(& $h (Format-BlValue $o.Value))</td><td class=`"desc`">$(& $h $o.Reason)</td></tr>") }
+        [void]$body.Append('</tbody></table></section>')
+    }
+    # the page layout of the baseline report
+    $template = New-BlReportHtml ([PSCustomObject]@{ Menu = 'Endpoints'; Name = ''; Version = ''; Path = ''; Settings = @() }) @{ ReadAt = Get-Date; Values = @{}; Notes = @{}; Tenants = [ordered]@{} } $null
+    $start = $template.IndexOf('<main>') + 6; $end = $template.IndexOf('</main>')
+    $html = $template.Substring(0, $start) + "`n" + $body.ToString() + "`n" + $template.Substring($end)
+    $title = [System.Net.WebUtility]::HtmlEncode("Customer settings report - $($Customer.Name)")
+    return [regex]::Replace([regex]::Replace($html, '<title>.*?</title>', "<title>$title</title>"), '<h1>.*?</h1>', "<h1>$title</h1>")
+}
+
+# ---------- events ----------
+$cmbCustomer.Add_SelectionChanged({ if (-not $script:CuListing -and $cmbCustomer.SelectedItem) { Set-ActiveCustomer "$($cmbCustomer.SelectedItem.Tag)" } })
+$btnMenuCustomer.Add_Click({ Update-CuSessionText })
+$btnCuNew.Add_Click({
+    try {
+        $name = Read-TextInput 'New Customer' 'Name of the customer (the file is saved as Customers\<name>.json):'
+        if ($null -eq $name) { return }
+        $path = New-CustomerFile $name
+        Update-CuList -Select $path
+        Set-ActiveCustomer $path
+        Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$path`""
+        $txtStatus.Text = "Customer file made: $path. Fill it in, save it, then click Reload."
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Customer Settings' 'Error' | Out-Null }
+})
+$btnCuReload.Add_Click({ $current = $script:CuPath; Update-CuList -Select $current; Set-ActiveCustomer $current })
+$btnCuEdit.Add_Click({
+    try {
+        if (-not $script:CuPath -or -not (Test-Path -LiteralPath $script:CuPath)) { throw 'Choose a customer first, or make one with New from Template.' }
+        Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$($script:CuPath)`""
+        $txtStatus.Text = 'After saving the file, click Reload.'
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Customer Settings' 'Error' | Out-Null }
+})
+$btnCuFolder.Add_Click({
+    try {
+        if (-not (Test-Path -LiteralPath $script:CustomerFolder)) { throw "The folder '$($script:CustomerFolder)' does not exist." }
+        Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList "`"$($script:CustomerFolder)`""
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Customer Settings' 'Error' | Out-Null }
+})
+$btnCuRead.Add_Click({
+    try {
+        $customer = $script:Customer
+        if (-not $customer) { throw 'Choose a customer first.' }
+        $sessions = @(Get-CuSessions $customer)
+        if (-not @($sessions | Where-Object { Test-CuSession $_ }).Count) { throw "Sign in first on the $((@($sessions | ForEach-Object { $script:CuSessionNames[$_] })) -join ' or ') page." }
+        Assert-CustomerTenant $sessions
+        $script:CuState = Read-CustomerState $customer
+        $script:CuLastApply = $null
+        Show-CuComparison
+        Update-CuSessionText
+        $txtCuApplyInfo.Text = 'Tick the items to add, then click Apply. Nothing is changed until you confirm.'
+        $txtStatus.Text = 'Customer settings read.'
+    }
+    catch { if (-not $script:Closing) { Set-Busy $false; Show-Message "$($_.Exception.Message)" 'Customer Settings' 'Error' | Out-Null } }
+})
+$btnCuSelectDiff.Add_Click({ if ($script:CuTable) { foreach ($row in $script:CuTable.Rows) { $row.Selected = [bool]$row.CanApply } } })
+$btnCuSelectNone.Add_Click({ if ($script:CuTable) { foreach ($row in $script:CuTable.Rows) { $row.Selected = $false } } })
+$btnCuApply.Add_Click({
+    try { Invoke-CustomerApply }
+    catch { if (-not $script:Closing) { Set-Busy $false; Show-Message "$($_.Exception.Message)" 'Customer Settings' 'Error' | Out-Null } }
+})
+$btnCuReport.Add_Click({
+    try {
+        if (-not $script:CuState -or -not $script:Customer) { throw 'Read the tenant first.' }
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'HTML report (*.html)|*.html'
+        $dialog.FileName = "Customer-$(($script:Customer.Name -replace '[\\/:*?"<>|\s]', '-'))_$(Get-Date -Format 'yyyyMMdd_HHmm').html"
+        if (-not $dialog.ShowDialog($Form)) { return }
+        [IO.File]::WriteAllText($dialog.FileName, (New-CuReportHtml $script:Customer $script:CuState $script:CuLastApply), (New-Object Text.UTF8Encoding($true)))
+        $txtStatus.Text = "Report saved: $($dialog.FileName)"
+        Start-Process $dialog.FileName
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Report' 'Error' | Out-Null }
+})
+
 # ==================== START ====================
 Update-ModuleStatus
 Update-ConnectionStatus
@@ -8806,6 +9830,8 @@ Update-ExoStatus
 $startBaseline = if ($BaselinePath) { $BaselinePath } else { Join-Path $PSScriptRoot 'Baseline\Endpoints.json' }
 try { Set-BaselineFile $startBaseline }
 catch { $txtBaselinePath.Text = $startBaseline; $txtBaselineInfo.Text = "$($_.Exception.Message)"; $txtBaselineInfo.Foreground = '#B10E1C' }
+Update-CuList
+Set-ActiveCustomer ''
 $cmbBlMenu.SelectedIndex = 0    # loads the first menu baseline on the Baselines page
 
 $Form.ShowDialog() | Out-Null

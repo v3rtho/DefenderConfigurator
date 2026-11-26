@@ -1,0 +1,3 @@
+# Customer files hold customer data (tenant IDs, users, domains, IP ranges): keep them out of the repository.
+*.json
+!_Template.json

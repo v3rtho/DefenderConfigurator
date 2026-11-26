@@ -6,7 +6,7 @@ This document explains what each baseline changes, what that means for the custo
 
 ## What a baseline does and does not do
 
-- A baseline holds only **settings that fit any tenant**. Things that belong to one customer stay on their own pages and are never part of a baseline: device groups, device tags, MDI sensors, directory services accounts, managed domains, IP address ranges, Defender RBAC roles, user tags and priority accounts.
+- A baseline holds only **settings that fit any tenant**. Things that belong to one customer are never part of a baseline. They go in a customer file (see [Customers/README.md](../Customers/README.md)): device groups and tags, directory services accounts, Defender RBAC roles, managed domains, IP address ranges, priority accounts and email values. A customer file can also override baseline values for that customer. While a customer is chosen on the Customer Settings page, the Apply Baselines page uses those overrides.
 - Nothing is changed until you tick a setting, click **Apply Selected Settings** and confirm. The confirmation shows the tenant, every change, and a warning for the settings with a large effect.
 - Before writing, the tool reads the tenant again. It then writes only the ticked settings that still differ, checks the tenant in the same call as every read and write, and reads everything back to verify. A setting the tenant refuses is shown as *Not applied*.
 - If the Defender portal sign-in and the Exchange sign-in belong to different tenants, the tool refuses to apply.

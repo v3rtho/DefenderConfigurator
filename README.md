@@ -149,7 +149,26 @@ pwsh -File .\DefenderConfigurator.ps1 -BaselinePath .\Baseline\customer-x.json
 
 An apply works the same way as the menu's own pages. The tool reads again just before it writes, sends the same requests with the tenant checked in the same call, and reads everything back afterwards. If the Defender and Exchange sessions belong to different tenants, it refuses to apply.
 
-A baseline only holds settings that fit any tenant. Things that belong to one customer stay on their own pages: device groups and tags, MDI sensors and accounts, managed domains, IP ranges, RBAC roles, user tags and priority accounts. Intune policies are not part of the menu baselines yet.
+A baseline only holds settings that fit any tenant. Things that belong to one customer go in a customer file (see below) or stay on their own pages. Intune policies are not part of the menu baselines yet.
+
+### Customer settings
+
+**Customer Settings** (under *Baselines*) works with one file per customer in the `Customers` folder, made from `Customers\_Template.json` with **New from Template...**. A customer file holds:
+
+- device groups and device tags;
+- MDI directory services accounts;
+- Defender roles with their Entra ID groups;
+- managed domains and IP ranges;
+- the reporting mailbox, priority accounts, users and partner domains to protect, Safe Links URLs not to rewrite, and the malware admin;
+- the baseline values this customer wants differently.
+
+How it works:
+- **Read Tenant and Compare**, then **Apply Selected Items**, with the same confirmation, fresh read and read-back as everywhere else.
+- **Apply only adds** what is missing. Items in the tenant that are not in the file are shown but never removed.
+- **Choosing a customer** also makes the Apply Baselines page use that customer's overrides, and new email policies get the customer's values.
+- **Tenant lock:** with a `tenantId` in the file, nothing of this customer is applied to another tenant.
+
+Customer files hold customer data, so git ignores them (only the template is committed). [Customers/README.md](Customers/README.md) describes every entry.
 
 1. **Defender Sign-in** (under *Authentication*). Sign in to the customer tenant in a browser window. A private browser session is the default, so a sign-in from another customer is never reused. The tenant you are working on is always shown at the top right.
 2. **Advanced Settings** (under *Endpoints*, together with *Compare and Apply*, *Device Groups* and *Device Tags*). Check the loaded baseline, choose another file, or open it in an editor and reload it.
