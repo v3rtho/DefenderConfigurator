@@ -56,6 +56,25 @@ The sections are explained below in the order of the file. "Leave empty" shows w
 
 Leave empty: `[]`. List each setting once.
 
+#### Settings you can override
+
+| Menu | `area` | `name` | `value` |
+| --- | --- | --- | --- |
+| Defender Portal | `PreviewFeatures` | `XdrAndMdi`, `Mde`, `Mda` | `true` / `false` |
+| Endpoints | `AdvancedFeatures` | Every name in `Baseline\Endpoints.json`, for example `TamperProtection` or `EnableEDRInBlockMode` | `true` / `false` |
+| Identities | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` | `true` / `false` |
+| Identities | `MdiActionAccount` | `UseLocalSystem` | `true` / `false` |
+| Cloud Apps | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment` | `true` / `false` |
+| Cloud Apps | `MdaSettings` | `M365Components` | **only `true`**. Turning components off is done in the portal |
+| Email and Collaboration | `MdoPolicies` | `AntiPhishing`, `AntiSpam`, `AntiMalware`, `SafeAttachments`, `SafeLinks` | `"Standard"` / `"Strict"` |
+| Email and Collaboration | `MdoTenant` | `SafeAttachmentsForSpoTeamsOdb`, `PriorityAccountProtection` | `true` / `false` |
+| Email and Collaboration | `MdoTeams` | `ZapEnabled` | `true` / `false` |
+| Email and Collaboration | `MdoTeams` | `MalwareQuarantineTag`, `HighConfidencePhishQuarantineTag` | A quarantine policy name, for example `"AdminOnlyAccessPolicy"` |
+| Email and Collaboration | `MdoReported` | `TeamsReporting` | `true` / `false` |
+| Email and Collaboration | `MdoAutomation` | `EmailSimilarityClustersAutoRemediationEnabled`, `UrlSimilarityClustersAutoRemediationEnabled`, `FileSimilarityClustersAutoRemediationEnabled` | `true` / `false` |
+
+You can also override a setting that is not in the baseline file, as long as it is in this table. The Apply Baselines page then adds it for this customer.
+
 ### `endpoints.deviceGroups`: device groups
 
 Don't type these by hand. Configure the groups in one tenant, use **Export...** on the **Device Groups** page, and paste the group objects from that export between the `[ ]`. Every group needs a `Name`. *Ungrouped devices* is skipped automatically.

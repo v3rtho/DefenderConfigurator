@@ -4,7 +4,7 @@
   "customer": "",
   "tenantId": "",
   "description": "",
-  "_help": "Fill in only what applies to this customer and leave the rest empty. Apply only adds what is missing in the tenant. Fields that start with _ are ignored; _examples shows the shape of every entry. Required: customer. Advised: tenantId. Field-by-field guide: Customers/FILLING-IN.md.",
+  "_help": "Fill in only what applies to this customer and leave the rest empty. Apply only adds what is missing in the tenant. Fields that start with _ are ignored; _examples shows the shape of every entry. Required: customer. Advised: tenantId. Field-by-field guide, with every setting baselineOverrides can change: Customers/FILLING-IN.md.",
   "baselineOverrides": [],
   "endpoints": {
     "deviceGroups": [],
@@ -33,7 +33,8 @@
   "_examples": {
     "baselineOverrides": [
       { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "This customer activates servers one by one." },
-      { "area": "MdoPolicies", "name": "AntiSpam", "value": "Strict", "reason": "Strict protection on request of the customer." }
+      { "area": "MdoPolicies", "name": "AntiSpam", "value": "Strict", "reason": "Strict protection on request of the customer." },
+      { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs of this customer are already uploaded; turning enrichment on now would show users twice." }
     ],
     "deviceGroups": "Export the groups of a configured tenant on the Device Groups page (Export...) and paste the group objects here. Ungrouped devices is skipped.",
     "deviceTags": [
