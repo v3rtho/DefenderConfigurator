@@ -618,7 +618,10 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuMdi" Content="&#x1F464;  Action Account" Style="{StaticResource MenuButton}" ToolTip="Choose the account Defender for Identity uses for response actions"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="CLOUD APPS" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
-                    <Button Name="btnMenuMdaOverview" Content="&#x2601;  Overview" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: app connectors, Microsoft 365 connector components, managed domains and file monitoring"/>
+                    <Button Name="btnMenuMdaOverview" Content="&#x2601;  Overview" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: a check of the settings that are often missing"/>
+                    <Button Name="btnMenuMdaConnectors" Content="&#x1F50C;  App Connectors" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: app connectors and the Microsoft 365 connector components"/>
+                    <Button Name="btnMenuMdaMde" Content="&#x1F6E1;  Defender for Endpoint" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: Enforce app access through Defender for Endpoint"/>
+                    <Button Name="btnMenuMdaOrg" Content="&#x1F3E2;  Organization and Files" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: managed domains and file monitoring"/>
                     <Button Name="btnMenuMdaRanges" Content="&#x1F310;  IP Address Ranges" Style="{StaticResource MenuButton}" ToolTip="Defender for Cloud Apps: corporate, VPN and other IP address ranges"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="INTUNE POLICIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
@@ -1114,16 +1117,27 @@ $($script:MdoMenuXaml)
                         <Border Style="{StaticResource SectionBorder}">
                             <StackPanel>
                                 <Label Content="Defender for Cloud Apps" Style="{StaticResource SectionTitle}"/>
-                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="The settings that are most often missing in a new tenant (Settings > Cloud apps): the app connectors, the components of the Microsoft 365 connector, the managed domains and file monitoring. The data comes from the undocumented portal API behind those pages, through the Defender Sign-in."/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="A check of the settings that are most often missing in a new tenant (Settings > Cloud apps). The details and changes are on the pages App Connectors, Defender for Endpoint, Organization and Files, and IP Address Ranges. The data comes from the undocumented portal API behind those pages, through the Defender Sign-in."/>
                                 <WrapPanel Margin="-5,0,0,8">
                                     <Button Name="btnMdaRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
                                 </WrapPanel>
                                 <TextBlock Name="txtMdaSummary" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827" Text="Connect to a tenant on the Defender Sign-in page, then read its settings."/>
                             </StackPanel>
                         </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Defender for Cloud Apps app connectors (portal API v1/app_connectors and oauth/config) -->
+                <ScrollViewer Name="panelMdaConnectors" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
                         <Border Style="{StaticResource SectionBorder}">
                             <StackPanel>
                                 <Label Content="App connectors" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Cloud apps > App connectors. Without a connected Microsoft 365 connector, most detections, activity and file policies do nothing."/>
+                                <WrapPanel Margin="-5,0,0,8">
+                                    <Button Name="btnMdaConnectorsRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                    <TextBlock Name="txtMdaConnectorsInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current settings first."/>
+                                </WrapPanel>
                                 <DataGrid Name="dgMdaConnectors" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="120" CanUserSortColumns="True">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="App" Binding="{Binding Name}" Width="2*"/>
@@ -1134,7 +1148,7 @@ $($script:MdoMenuXaml)
                                     </DataGrid.Columns>
                                 </DataGrid>
                                 <Label Content="Microsoft 365 connector components" Style="{StaticResource SectionTitle}" Margin="0,10,0,0"/>
-                                <DataGrid Name="dgMdaComponents" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="175" CanUserSortColumns="False">
+                                <DataGrid Name="dgMdaComponents" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="205" CanUserSortColumns="False" VerticalScrollBarVisibility="Auto">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Component" Binding="{Binding Component}" Width="2*"/>
                                         <DataGridTextColumn Header="State" Binding="{Binding State}" Width="*"/>
@@ -1143,12 +1157,51 @@ $($script:MdoMenuXaml)
                                 <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="Components are changed in the portal: Settings > Cloud apps > App connectors > Microsoft 365 > Edit settings."/>
                             </StackPanel>
                         </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Defender for Cloud Apps and Defender for Endpoint (portal API v1/settings, multipart form) -->
+                <ScrollViewer Name="panelMdaMde" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
                         <Border Style="{StaticResource SectionBorder}">
                             <StackPanel>
-                                <Label Content="Settings" Style="{StaticResource SectionTitle}"/>
+                                <Label Content="Microsoft Defender for Endpoint integration" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Cloud apps > Microsoft Defender for Endpoint. With Enforce app access, apps you mark Unsanctioned in Defender for Cloud Apps are blocked on devices onboarded to Defender for Endpoint. The devices need network protection in block mode."/>
+                                <WrapPanel Margin="-5,0,0,10">
+                                    <Button Name="btnMdaMdeRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                </WrapPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Defender for Endpoint:" Style="{StaticResource HeaderLabel}"/>
+                                    <Label Grid.Row="0" Grid.Column="1" Name="lblMdaMdeLicense" Content="-" Style="{StaticResource ValueLabel}"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Enforce app access:" Style="{StaticResource HeaderLabel}"/>
+                                    <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,4,0,0">
+                                        <CheckBox Name="chkMdaEnforce" VerticalAlignment="Center" Margin="5,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Block apps marked Unsanctioned on devices onboarded to Defender for Endpoint"/>
+                                        <Button Name="btnMdaEnforceApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
+                                    </WrapPanel>
+                                </Grid>
+                                <TextBlock Name="txtMdaMdeInfo" Style="{StaticResource Note}" Margin="0,10,0,0" Text="Read the current settings first."/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" FontStyle="Italic" Foreground="#6B7280" Text="Check which apps are marked Unsanctioned before turning this on: users lose access to them. When it is turned off, the portal also removes the blocked app domains it gave to Defender for Endpoint; the tool does the same."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Page: Defender for Cloud Apps organization (managed domains) and file monitoring (portal API v1/settings) -->
+                <ScrollViewer Name="panelMdaOrg" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Organization details" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Cloud apps > Organization details. The managed domains decide which users and files count as internal; a wrong list gives false alerts about external sharing and external users."/>
+                                <WrapPanel Margin="-5,0,0,10">
+                                    <Button Name="btnMdaOrgRead" Content="Read Current Settings" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                    <TextBlock Name="txtMdaOrgInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the current settings first."/>
+                                </WrapPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                     <Label Grid.Row="0" Grid.Column="0" Content="Organization:" Style="{StaticResource HeaderLabel}"/>
                                     <Label Grid.Row="0" Grid.Column="1" Name="lblMdaOrg" Content="-" Style="{StaticResource ValueLabel}"/>
                                     <Label Grid.Row="1" Grid.Column="0" Content="Managed domains:" Style="{StaticResource HeaderLabel}"/>
@@ -1156,18 +1209,17 @@ $($script:MdoMenuXaml)
                                         <Button DockPanel.Dock="Right" Name="btnMdaDomainsSave" Content="Save Domains" Style="{StaticResource ActionButton}" Width="140" IsEnabled="False"/>
                                         <TextBox Name="txtMdaDomains" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center" IsEnabled="False" Text="" ToolTip="The domains of the organization, separated by commas, for example contoso.com, contoso.onmicrosoft.com"/>
                                     </DockPanel>
-                                    <Label Grid.Row="2" Grid.Column="0" Content="Enforce app access:" Style="{StaticResource HeaderLabel}"/>
-                                    <WrapPanel Grid.Row="2" Grid.Column="1" Margin="0,4,0,0">
-                                        <CheckBox Name="chkMdaEnforce" VerticalAlignment="Center" Margin="5,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Block apps marked Unsanctioned on devices onboarded to Defender for Endpoint"/>
-                                        <Button Name="btnMdaEnforceApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
-                                    </WrapPanel>
-                                    <Label Grid.Row="3" Grid.Column="0" Content="File monitoring:" Style="{StaticResource HeaderLabel}"/>
-                                    <WrapPanel Grid.Row="3" Grid.Column="1" Margin="0,4,0,0">
-                                        <CheckBox Name="chkMdaFileMonitoring" VerticalAlignment="Center" Margin="5,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Enable file monitoring (needed for file policies)"/>
-                                        <Button Name="btnMdaFileMonitoringApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
-                                    </WrapPanel>
                                 </Grid>
-                                <TextBlock Name="txtMdaEnforceInfo" Style="{StaticResource Note}" Margin="0,8,0,0" Text="Managed domains decide which users and files count as internal (Settings > Cloud apps > Organization details). Enforce app access needs Defender for Endpoint with network protection in block mode on the devices (Settings > Cloud apps > Microsoft Defender for Endpoint)."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Files" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Cloud apps > Files. File monitoring is needed for file policies and for malware detection in the files of connected apps."/>
+                                <WrapPanel Margin="-5,0,0,0">
+                                    <CheckBox Name="chkMdaFileMonitoring" VerticalAlignment="Center" Margin="5,0,0,0" FontFamily="Segoe UI" IsEnabled="False" Content="Enable file monitoring"/>
+                                    <Button Name="btnMdaFileMonitoringApply" Content="Apply" Style="{StaticResource ActionButton}" Width="100" IsEnabled="False"/>
+                                </WrapPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -2280,7 +2332,8 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
 }
 # the four email settings pages
 foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'),
-                       @('MdaOverview', 'Cloud Apps: Overview'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'))) {
+                       @('MdaOverview', 'Cloud Apps: Overview'), @('MdaConnectors', 'Cloud Apps: App Connectors'), @('MdaMde', 'Cloud Apps: Defender for Endpoint Integration'),
+                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -3798,8 +3851,10 @@ function Clear-MdaOverviewPage {
     Set-Value $lblMdaOrg '-' 'Muted'; $txtMdaDomains.Text = ''
     $chkMdaFileMonitoring.IsChecked = $false; $chkMdaEnforce.IsChecked = $false
     foreach ($control in $chkMdaFileMonitoring, $btnMdaFileMonitoringApply, $chkMdaEnforce, $btnMdaEnforceApply, $txtMdaDomains, $btnMdaDomainsSave) { $control.IsEnabled = $false }
+    Set-Value $lblMdaMdeLicense '-' 'Muted'
     $txtMdaSummary.Foreground = '#111827'
     $txtMdaSummary.Text = if ($script:Connection) { 'Click Read Current Settings to read the settings of this tenant.' } else { 'Connect to a tenant on the Defender Sign-in page, then read its settings.' }
+    foreach ($info in $txtMdaConnectorsInfo, $txtMdaMdeInfo, $txtMdaOrgInfo) { $info.Text = if ($script:Connection) { 'Read the current settings first.' } else { 'Connect to a tenant on the Defender Sign-in page first.' } }
 }
 
 function Read-MdaOverview {
@@ -3852,14 +3907,22 @@ function Read-MdaOverview {
     if (-not $domains.Count) { $warnings += 'No managed domains: users and files cannot be told apart as internal or external.' }
     if ($item.MdeLicense -eq $false) { $warnings += 'Defender for Endpoint is not licensed or not connected: Enforce app access cannot be used.' }
     elseif (-not $settings.appControlEnabled) { $warnings += 'Enforce app access is off: apps marked Unsanctioned are not blocked on devices.' }
-    $txtMdaSummary.Text = $(if ($warnings.Count) { "Check:`n - $($warnings -join "`n - ")" } else { 'No problems found in these settings.' }) + "`nRead at $((Get-Date).ToString('HH:mm:ss'))."
+    $readAt = "Read at $((Get-Date).ToString('HH:mm:ss'))."
+    $txtMdaSummary.Text = $(if ($warnings.Count) { "Check:`n - $($warnings -join "`n - ")" } else { 'No problems found in these settings.' }) + "`n$readAt"
     $txtMdaSummary.Foreground = if ($warnings.Count) { '#8A5A00' } else { '#0E700E' }
+    # the status line of each detail page
+    $txtMdaConnectorsInfo.Text = $(if ($item.ConnectorError) { "The app connectors could not be read: $($item.ConnectorError)" } elseif (-not $m365Row) { "$($connectors.Count) connector(s), no Microsoft 365 connector." } elseif ($off.Count) { "$($connectors.Count) connector(s); Microsoft 365 components off: $($off -join ', ')." } else { "$($connectors.Count) connector(s)." }) + " $readAt"
+    if ($item.MdeLicense -eq $true) { Set-Value $lblMdaMdeLicense 'Licensed and connected' 'Good' } elseif ($item.MdeLicense -eq $false) { Set-Value $lblMdaMdeLicense 'Not licensed or not connected' 'Bad' } else { Set-Value $lblMdaMdeLicense 'Could not be checked' 'Warn' }
+    $txtMdaMdeInfo.Text = "Enforce app access is $(if ($settings.appControlEnabled) { 'on' } else { 'off' })$(if ($item.MdeLicense -eq $false -and -not $settings.appControlEnabled) { '; it cannot be turned on without Defender for Endpoint' }). $readAt"
+    $txtMdaOrgInfo.Text = "$($domains.Count) managed domain(s); file monitoring is $(if ($settings.fileMonitoringEnabled) { 'on' } else { 'off' }). $readAt"
 }
 
-$btnMdaRead.Add_Click({
-    try { Read-MdaOverview }
-    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
-})
+foreach ($button in $btnMdaRead, $btnMdaConnectorsRead, $btnMdaMdeRead, $btnMdaOrgRead) {
+    $button.Add_Click({
+        try { Read-MdaOverview }
+        catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Cloud Apps' 'Error' | Out-Null } }
+    })
+}
 
 $btnMdaFileMonitoringApply.Add_Click({
     try {
