@@ -4,7 +4,7 @@
   "customer": "",
   "tenantId": "",
   "description": "",
-  "_help": "Fill in only what applies to this customer and leave the rest empty. Apply only adds what is missing in the tenant. Fields that start with _ are ignored; _examples shows the shape of every entry. See Customers/README.md.",
+  "_help": "Fill in only what applies to this customer and leave the rest empty. Apply only adds what is missing in the tenant. Fields that start with _ are ignored; _examples shows the shape of every entry. Required: customer. Advised: tenantId. Field-by-field guide: Customers/FILLING-IN.md.",
   "baselineOverrides": [],
   "endpoints": {
     "deviceGroups": [],

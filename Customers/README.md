@@ -6,6 +6,8 @@ Customer files contain customer data, such as tenant IDs, users, domains and IP 
 
 ## Making a customer file
 
+[FILLING-IN.md](FILLING-IN.md) goes through every field of the template: what to change, what to enter, common mistakes, and a complete example.
+
 1. On the **Customer Settings** page, click **New from Template...** and enter the customer's name. The tool copies `_Template.json` to `Customers\<name>.json` and opens it in Notepad.
 2. Fill in what applies to this customer and leave the rest empty. `_examples` at the bottom of the file shows the shape of every entry. Fields that start with `_` are ignored.
 3. Fill in `tenantId`. With a tenant ID, the tool refuses to read or apply this customer's file in any other tenant, on both the Customer Settings and the Apply Baselines page.

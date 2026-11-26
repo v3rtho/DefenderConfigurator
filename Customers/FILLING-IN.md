@@ -1,0 +1,232 @@
+# Filling in a customer file
+
+This page shows what to change in `_Template.json` for a new customer, field by field. To learn what the tool does with a customer file, see [README.md](README.md).
+
+## In short
+
+| Field | Must you change it? | What to enter |
+| --- | --- | --- |
+| `type`, `version` | **No, never** | Leave them as they are |
+| `customer` | **Yes, always** | The customer's name |
+| `tenantId` | **Strongly advised** | The customer's tenant ID (a GUID) |
+| `description` | Optional | Free text for yourself |
+| `_help`, `_examples` | No | Ignored by the tool; you can keep or delete them |
+| Everything else | Only what applies | Leave the rest empty (`[]`, `""` or `null`) |
+
+A file that only has `customer` and `tenantId` filled in is valid: it does nothing on the Customer Settings page and uses the plain baselines.
+
+## Step by step
+
+1. On the **Customer Settings** page, click **New from Template...** and enter the customer's name. The tool creates `Customers\<name>.json` and opens it in Notepad. Never edit `_Template.json` itself.
+2. Fill in the three **header fields** (see below).
+3. Go through the **sections** and fill in only what this customer needs. Copy the shape of an entry from `_examples` at the bottom of the file.
+4. Save, then click **Reload** in the tool. If anything is wrong, the tool lists every problem with the name of the field. Fix them and click **Reload** again.
+
+## The header fields
+
+```json
+"type": "DefenderConfigurator.Customer",
+"version": 1,
+"customer": "Contoso",
+"tenantId": "00000000-0000-0000-0000-000000000000",
+"description": "Contoso Belgium, onboarded November 2026",
+```
+
+- **`customer`**: required. The tool uses it in the customer list, in reports and in the reason of every baseline value you override.
+- **`tenantId`**: optional, but fill it in. With a tenant ID, the tool refuses to read or apply this file while you are signed in to another tenant, so you cannot apply one customer's settings to another customer by mistake. To find it, open Entra ID > Overview > *Tenant ID*.
+- **`description`**: optional, free text.
+
+## The sections
+
+The sections are explained below in the order of the file. "Leave empty" shows what an unused section looks like.
+
+### `baselineOverrides`: a baseline value this customer wants differently
+
+```json
+"baselineOverrides": [
+  { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "This customer activates servers one by one." }
+]
+```
+
+| Field | What to enter |
+| --- | --- |
+| `area`, `name` | Copy both from the setting's line in the baseline file of its menu, for example `Baseline\Endpoints.json`: `{ "area": "AdvancedFeatures", "name": "TamperProtection", ... }`. Upper and lower case must match. [Baseline/README.md](../Baseline/README.md) explains what each setting does |
+| `value` | It depends on the setting. For on/off settings use `true` or `false`, **without quotes**. For threat policy levels use `"Standard"` or `"Strict"`. For name settings use a name in quotes |
+| `reason` | Optional: why this customer differs. It is shown in the comparison and the report |
+
+Leave empty: `[]`. List each setting once.
+
+### `endpoints.deviceGroups`: device groups
+
+Don't type these by hand. Configure the groups in one tenant, use **Export...** on the **Device Groups** page, and paste the group objects from that export between the `[ ]`. Every group needs a `Name`. *Ungrouped devices* is skipped automatically.
+
+Leave empty: `[]`.
+
+### `endpoints.deviceTags`: tags on devices
+
+```json
+"deviceTags": [
+  { "tag": "Server", "devices": ["SRV-DC01", "SRV-FILE01"] }
+]
+```
+
+- `tag`: 1 to 200 characters, no comma or semicolon.
+- `devices`: device names as Defender for Endpoint shows them. Each name must match exactly one device.
+
+Leave empty: `[]`.
+
+### `identities.directoryServicesAccounts`: Defender for Identity gMSA
+
+```json
+"directoryServicesAccounts": [
+  { "accountName": "gmsa_MDI", "domain": "contoso.local" }
+]
+```
+
+- `accountName`: the gMSA name only, **without** the domain and **without** the `$` at the end.
+- `domain`: the DNS name of the Active Directory domain, not the NetBIOS name (`contoso.local`, not `CONTOSO`).
+
+Leave empty: `[]`.
+
+### `rbac.roles`: Defender XDR roles (Unified RBAC)
+
+```json
+"roles": [
+  {
+    "name": "SOC analyst",
+    "description": "Investigates and handles alerts and incidents.",
+    "permissions": ["microsoft.xdr/secops/securitydata/alerts/manage"],
+    "groups": ["SG-SOC-Analysts"],
+    "scopes": ["/"]
+  }
+]
+```
+
+- `name`: at most 100 characters. If the tenant already has a role with this name, the tool leaves that role alone.
+- `permissions`: Defender permission names, all starting with `microsoft.xdr/`. To get the right names, export a role from a configured tenant on the RBAC page.
+- `groups`: Entra ID groups, given as an object ID or as a display name. A display name must match exactly one group.
+- `scopes`: `/` for all workloads, or one or more of `Mde`, `Mdo`, `Mdi`, `Mda`, `Mdc`. If you leave it out, the tool uses `/`.
+
+Applying roles needs a Graph sign-in with the Defender RBAC option. Leave empty: `[]`.
+
+### `cloudApps.managedDomains`: the customer's own domains
+
+```json
+"managedDomains": ["contoso.com", "contoso.be"]
+```
+
+These are plain domain names, without `https://` or `*.`. Leave empty: `[]`.
+
+### `cloudApps.ipRanges`: named IP ranges
+
+```json
+"ipRanges": [
+  { "name": "Head office", "category": "Corporate", "subnets": ["203.0.113.0/24"], "tags": [] }
+]
+```
+
+- `name`: 1 to 100 characters, without `<`, `>`, `"` or `\`.
+- `category`: exactly one of `Corporate`, `Administrative`, `Risky`, `VPN`, `Cloud provider`, `Other`.
+- `subnets`: single IP addresses or CIDR ranges (`198.51.100.10`, `203.0.113.0/24`).
+- `tags`: optional, may stay `[]`.
+
+Leave empty: `[]`.
+
+### `email.reportedMessages`: where user-reported messages go
+
+```json
+"reportedMessages": { "destination": "Both", "mailbox": "reportedmessages@contoso.com" }
+```
+
+- `destination`: `Microsoft`, `Both` (Microsoft and the mailbox) or `Mailbox`.
+- `mailbox`: required unless `destination` is `Microsoft`. It must be a user or shared mailbox in the customer's tenant.
+
+Leave empty: `null`. Unlike the other sections, this one **is not a list**, and it **replaces** the current setting in the tenant.
+
+### `email.priorityAccounts`: priority accounts
+
+```json
+"priorityAccounts": ["ceo@contoso.com", "cfo@contoso.com"]
+```
+
+Enter email addresses or user principal names, at most 250. Leave empty: `[]`.
+
+### `email.impersonationProtection`: users and domains to protect against impersonation
+
+```json
+"impersonationProtection": {
+  "users": ["Jane Doe;jane.doe@contoso.com"],
+  "domains": ["fabrikam.com"]
+}
+```
+
+- `users`: each entry is `Display name;address`, with a **semicolon** in between and no comma in the name. If you enter an address only, the tool uses it as the name too. At most 350 users.
+- `domains`: partner domains, as plain domain names.
+
+Leave empty: keep both lists as `[]`. Don't remove the object.
+
+### `email.safeLinksDoNotRewrite`: URLs that Safe Links must not rewrite
+
+```json
+"safeLinksDoNotRewrite": ["https://intranet.contoso.com/*"]
+```
+
+A URL cannot contain spaces or commas. Use `*` as a wildcard. Leave empty: `[]`.
+
+### `email.malwareAdminNotification`: who hears about malware from internal senders
+
+```json
+"malwareAdminNotification": "secops@contoso.com"
+```
+
+Enter one email address. Leave empty: `""`.
+
+## Common mistakes
+
+| Problem | Fix |
+| --- | --- |
+| *not valid JSON* | Usually a missing or extra comma. Every entry in a list or object needs a comma after it **except the last one**. Check the line in the message, or paste the file into a JSON checker |
+| A `\` in a value | JSON reads `\` as an escape character. Write `\\`, for example `"CONTOSO\\svc"` |
+| `"true"` instead of `true` | On/off values in `baselineOverrides` are written without quotes |
+| A single value where a list is expected | Lists always use `[ ]`, even for one item: `["contoso.com"]` |
+| Notepad saved the file in another encoding | Save it as UTF-8 |
+| The section was deleted | Missing sections are treated as empty, so this is allowed. Keeping them makes the file easier to read |
+| The wrong customer applied to a tenant | Fill in `tenantId`. The tool then refuses to apply the file anywhere else |
+
+## A complete example
+
+This is a small but complete file. It switches off automatic activation of Defender for Identity sensors, tags two servers, adds two domains and a head-office range, and sends reported messages to Microsoft and a mailbox.
+
+```json
+{
+  "type": "DefenderConfigurator.Customer",
+  "version": 1,
+  "customer": "Contoso",
+  "tenantId": "00000000-0000-0000-0000-000000000000",
+  "description": "Contoso Belgium",
+  "baselineOverrides": [
+    { "area": "MdiFeatures", "name": "IsAutoActivationEnabled", "value": false, "reason": "Servers are activated one by one." }
+  ],
+  "endpoints": {
+    "deviceGroups": [],
+    "deviceTags": [
+      { "tag": "Server", "devices": ["SRV-DC01", "SRV-FILE01"] }
+    ]
+  },
+  "identities": { "directoryServicesAccounts": [] },
+  "rbac": { "roles": [] },
+  "cloudApps": {
+    "managedDomains": ["contoso.com", "contoso.be"],
+    "ipRanges": [
+      { "name": "Head office", "category": "Corporate", "subnets": ["203.0.113.0/24"], "tags": [] }
+    ]
+  },
+  "email": {
+    "reportedMessages": { "destination": "Both", "mailbox": "reportedmessages@contoso.com" },
+    "priorityAccounts": ["ceo@contoso.com"],
+    "impersonationProtection": { "users": [], "domains": [] },
+    "safeLinksDoNotRewrite": [],
+    "malwareAdminNotification": ""
+  }
+}
+```
