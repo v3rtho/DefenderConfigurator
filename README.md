@@ -15,6 +15,7 @@ A PowerShell tool with a graphical interface for setting a **Defender blueprint 
 | --- | --- | --- |
 | Endpoint advanced features (EDR in block mode, tamper protection, web content filtering, live response, streamlined connectivity, Intune connection, and so on) | Yes | Yes |
 | Preview features (Defender XDR and Identity, Endpoint, Cloud Apps) | Yes | Yes |
+| Enforcement scope of security settings management (main switch and scope per platform) | Yes | Yes |
 | Active Defender workloads | Yes | No, shown for information |
 
 Separate pages, each with its own read, confirmation and verification. Device Groups, Device Tags and Enforcement Scope are in the *Endpoints* menu; Preview Features and Defender RBAC in *Defender Portal*:
@@ -162,7 +163,7 @@ A blueprint only holds settings that fit any tenant. Things that belong to one c
 
 **Customer Settings** (under *Blueprints*) works with one file per customer in the `Customers` folder, made from `Customers\_Template.json` with **New from Template...**. A customer file holds:
 
-- device groups and device tags;
+- device groups and device tags, for example the tag `MDE-Management` for the devices that get the Intune policies when the enforcement scope is *On tagged devices*;
 - MDI directory services accounts;
 - Defender roles with their Entra ID groups;
 - managed domains and IP ranges;
@@ -248,4 +249,4 @@ The **Advanced Settings** and **Compare and Apply** pages under *Endpoints* stil
 The values in the files are a starting point. Review them against your own standard, in particular:
 
 - the settings that send data to other services: Defender for Cloud Apps, Purview sharing and preview features;
-- the settings with a large effect: automatic MDI sensor activation, Enforce app access and MDO automatic remediation.
+- the settings with a large effect: automatic MDI sensor activation, the enforcement scope (`AllDevices` applies the Intune endpoint security policies to every device of a platform), Enforce app access and MDO automatic remediation.
