@@ -1,0 +1,22 @@
+{
+  "menu": "EmailAndCollaboration",
+  "name": "Email and collaboration baseline",
+  "version": "1.0",
+  "description": "Defender for Office 365 settings for a new customer tenant, with Microsoft's recommended values. Threat policies are created with the name of their page (for example 'Baseline anti-phishing') for all accepted domains. User tags and priority accounts are not part of a baseline: they differ per customer.",
+  "settings": [
+    { "area": "MdoPolicies", "name": "AntiPhishing", "value": "Standard", "reason": "Spoof and impersonation protection with Microsoft's Standard values." },
+    { "area": "MdoPolicies", "name": "AntiSpam", "value": "Standard", "reason": "Inbound spam actions, quarantine policies and bulk threshold with Microsoft's Standard values, plus outbound sending limits and blocked automatic forwarding." },
+    { "area": "MdoPolicies", "name": "AntiMalware", "value": "Standard", "reason": "Common attachments filter, zero-hour auto purge and admin-only quarantine." },
+    { "area": "MdoPolicies", "name": "SafeAttachments", "value": "Standard", "reason": "Attachments are opened in a sandbox and malicious ones are blocked." },
+    { "area": "MdoPolicies", "name": "SafeLinks", "value": "Standard", "reason": "Links in email, Teams and Office apps are checked when they are clicked." },
+    { "area": "MdoTenant", "name": "SafeAttachmentsForSpoTeamsOdb", "value": true, "reason": "Files in SharePoint, OneDrive and Teams are checked by Safe Attachments too (Microsoft recommends On)." },
+    { "area": "MdoTenant", "name": "PriorityAccountProtection", "value": true, "reason": "Extra protection and reporting for the users tagged as priority accounts (Microsoft recommends On)." },
+    { "area": "MdoTeams", "name": "ZapEnabled", "value": true, "reason": "Zero-hour auto purge removes malicious Teams messages that are detected after delivery." },
+    { "area": "MdoTeams", "name": "MalwareQuarantineTag", "value": "AdminOnlyAccessPolicy", "reason": "Only admins can release Teams messages with malware (Microsoft's recommendation)." },
+    { "area": "MdoTeams", "name": "HighConfidencePhishQuarantineTag", "value": "AdminOnlyAccessPolicy", "reason": "Only admins can release Teams messages with high confidence phishing (Microsoft's recommendation)." },
+    { "area": "MdoReported", "name": "TeamsReporting", "value": true, "reason": "Users can report suspicious Teams messages." },
+    { "area": "MdoAutomation", "name": "EmailSimilarityClustersAutoRemediationEnabled", "value": true, "reason": "Automated investigation removes messages that are similar to a confirmed threat without waiting for approval." },
+    { "area": "MdoAutomation", "name": "UrlSimilarityClustersAutoRemediationEnabled", "value": true, "reason": "Automated investigation removes messages with URLs similar to a confirmed threat without waiting for approval." },
+    { "area": "MdoAutomation", "name": "FileSimilarityClustersAutoRemediationEnabled", "value": true, "reason": "Automated investigation removes messages with files similar to a confirmed threat without waiting for approval." }
+  ]
+}

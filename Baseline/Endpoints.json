@@ -1,7 +1,8 @@
 {
-  "name": "Default Defender XDR baseline",
-  "version": "1.0",
-  "description": "Tenant settings applied when a new customer is onboarded. Edit the values and reasons to match your own standard.",
+  "menu": "Endpoints",
+  "name": "Endpoints baseline",
+  "version": "1.1",
+  "description": "Defender for Endpoint advanced features for a new customer tenant. Device groups and device tags are not part of a baseline: they differ per customer. Edit the values and reasons to match your own standard.",
   "settings": [
     { "area": "AdvancedFeatures", "name": "EnableEDRInBlockMode", "value": true, "reason": "Defender blocks malicious behaviour found by EDR, also when another antivirus is the primary one." },
     { "area": "AdvancedFeatures", "name": "AutomaticallyResolveAlerts", "value": true, "reason": "Alerts are closed automatically when the automated investigation found nothing or remediated everything." },
@@ -21,9 +22,6 @@
     { "area": "AdvancedFeatures", "name": "LiveResponseUnsignedScriptExecution", "value": false, "reason": "Only signed scripts may run through live response." },
     { "area": "AdvancedFeatures", "name": "MicrosoftIntuneConnection", "value": true, "reason": "Shares device risk with Intune for compliance policies and Conditional Access." },
     { "area": "AdvancedFeatures", "name": "AuthenticatedTelemetry", "value": true, "reason": "Rejects telemetry from devices that cannot prove their identity." },
-    { "area": "AdvancedFeatures", "name": "PurviewSharing", "value": true, "reason": "Shares endpoint alerts with Microsoft Purview for insider risk and compliance." },
-    { "area": "AdvancedFeatures", "name": "PreviewFeatures", "value": true, "reason": "New Defender for Endpoint capabilities are available as soon as they are released in preview." },
-    { "area": "PreviewFeatures", "name": "XdrAndMdi", "value": true, "reason": "Preview features for Defender XDR and Defender for Identity." },
-    { "area": "PreviewFeatures", "name": "Mda", "value": true, "reason": "Preview features for Defender for Cloud Apps." }
+    { "area": "AdvancedFeatures", "name": "PurviewSharing", "value": true, "reason": "Shares endpoint alerts with Microsoft Purview for insider risk and compliance." }
   ]
 }

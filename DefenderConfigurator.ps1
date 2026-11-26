@@ -17,7 +17,8 @@
     policies with Microsoft's Standard or Strict values, through the Exchange Online PowerShell module.
 
 .PARAMETER BaselinePath
-    Baseline file to load at start. Default: baselines\default.json next to this script.
+    Baseline file to load at start on the Advanced Settings page. Default: Baseline\Endpoints.json next to this script.
+    The Apply Baselines page uses one file per menu from the Baseline folder.
 
 .PARAMETER ModulePath
     Path of an XDRInternals module manifest (.psd1) to use instead of the installed, pinned version.
@@ -600,6 +601,9 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuAuth" Content="&#x1F511;  Graph Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Microsoft Graph for the Intune pages and the Defender RBAC page"/>
                     <Button Name="btnMenuExo" Content="&#x1F511;  Exchange Sign-in" Style="{StaticResource MenuButton}" ToolTip="Sign in to Exchange Online for the email protection pages"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
+                    <TextBlock Text="BASELINES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
+                    <Button Name="btnMenuBaselines" Content="&#x1F4CB;  Apply Baselines" Style="{StaticResource MenuButton}" ToolTip="Compare the tenant with the baseline file of a menu and apply its settings"/>
+                    <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="DEFENDER PORTAL" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
                     <Button Name="btnMenuTenant" Content="&#x1F3E2;  Tenant Overview" Style="{StaticResource MenuButton}"/>
                     <Button Name="btnMenuPreview" Content="&#x1F9EA;  Preview Features" Style="{StaticResource MenuButton}" ToolTip="Turn preview features on or off per workload"/>
@@ -718,6 +722,75 @@ $($script:MdoMenuXaml)
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- Page: Baselines per menu -->
+                <Grid Name="panelBaselines" Visibility="Collapsed" Margin="10">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <Border Grid.Row="0" Style="{StaticResource SectionBorder}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,10" Text="Every menu has its own baseline: a JSON file in the Baseline folder next to the tool, with the value each setting should have and the reason for it. A baseline holds only settings that fit any tenant; device groups, accounts, IP ranges and other things of one customer stay on their own pages. Choose a menu, read the tenant, tick the settings to change and apply them."/>
+                            <DockPanel>
+                                <Label DockPanel.Dock="Left" Content="Baseline of the menu:" Style="{StaticResource HeaderLabel}" Width="170"/>
+                                <ComboBox DockPanel.Dock="Left" Name="cmbBlMenu" Width="240" Margin="0,5,0,0" Padding="6,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
+                                <WrapPanel Margin="6,0,0,0">
+                                    <Button Name="btnBlBrowse" Content="Other File..." Style="{StaticResource ActionButton}" ToolTip="Use another baseline file for this menu, for example a copy for one customer"/>
+                                    <Button Name="btnBlReload" Content="Reload" Style="{StaticResource ActionButton}"/>
+                                    <Button Name="btnBlEdit" Content="Open in Editor" Style="{StaticResource ActionButton}"/>
+                                    <Button Name="btnBlFolder" Content="Open Folder" Style="{StaticResource ActionButton}"/>
+                                </WrapPanel>
+                            </DockPanel>
+                            <TextBlock Name="txtBlFile" Margin="0,8,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827"/>
+                            <TextBlock Name="txtBlSessions" Margin="0,6,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472"/>
+                            <WrapPanel Margin="-5,10,0,0">
+                                <Button Name="btnBlRead" Content="Read Tenant and Compare" Style="{StaticResource PrimaryButton}" Width="220"/>
+                                <Button Name="btnBlSelectDiff" Content="Select All Differences" Style="{StaticResource ActionButton}" Width="190" IsEnabled="False"/>
+                                <Button Name="btnBlSelectNone" Content="Select None" Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
+                            </WrapPanel>
+                            <TextBlock Name="txtBlSummary" Margin="0,8,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="1" Style="{StaticResource SectionBorder}">
+                        <DataGrid Name="dgBl" AutoGenerateColumns="False" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="Apply" Width="60">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanApply}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="150" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="2*" MinWidth="230" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Baseline" Binding="{Binding Baseline}" Width="155" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Tenant" Binding="{Binding Current}" Width="155" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="230" IsReadOnly="True">
+                                    <DataGridTextColumn.ElementStyle>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                            <Setter Property="Foreground" Value="#5B6472"/>
+                                            <Setter Property="ToolTip" Value="{Binding Status}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding State}" Value="Match"><Setter Property="Foreground" Value="#0E700E"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Differs"><Setter Property="Foreground" Value="#B10E1C"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Manual"><Setter Property="Foreground" Value="#8A5A00"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Applied"><Setter Property="Foreground" Value="#0F6CBD"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="#B10E1C"/></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </DataGridTextColumn.ElementStyle>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="3*" IsReadOnly="True"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource SectionBorder}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Name="btnBlReport" Content="Save Report..." Style="{StaticResource ActionButton}" Width="150" IsEnabled="False"/>
+                            <Button DockPanel.Dock="Left" Name="btnBlApply" Content="Apply Selected Settings" Style="{StaticResource PrimaryButton}" Width="210" IsEnabled="False"/>
+                            <TextBlock Name="txtBlApplyInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Nothing is changed until you click Apply and confirm."/>
+                        </DockPanel>
+                    </Border>
+                </Grid>
 
                 <!-- Page: Baseline -->
                 <Grid Name="panelBaseline" Visibility="Collapsed" Margin="10">
@@ -2333,7 +2406,7 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
 # the four email settings pages
 foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'),
                        @('MdaOverview', 'Cloud Apps: Overview'), @('MdaConnectors', 'Cloud Apps: App Connectors'), @('MdaMde', 'Cloud Apps: Defender for Endpoint Integration'),
-                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'))) {
+                       @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Baselines per Menu'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -2879,7 +2952,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
-    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
+    foreach ($clear in 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage', 'Clear-BaselinesPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -4243,6 +4316,7 @@ function Update-ExoStatus {
     }
     # the settings pages: what they read belongs to the previous session
     if (Get-Command Update-MdoSettingsPages -ErrorAction SilentlyContinue) { Update-MdoSettingsPages }
+    if (Get-Command Clear-BaselinesPage -ErrorAction SilentlyContinue) { Clear-BaselinesPage }
     # a loaded policy file was checked in the previous session; those checks no longer apply
     foreach ($key in @($script:MdoImports.Keys)) {
         foreach ($item in $script:MdoImports[$key].Items) { $item.Check = '' }
@@ -7949,13 +8023,789 @@ $btnRbacImport.Add_Click({
 })
 Update-RbacConnection
 
+# ==================== BASELINES PER MENU ====================
+# One JSON file per menu in the Baseline folder next to the tool:
+#   { "menu": "Identities", "name": "...", "version": "1.0", "description": "...",
+#     "settings": [ { "area": "MdiFeatures", "name": "IsAutoWindowsAuditingEnabled", "value": true, "reason": "..." } ] }
+# A baseline holds only settings that fit any tenant; device groups, tags, accounts, IP ranges, RBAC roles, user tags and
+# priority accounts stay on their own pages. The Baselines page reads the tenant, compares and applies the ticked settings
+# with the same requests as the menu's own pages: a confirmation, a fresh read right before the change, the tenant check
+# in the same call as every read and write, and a read-back afterwards.
+$script:BaselineFolder = Join-Path $PSScriptRoot 'Baseline'
+$script:BaselineMenus = [ordered]@{
+    DefenderPortal        = @{ Title = 'Defender Portal';         File = 'DefenderPortal.json' }
+    Endpoints             = @{ Title = 'Endpoints';               File = 'Endpoints.json' }
+    Identities            = @{ Title = 'Identities';              File = 'Identities.json' }
+    CloudApps             = @{ Title = 'Cloud Apps';              File = 'CloudApps.json' }
+    EmailAndCollaboration = @{ Title = 'Email and Collaboration'; File = 'EmailAndCollaboration.json' }
+}
+$script:BlSessionNames = @{ Xdr = 'Defender Sign-in'; Exo = 'Exchange Sign-in' }
+# baseline name -> key of the email policy page whose Standard/Strict settings it uses
+$script:BlPolicyPages = [ordered]@{ AntiPhishing = 'Phish'; AntiSpam = 'Spam'; AntiMalware = 'Malware'; SafeAttachments = 'SafeAttach'; SafeLinks = 'SafeLinks' }
+
+# Areas: the settings a baseline may contain, which menu they belong to and which sign-in reads and writes them.
+# Type: Bool (true/false), Text (a name such as a quarantine policy) or Level (Standard/Strict: an email policy).
+$script:BaselineAreas = [ordered]@{
+    PreviewFeatures = @{ Menu = 'DefenderPortal'; Label = 'Preview features'; Session = 'Xdr'; Settings = [ordered]@{
+        XdrAndMdi = @{ Label = 'Defender XDR and Defender for Identity'; Type = 'Bool' }
+        Mde       = @{ Label = 'Defender for Endpoint'; Type = 'Bool' }
+        Mda       = @{ Label = 'Defender for Cloud Apps'; Type = 'Bool' } } }
+    AdvancedFeatures = @{ Menu = 'Endpoints'; Label = 'Advanced features'; Session = 'Xdr'; Settings = [ordered]@{} }
+    MdiFeatures = @{ Menu = 'Identities'; Label = 'Advanced features'; Session = 'Xdr'; Settings = [ordered]@{
+        IsAutoWindowsAuditingEnabled = @{ Label = 'Automatic Windows auditing configuration'; Type = 'Bool' }
+        IsAutoActivationEnabled      = @{ Label = 'Automatic sensor v3.x activation'; Type = 'Bool' } } }
+    MdiActionAccount = @{ Menu = 'Identities'; Label = 'Action account'; Session = 'Xdr'; Settings = [ordered]@{
+        UseLocalSystem = @{ Label = 'Response actions use the Local System account of the sensor'; Type = 'Bool' } } }
+    MdaSettings = @{ Menu = 'CloudApps'; Label = 'Settings'; Session = 'Xdr'; Settings = [ordered]@{
+        FileMonitoring   = @{ Label = 'File monitoring'; Type = 'Bool' }
+        EnforceAppAccess = @{ Label = 'Enforce app access (Defender for Endpoint)'; Type = 'Bool' } } }
+    MdoPolicies = @{ Menu = 'EmailAndCollaboration'; Label = 'Threat policies'; Session = 'Exo'; Settings = [ordered]@{
+        AntiPhishing    = @{ Label = "Anti-phishing policy '$($script:MdoPages.Phish.DefaultName)'"; Type = 'Level' }
+        AntiSpam        = @{ Label = "Anti-spam policies '$($script:MdoPages.Spam.DefaultName)'"; Type = 'Level' }
+        AntiMalware     = @{ Label = "Anti-malware policy '$($script:MdoPages.Malware.DefaultName)'"; Type = 'Level' }
+        SafeAttachments = @{ Label = "Safe Attachments policy '$($script:MdoPages.SafeAttach.DefaultName)'"; Type = 'Level' }
+        SafeLinks       = @{ Label = "Safe Links policy '$($script:MdoPages.SafeLinks.DefaultName)'"; Type = 'Level' } } }
+    MdoTenant = @{ Menu = 'EmailAndCollaboration'; Label = 'Tenant settings'; Session = 'Exo'; Settings = [ordered]@{
+        SafeAttachmentsForSpoTeamsOdb = @{ Label = 'Safe Attachments for SharePoint, OneDrive and Teams'; Type = 'Bool' }
+        PriorityAccountProtection     = @{ Label = 'Priority account protection'; Type = 'Bool' } } }
+    MdoTeams = @{ Menu = 'EmailAndCollaboration'; Label = 'Teams protection'; Session = 'Exo'; Settings = [ordered]@{
+        ZapEnabled                       = @{ Label = 'Zero-hour auto purge (ZAP) for Teams'; Type = 'Bool' }
+        MalwareQuarantineTag             = @{ Label = 'Quarantine policy for malware'; Type = 'Text' }
+        HighConfidencePhishQuarantineTag = @{ Label = 'Quarantine policy for high confidence phishing'; Type = 'Text' } } }
+    MdoReported = @{ Menu = 'EmailAndCollaboration'; Label = 'User reported settings'; Session = 'Exo'; Settings = [ordered]@{
+        TeamsReporting = @{ Label = 'Users can report messages in Teams'; Type = 'Bool' } } }
+    MdoAutomation = @{ Menu = 'EmailAndCollaboration'; Label = 'MDO automation'; Session = 'Xdr'; Settings = [ordered]@{
+        EmailSimilarityClustersAutoRemediationEnabled = @{ Label = 'Remediate similar email message clusters automatically'; Type = 'Bool' }
+        UrlSimilarityClustersAutoRemediationEnabled   = @{ Label = 'Remediate similar URL clusters automatically'; Type = 'Bool' }
+        FileSimilarityClustersAutoRemediationEnabled  = @{ Label = 'Remediate similar file clusters automatically'; Type = 'Bool' } } }
+}
+foreach ($blName in $script:KnownSettings.AdvancedFeatures) { $script:BaselineAreas.AdvancedFeatures.Settings[$blName] = @{ Label = (Get-SettingDisplayName 'AdvancedFeatures' $blName); Type = 'Bool' } }
+
+$script:BlFiles = @{}        # menu -> the file chosen for it in this session
+$script:BlMenu = $null       # the menu shown
+$script:BlPath = ''          # the file of that menu
+$script:BlBaseline = $null   # the loaded baseline
+$script:BlState = $null      # what was last read from the tenant
+$script:BlTable = $null
+$script:BlLastApply = $null
+
+function Resolve-BlMenu([string]$Text) {
+    $wanted = ($Text -replace '[^A-Za-z]', '').ToLowerInvariant()
+    if (-not $wanted) { return $null }
+    foreach ($key in $script:BaselineMenus.Keys) {
+        if ($wanted -eq $key.ToLowerInvariant() -or $wanted -eq ($script:BaselineMenus[$key].Title -replace '[^A-Za-z]', '').ToLowerInvariant()) { return $key }
+    }
+    return $null
+}
+
+# Reads and checks a menu baseline. Throws with a message that names every problem found.
+function Import-MenuBaseline {
+    param([string]$Path, [string]$Menu)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The baseline file '$Path' does not exist." }
+    try { $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw "The baseline file is not valid JSON: $($_.Exception.Message)" }
+    $fileMenu = if ($json.PSObject.Properties['menu'] -and "$($json.menu)") { Resolve-BlMenu "$($json.menu)" } else { $Menu }
+    if (-not $fileMenu) { throw "The baseline file names an unknown menu '$($json.menu)'. Use one of: $($script:BaselineMenus.Keys -join ', ')." }
+    if ($Menu -and $fileMenu -ne $Menu) { throw "This is the baseline of the menu '$($script:BaselineMenus[$fileMenu].Title)', not of '$($script:BaselineMenus[$Menu].Title)'." }
+    $problems = @(); $settings = @(); $seen = @{}; $number = 0
+    foreach ($item in @($json.settings | Where-Object { $null -ne $_ })) {
+        $number++
+        $areaKey = @($script:BaselineAreas.Keys | Where-Object { $_ -eq "$($item.area)" })[0]
+        if (-not $areaKey) { $problems += "Setting $number`: unknown area '$($item.area)'."; continue }
+        $area = $script:BaselineAreas[$areaKey]
+        if ($area.Menu -ne $fileMenu) { $problems += "Setting $number`: the area '$areaKey' belongs to the baseline of '$($script:BaselineMenus[$area.Menu].Title)'."; continue }
+        $name = @($area.Settings.Keys | Where-Object { $_ -eq "$($item.name)" })[0]    # -eq is case-insensitive; take the exact spelling
+        if (-not $name) { $problems += "Setting $number`: '$($item.name)' is not a known setting in $areaKey (known: $(@($area.Settings.Keys) -join ', '))."; continue }
+        $value = $item.value
+        switch ($area.Settings[$name].Type) {
+            'Bool'  { if ($value -isnot [bool]) { $problems += "Setting $number ($name): the value must be true or false."; $value = $null } }
+            'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $problems += "Setting $number ($name): the value must be Standard or Strict."; $value = $null } }
+            'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $problems += "Setting $number ($name): the value must be a name (letters, digits, spaces, dots and dashes)."; $value = $null } }
+        }
+        if ($null -eq $value) { continue }
+        $key = "$areaKey|$name"
+        if ($seen.ContainsKey($key)) { $problems += "Setting $number ($name): listed more than once."; continue }
+        $seen[$key] = $true
+        $settings += [PSCustomObject]@{ Area = $areaKey; Name = $name; Value = $value; Reason = "$($item.reason)" }
+    }
+    if ($number -eq 0) { $problems += 'The file contains no settings.' }
+    if ($problems.Count) { throw "The baseline file has $($problems.Count) problem(s):`n - " + ($problems -join "`n - ") }
+    return [PSCustomObject]@{
+        Menu = $fileMenu; Name = $(if ($json.name) { "$($json.name)" } else { [IO.Path]::GetFileNameWithoutExtension($Path) })
+        Version = "$($json.version)"; Description = "$($json.description)"; Path = (Resolve-Path -LiteralPath $Path).Path; Settings = $settings
+    }
+}
+
+function Test-BlSession([string]$Session) { if ($Session -eq 'Exo') { return [bool]$script:ExoConnection }; return [bool]$script:Connection }
+function Get-BlSessions($Settings) { return @(@($Settings | ForEach-Object { $script:BaselineAreas[$_.Area].Session }) | Select-Object -Unique) }
+
+function Format-BlValue {
+    param($Value)
+    if ($Value -is [bool]) { if ($Value) { return 'On' } else { return 'Off' } }
+    if ($null -eq $Value -or "$Value" -eq '') { return '-' }
+    return "$Value"
+}
+
+# The options of an email policy page with their defaults; Safe Attachments for SharePoint, OneDrive and Teams is a
+# separate baseline setting, so the policy itself is created without it
+function Get-BlMdoOptions([string]$PageKey) {
+    $options = @{}
+    foreach ($option in $script:MdoPages[$PageKey].Options) { $options[$option.Id] = $option.Default }
+    if ($PageKey -eq 'SafeAttach') { $options.SpoTeams = $false }
+    return $options
+}
+
+# What an email policy of the baseline looks like at each level: used to recognise a Standard or Strict policy
+function Get-BlPolicySpecs {
+    param($Baseline)
+    $mdo = [bool]($script:ExoConnection -and $script:ExoConnection.Mdo)
+    foreach ($setting in @($Baseline.Settings | Where-Object { $_.Area -eq 'MdoPolicies' })) {
+        $pageKey = $script:BlPolicyPages[$setting.Name]
+        $page = $script:MdoPages[$pageKey]
+        $spec = @{ Setting = $setting.Name; Noun = @($page.Parts | Where-Object { $_.Id -eq 'Main' })[0].Noun; Name = $page.DefaultName }
+        foreach ($level in 'Standard', 'Strict') {
+            $params = @{}
+            foreach ($row in @(Get-MdoSettings $pageKey $level (Get-BlMdoOptions $pageKey) | Where-Object { $_.Part -eq 'Main' -and ($mdo -or -not $_.Mdo) })) { $params[$row.Param] = $row.Value }
+            $spec[$level] = $params
+        }
+        $spec
+    }
+}
+
+# The policy and rule pairs to create for an email policy of the baseline (same shape as on the policy pages)
+function Get-BlMdoParts {
+    param([string]$PageKey, [string]$Level)
+    $page = $script:MdoPages[$PageKey]
+    $options = Get-BlMdoOptions $PageKey
+    $settings = @(Get-MdoSettings $PageKey $Level $options)
+    foreach ($part in $page.Parts) {
+        if ($part.Kind -eq 'Tenant' -or ($part.OnlyIf -and -not $options[$part.OnlyIf])) { continue }
+        $params = @{}
+        foreach ($row in @($settings | Where-Object { $_.Part -eq $part.Id })) { $params[$row.Param] = $row.Value }
+        @{ Id = $part.Id; Label = $part.Label; Kind = 'PolicyRule'; Noun = $part.Noun; RulePolicyParam = $part.RulePolicyParam; Scope = $part.Scope
+           Name = $page.DefaultName + $(if ($part.NameSuffix) { $part.NameSuffix } else { '' }); Params = $params; Domains = [string[]]@($script:ExoConnection.Domains)
+           Enabled = $true; SetCmdlet = $null; GetCmdlet = $null; NeedsMdo = [bool]$part.NeedsMdo }
+    }
+}
+
+# ---------- reading ----------
+# One worker call per sign-in; every area runs in its own try/catch, so one area that cannot be read does not hide the others.
+$script:BlAreaTemplate = @'
+try {
+    $data = @{}
+#BODY#
+    [PSCustomObject]@{ Kind = 'BlArea'; Area = '#AREA#'; Json = (ConvertTo-Json -InputObject $data -Depth 6 -Compress); Error = '' }
+} catch { [PSCustomObject]@{ Kind = 'BlArea'; Area = '#AREA#'; Json = ''; Error = "$($_.Exception.Message)" } }
+'@
+$script:BlTestSameValue = @'
+function Test-SameValue($Wanted, $Actual) {
+    if ($Wanted -is [array]) { return ((@($Wanted | ForEach-Object { "$_".ToLower() } | Sort-Object) -join '|') -eq (@($Actual | ForEach-Object { "$_".ToLower() } | Sort-Object) -join '|')) }
+    return ("$Wanted" -eq "$Actual")
+}
+'@
+$script:BlXdrReaders = @{
+    PreviewFeatures = @'
+    $p = Get-XdrConfigurationPreviewFeatures -Force -ErrorAction Stop
+    $data = @{ XdrAndMdi = "$($p['XDR+MDI'])"; Mde = "$($p['MDE'])"; Mda = "$($p['MDA'])" }
+'@
+    AdvancedFeatures = @'
+    # always fresh: the module's cache is not per tenant
+    foreach ($getter in 'Get-XdrEndpointConfigurationAdvancedFeatures', 'Get-XdrEndpointConfigurationIntuneConnection', 'Get-XdrEndpointConfigurationLiveResponse',
+                        'Get-XdrEndpointConfigurationPotentiallyUnwantedApplications', 'Get-XdrEndpointConfigurationPreviewFeature',
+                        'Get-XdrEndpointConfigurationPurviewSharing', 'Get-XdrEndpointConfigurationAuthenticatedTelemetry') {
+        try { $null = & $getter -Force -ErrorAction Stop } catch { }
+    }
+    foreach ($feature in @(Get-XdrEndpointAdvancedFeatures -ErrorAction Stop)) { $data["$($feature.Name)"] = $feature.Value }
+'@
+    MdiFeatures = @'
+    $c = @(Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/aatp/api/defensor/defensorConfiguration' -ErrorAction Stop)[0]
+    foreach ($name in 'IsAutoWindowsAuditingEnabled', 'IsAutoActivationEnabled') { if ($c -and $c -isnot [string] -and $c.PSObject.Properties[$name]) { $data[$name] = $c.$name } }
+'@
+    MdiActionAccount = @'
+    $c = Get-XdrIdentityConfigurationRemediationActionAccount -Force -ErrorAction Stop
+    $data = @{ UseLocalSystem = $c.IsRemediationWithLocalSystemEnabled; Accounts = @($c.RemediationAccounts | Where-Object { $_ }).Count }
+'@
+    MdaSettings = @'
+    $s = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/' -ErrorAction Stop
+    $license = $null
+    try { $license = [bool](Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/MDATP/is_mdatp_license_enabled/' -ErrorAction Stop).isEnabled } catch { }
+    if ($s -and $s -isnot [string] -and $s.PSObject.Properties['fileMonitoringEnabled']) { $data = @{ FileMonitoring = $s.fileMonitoringEnabled; EnforceAppAccess = $s.appControlEnabled; MdeLicense = $license } }
+'@
+    MdoAutomation = @'
+    $c = Read-Air
+    if ($c) { foreach ($name in 'EmailSimilarityClustersAutoRemediationEnabled', 'UrlSimilarityClustersAutoRemediationEnabled', 'FileSimilarityClustersAutoRemediationEnabled') { if ($c.PSObject.Properties[$name]) { $data[$name] = $c.$name } } }
+'@
+}
+$script:BlExoReaders = @{
+    MdoPolicies = @'
+    foreach ($spec in @($Specs)) {
+        if (-not (Get-Command "Get-$($spec.Noun)Policy" -ErrorAction SilentlyContinue)) { $data[$spec.Setting] = 'NotAvailable'; continue }
+        $policy = @(& "Get-$($spec.Noun)Policy" -ErrorAction Stop | Where-Object { "$($_.Name)" -eq $spec.Name })[0]
+        if (-not $policy) { $data[$spec.Setting] = 'Missing'; continue }
+        $match = @{}
+        foreach ($level in 'Standard', 'Strict') {
+            $match[$level] = $true
+            foreach ($param in @($spec[$level].Keys)) { if ($policy.PSObject.Properties[$param] -and -not (Test-SameValue $spec[$level][$param] $policy.$param)) { $match[$level] = $false; break } }
+        }
+        $data[$spec.Setting] = if ($match.Standard -and $match.Strict) { 'Both' } elseif ($match.Standard) { 'Standard' } elseif ($match.Strict) { 'Strict' } else { 'Custom' }
+    }
+'@
+    MdoTenant = @'
+    if (Get-Command Get-AtpPolicyForO365 -ErrorAction SilentlyContinue) { $a = @(Get-AtpPolicyForO365 -ErrorAction Stop)[0]; if ($a -and $a.PSObject.Properties['EnableATPForSPOTeamsODB']) { $data.SafeAttachmentsForSpoTeamsOdb = [bool]$a.EnableATPForSPOTeamsODB } }
+    if (Get-Command Get-EmailTenantSettings -ErrorAction SilentlyContinue) { $t = @(Get-EmailTenantSettings -ErrorAction Stop)[0]; if ($t -and $t.PSObject.Properties['EnablePriorityAccountProtection']) { $data.PriorityAccountProtection = [bool]$t.EnablePriorityAccountProtection } }
+'@
+    MdoTeams = @'
+    if (Get-Command Get-TeamsProtectionPolicy -ErrorAction SilentlyContinue) {
+        $p = @(Get-TeamsProtectionPolicy -ErrorAction Stop)[0]
+        if ($p) { $data = @{ Policy = "$($p.Name)"; ZapEnabled = [bool]$p.ZapEnabled; MalwareQuarantineTag = "$($p.MalwareQuarantineTag)"; HighConfidencePhishQuarantineTag = "$($p.HighConfidencePhishQuarantineTag)" } }
+    }
+'@
+    MdoReported = @'
+    if (Get-Command Get-ReportSubmissionPolicy -ErrorAction SilentlyContinue) {
+        $p = @(Get-ReportSubmissionPolicy -ErrorAction Stop)[0]
+        if ($p) { $data = @{ Policy = $(if ("$($p.Name)") { "$($p.Name)" } else { 'DefaultReportSubmissionPolicy' }); TeamsReporting = [bool]$p.ReportChatMessageEnabled } }
+    }
+'@
+}
+
+# Turns what a reader returned into values (settable) and notes (why a setting cannot be compared or set)
+function Add-BlAreaState {
+    param([string]$Area, $Data, $State)
+    $def = $script:BaselineAreas[$Area]
+    $mdo = [bool]($script:ExoConnection -and $script:ExoConnection.Mdo)
+    $empty = (-not $Data) -or (-not @($Data.PSObject.Properties).Count)
+    foreach ($name in $def.Settings.Keys) {
+        $key = "$Area|$name"
+        $raw = if ($Data -and $Data.PSObject.Properties[$name]) { $Data.$name } else { $null }
+        $value = $raw; $note = ''
+        switch ($Area) {
+            'PreviewFeatures'  { $value = if ("$raw" -eq 'Enabled') { $true } elseif ("$raw" -eq 'Disabled') { $false } else { $null }; if ($null -eq $value) { $note = "Unknown state ($raw)" } }
+            'AdvancedFeatures' { if ($null -eq $raw) { $note = 'Not offered by this tenant' } elseif ($raw -isnot [bool]) { $note = "Cannot be set in this tenant ($raw)" } }
+            'MdaSettings'      { if ($empty) { $note = 'The portal did not return the Defender for Cloud Apps settings' } elseif ($name -eq 'EnforceAppAccess' -and $Data.MdeLicense -eq $false -and -not $raw) { $note = 'Needs Defender for Endpoint (not licensed, or not connected to Defender for Cloud Apps)' } }
+            'MdoTenant'        { if ($null -eq $raw -or ($name -eq 'SafeAttachmentsForSpoTeamsOdb' -and -not $mdo)) { $note = if ($name -eq 'PriorityAccountProtection') { 'Not available: needs Defender for Office 365 Plan 2' } else { 'Not available: needs Defender for Office 365' } } }
+            'MdoTeams'         { if ($empty) { $note = 'No Teams protection policy: needs Defender for Office 365 Plan 2' } elseif ($def.Settings[$name].Type -eq 'Text' -and -not "$raw") { $value = 'AdminOnlyAccessPolicy' } }    # not set = Microsoft uses AdminOnlyAccessPolicy
+            'MdoReported'      { if ($empty) { $note = 'No report submission policy yet: open Settings > Email & collaboration > User reported settings in the portal once' } }
+            'MdoPolicies'      { if ("$raw" -eq 'NotAvailable') { $note = 'Not available: needs Defender for Office 365' } elseif (-not "$raw") { $note = 'Not read' } }
+            'MdoAutomation'    { if ($empty) { $note = 'The portal did not return the automation settings' } }
+        }
+        if (-not $note -and $def.Settings[$name].Type -eq 'Bool' -and $value -isnot [bool]) { $note = if ($null -eq $value) { 'Not reported by this tenant' } else { "Cannot be set in this tenant ($value)" } }
+        if ($note) { $State.Notes[$key] = $note } else { $State.Values[$key] = $value }
+    }
+    if (-not $empty) {
+        switch ($Area) {
+            'MdoTeams'         { $State.Extra.TeamsPolicy = "$($Data.Policy)" }
+            'MdoReported'      { $State.Extra.ReportPolicy = "$($Data.Policy)" }
+            'MdiActionAccount' { $State.Extra.MdiAccounts = [int]$Data.Accounts }
+        }
+    }
+}
+
+# Reads every area of a baseline. Areas whose sign-in is missing get a note instead of a value.
+function Read-MenuBaselineState {
+    param($Baseline, [string]$Status = 'Reading the tenant settings of this baseline...')
+    $state = @{ ReadAt = Get-Date; Values = @{}; Notes = @{}; Extra = @{}; Warnings = @(); Tenants = [ordered]@{} }
+    $areas = @(@($Baseline.Settings | ForEach-Object { $_.Area }) | Select-Object -Unique)
+    foreach ($session in 'Xdr', 'Exo') {
+        $sessionAreas = @($areas | Where-Object { $script:BaselineAreas[$_].Session -eq $session })
+        if (-not $sessionAreas.Count) { continue }
+        if (-not (Test-BlSession $session)) {
+            foreach ($setting in @($Baseline.Settings | Where-Object { $sessionAreas -contains $_.Area })) { $state.Notes["$($setting.Area)|$($setting.Name)"] = "Not read: sign in on the $($script:BlSessionNames[$session]) page first" }
+            continue
+        }
+        $readers = if ($session -eq 'Exo') { $script:BlExoReaders } else { $script:BlXdrReaders }
+        $code = if ($session -eq 'Exo') { $script:BlTestSameValue + "`n" } elseif ($sessionAreas -contains 'MdoAutomation') { $script:MdoAirReadWorker + "`n" } else { '' }
+        foreach ($area in $sessionAreas) { $code += $script:BlAreaTemplate.Replace('#AREA#', $area).Replace('#BODY#', $readers[$area]) + "`n" }
+        if ($session -eq 'Exo') {
+            $specs = @(Get-BlPolicySpecs $Baseline)
+            $result = Invoke-ExoAction -Status $Status -Params '$Specs' -Arguments @(, [object[]]$specs) -Body $code
+            $state.Tenants['Exchange Online'] = $script:ExoConnection.TenantId
+        } else {
+            $result = Invoke-PortalAction -Status $Status -Body $code
+            $state.Tenants['Defender portal'] = $script:Connection.TenantId
+        }
+        foreach ($area in $sessionAreas) {
+            $item = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'BlArea' -and $_.Area -eq $area })[-1]
+            if (-not $item -or $item.Error) {
+                $message = if ($item) { "$($item.Error)" } elseif (@($result.Errors).Count) { "$(@($result.Errors)[0])" } else { 'no answer' }
+                foreach ($setting in @($Baseline.Settings | Where-Object { $_.Area -eq $area })) { $state.Notes["$($setting.Area)|$($setting.Name)"] = "Could not be read: $message" }
+                $state.Warnings += "$($script:BaselineAreas[$area].Label): $message"
+                continue
+            }
+            Add-BlAreaState $area $(if ($item.Json) { ConvertFrom-Json -InputObject $item.Json } else { $null }) $state
+        }
+    }
+    return $state
+}
+
+# ---------- compare ----------
+# State: Match, Differs (can be applied), Manual (differs, but the tool does not change it), Unavailable, NotRead
+function Compare-MenuBaseline {
+    param($Baseline, $State)
+    foreach ($setting in $Baseline.Settings) {
+        $key = "$($setting.Area)|$($setting.Name)"
+        $type = $script:BaselineAreas[$setting.Area].Settings[$setting.Name].Type
+        $row = [ordered]@{ Key = $key; Area = $setting.Area; Name = $setting.Name; Baseline = $setting.Value; Current = $null; Reason = $setting.Reason; State = ''; Status = ''; CanApply = $false }
+        if (-not $State) { $row.State = 'NotRead'; $row.Status = 'Not read yet' }
+        elseif ($State.Notes.ContainsKey($key)) { $row.State = 'Unavailable'; $row.Status = $State.Notes[$key] }
+        elseif (-not $State.Values.ContainsKey($key)) { $row.State = 'Unavailable'; $row.Status = 'Not read' }
+        else {
+            $current = $State.Values[$key]; $row.Current = $current
+            if ($type -eq 'Level') {
+                $policyName = $script:MdoPages[$script:BlPolicyPages[$setting.Name]].DefaultName
+                if ($current -eq 'Missing') { $row.State = 'Differs'; $row.Status = "Missing: '$policyName' is created"; $row.CanApply = $true }
+                elseif ($current -eq 'Both' -or $current -eq $setting.Value) { $row.Current = $setting.Value; $row.State = 'Match'; $row.Status = 'Matches the baseline' }
+                elseif ($current -eq 'Custom') { $row.State = 'Manual'; $row.Status = "'$policyName' exists with other values: change it in the portal" }
+                else { $row.State = 'Manual'; $row.Status = "'$policyName' exists with the $current values: change it in the portal" }
+            }
+            elseif ("$current" -eq "$($setting.Value)") { $row.State = 'Match'; $row.Status = 'Matches the baseline' }
+            else { $row.State = 'Differs'; $row.Status = 'Differs from the baseline'; $row.CanApply = $true }
+        }
+        [PSCustomObject]$row
+    }
+}
+
+# ---------- applying ----------
+# Each writer gets $Changes (setting name -> baseline value) and $Extra, and returns a 'BlSet' item with its errors.
+# The requests are the ones the menu's own pages send.
+$script:BlWriters = @{
+    PreviewFeatures = @'
+$map = @{ XdrAndMdi = 'EnableXdrAndMdi'; Mde = 'EnableMde'; Mda = 'EnableMda' }
+$p = @{}; foreach ($key in @($Changes.Keys)) { $p[$map[$key]] = [bool]$Changes[$key] }
+$e = @()
+$null = Set-XdrConfigurationPreviewFeatures @p -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+    AdvancedFeatures = @'
+$p = @{}; foreach ($key in @($Changes.Keys)) { $p[$key] = [bool]$Changes[$key] }
+$e = @()
+try { $null = Set-XdrEndpointAdvancedFeatures @p -Confirm:$false -ErrorAction Continue -ErrorVariable +e } catch { $e += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+    MdiFeatures = @'
+# one POST per switch, with only that field, as the portal does
+$errors = @()
+foreach ($key in @($Changes.Keys)) {
+    try { [void](Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/aatp/api/defensor/defensorConfiguration' -Method POST -Body (ConvertTo-Json -InputObject @{ $key = [bool]$Changes[$key] } -Compress) -ContentType 'application/json' -ErrorAction Stop) }
+    catch { $errors += "$($_.Exception.Message)"; break }
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    MdiActionAccount = @'
+$e = @()
+$null = Set-XdrIdentityConfigurationRemediationActionAccount -UseLocalSystem ([bool]$Changes['UseLocalSystem']) -Confirm:$false -ErrorAction Continue -ErrorVariable +e
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($e | ForEach-Object { "$_" }) }
+'@
+    MdaSettings = @'
+$errors = @()
+if ($Changes.ContainsKey('FileMonitoring')) {
+    # the portal sends this setting as a multipart form with one field
+    $boundary = '----DefenderConfigurator' + [guid]::NewGuid().ToString('N')
+    $body = "--$boundary`r`nContent-Disposition: form-data; name=`"fileMonitoringEnabled`"`r`n`r`n$(ConvertTo-FormBool $Changes['FileMonitoring'])`r`n--$boundary--`r`n"
+    try {
+        $answer = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/file_monitoring/' -Method POST -Body $body -ContentType "multipart/form-data; boundary=$boundary" -ErrorAction Stop
+        if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['status'] -and "$($answer.status)" -ne 'success') { $errors += "File monitoring: the portal answered $($answer | ConvertTo-Json -Compress)" }
+    } catch { $errors += "File monitoring: $($_.Exception.Message)" }
+}
+if ($Changes.ContainsKey('EnforceAppAccess')) {
+    # the fields of the Defender for Endpoint page as the portal sends them, with the current values; only appControlEnabled changes
+    try {
+        $s = Read-MdaSettings
+        $fields = [ordered]@{ blockAppsURL = "$($s.blockAppsURL)"; customWarnURL = "$($s.customWarnURL)" }
+        if ($null -ne $s.mdatpGlobalSeverityLevel) { $fields.mdatpGlobalSeverityLevel = "$($s.mdatpGlobalSeverityLevel)" }
+        $fields.generatingAlertsForUnsanctionedApps = ConvertTo-FormBool $s.generatingAlertsForUnsanctionedApps
+        $fields.appControlEnabled = ConvertTo-FormBool $Changes['EnforceAppAccess']
+        if (-not $Changes['EnforceAppAccess']) { $fields.deleteConfiguredDomains = 'true' }    # the portal adds this when enforcement is turned off
+        [void](Send-MdaSettingsForm $fields)
+    } catch { $errors += "Enforce app access: $($_.Exception.Message)" }
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    MdoAutomation = @'
+# read fresh in the same call (with its current _etag), change only these switches and, like the portal, record the
+# signed-in account as the automation approver
+$errors = @()
+try {
+    $config = Read-Air
+    if (-not $config) { throw 'The portal returned no automation settings.' }
+    foreach ($key in @($Changes.Keys)) { $config.$key = [bool]$Changes[$key] }
+    $config.AutomationApproverUpn = $Extra.User
+    $answer = Invoke-XdrRestMethod -Uri "https://security.microsoft.com/apiproxy/di/Save/AirConfiguration?tenantid=$ExpectedTenant" -Method POST -Body (ConvertTo-Json -InputObject $config -Depth 5 -Compress) -ContentType 'application/json' -ErrorAction Stop
+    if ($answer -and $answer -isnot [string] -and $answer.PSObject.Properties['ResultCode'] -and "$($answer.ResultCode)" -and [int]$answer.ResultCode -ne 200) { $errors += "Result code $($answer.ResultCode): $($answer.ErrorData.ErrorMessage)" }
+    elseif ($answer -and $answer -isnot [string] -and $answer.ErrorData -and "$($answer.ErrorData.ErrorMessage)") { $errors += "$($answer.ErrorData.ErrorMessage)" }
+} catch { $errors += "$($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    MdoTenant = @'
+$errors = @()
+if ($Changes.ContainsKey('SafeAttachmentsForSpoTeamsOdb')) { try { Set-AtpPolicyForO365 -EnableATPForSPOTeamsODB:([bool]$Changes['SafeAttachmentsForSpoTeamsOdb']) -ErrorAction Stop } catch { $errors += "Set-AtpPolicyForO365: $($_.Exception.Message)" } }
+if ($Changes.ContainsKey('PriorityAccountProtection')) { try { Set-EmailTenantSettings -EnablePriorityAccountProtection:([bool]$Changes['PriorityAccountProtection']) -ErrorAction Stop } catch { $errors += "Set-EmailTenantSettings: $($_.Exception.Message)" } }
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    MdoTeams = @'
+$errors = @()
+$p = @{ Identity = $Extra.TeamsPolicy; ErrorAction = 'Stop' }
+foreach ($key in @($Changes.Keys)) { $p[$key] = if ($key -eq 'ZapEnabled') { [bool]$Changes[$key] } else { "$($Changes[$key])" } }
+try { Set-TeamsProtectionPolicy @p } catch { $errors += "Set-TeamsProtectionPolicy: $($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+    MdoReported = @'
+$errors = @()
+try { Set-ReportSubmissionPolicy -Identity $Extra.ReportPolicy -ReportChatMessageEnabled:([bool]$Changes['TeamsReporting']) -ErrorAction Stop } catch { $errors += "Set-ReportSubmissionPolicy: $($_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
+}
+
+# Creates the missing email policies of the baseline, one policy page at a time (the policy pages' own create script)
+function Invoke-BlMdoPolicies {
+    param([hashtable]$Changes)
+    $problems = @()
+    foreach ($name in @($Changes.Keys)) {
+        $pageKey = $script:BlPolicyPages[$name]; $title = $script:MdoPages[$pageKey].Title
+        $parts = @(Get-BlMdoParts $pageKey $Changes[$name])
+        $result = Invoke-ExoAction -Status "Creating the $($title.ToLower()) policy..." -Params '$Parts' -Arguments @(, [object[]]$parts) -Body $script:MdoCreateBody
+        $exists = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'MdoExists' })[0]
+        if ($exists) { $problems += "$title`: nothing was created, because the tenant already has $(@($exists.Items) -join ', ')."; continue }
+        $outcomes = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'MdoResult' })
+        if (-not $outcomes.Count) { $problems += "$title`: creating the policy failed. $(@($result.Errors | Select-Object -First 2) -join ' ')"; continue }
+        foreach ($outcome in $outcomes) {
+            if ("$($outcome.Status)" -notin 'Created', 'Set') { $problems += "$($outcome.Label): $($outcome.Status). $($outcome.Message)" }
+            if (@($outcome.Differences).Count) { $problems += "$($outcome.Label): read back with a different value: $(@($outcome.Differences) -join '; ')" }
+        }
+    }
+    return $problems
+}
+
+# Applies the changes of one area; returns the problems reported
+function Set-BlArea {
+    param([string]$Area, [hashtable]$Changes, $State)
+    if ($Area -eq 'MdoPolicies') { return @(Invoke-BlMdoPolicies $Changes) }
+    $def = $script:BaselineAreas[$Area]
+    $extra = @{ User = "$(if ($script:Connection) { $script:Connection.UserName })"; TeamsPolicy = "$($State.Extra.TeamsPolicy)"; ReportPolicy = "$($State.Extra.ReportPolicy)" }
+    $body = switch ($Area) { 'MdaSettings' { $script:MdaFormHelper + "`n" + $script:BlWriters[$Area] } 'MdoAutomation' { $script:MdoAirReadWorker + "`n" + $script:BlWriters[$Area] } default { $script:BlWriters[$Area] } }
+    $status = "Applying the baseline: $($def.Label.ToLower())..."
+    $result = if ($def.Session -eq 'Exo') { Invoke-ExoAction -Status $status -Params '$Changes, $Extra' -Arguments @($Changes, $extra) -Body $body }
+              else { Invoke-PortalAction -Status $status -Params '$Changes, $Extra' -Arguments @($Changes, $extra) -Body $body }
+    $item = @($result.Output | Where-Object { $_ -and $_.PSObject.Properties['Kind'] -and $_.Kind -eq 'BlSet' })[-1]
+    $problems = @(if ($item) { @($item.Errors) } else { 'No answer from the worker.' }) + @($result.Errors)
+    return @($problems | Where-Object { $_ } | Select-Object -Unique)
+}
+
+# Settings of the Defender portal and Exchange sessions together only go to one tenant
+function Assert-BlSameTenant {
+    param($Settings)
+    $sessions = Get-BlSessions $Settings
+    if ($sessions -contains 'Xdr' -and $sessions -contains 'Exo' -and $script:Connection -and $script:ExoConnection -and "$($script:Connection.TenantId)" -ne "$($script:ExoConnection.TenantId)") {
+        throw "The Defender portal session (tenant $($script:Connection.TenantId)) and the Exchange session (tenant $($script:ExoConnection.TenantId)) belong to different tenants. Sign in to the same customer on both pages first."
+    }
+}
+
+# What the confirmation must point out for the chosen settings
+function Get-BlApplyNotes {
+    param($Settings)
+    $notes = @()
+    foreach ($setting in $Settings) {
+        switch ("$($setting.Area)|$($setting.Name)") {
+            'MdiFeatures|IsAutoActivationEnabled' { if ($setting.Value) { $notes += 'Automatic sensor activation: every eligible server onboarded to Defender for Endpoint is activated with the Defender for Identity sensor v3.x, starting within about an hour.' } }
+            'MdiActionAccount|UseLocalSystem'     { if (-not $setting.Value) { $notes += 'Dedicated action account: register the account (preferably a gMSA) under Settings > Identities > Manage action accounts, or response actions fail.' } }
+            'MdaSettings|EnforceAppAccess'        { if ($setting.Value) { $notes += 'Enforce app access: apps marked Unsanctioned are blocked on devices onboarded to Defender for Endpoint. Check which apps are marked Unsanctioned first.' } else { $notes += 'Enforce app access off: the portal also removes the blocked app domains it gave to Defender for Endpoint.' } }
+        }
+    }
+    if (@($Settings | Where-Object { $_.Area -eq 'MdoPolicies' }).Count) { $notes += "New email policies apply to all accepted domains ($(@($script:ExoConnection.Domains) -join ', ')) and are turned on immediately." }
+    if (@($Settings | Where-Object { $_.Area -eq 'MdoAutomation' }).Count) { $notes += "MDO automation: like the portal, $($script:Connection.UserName) is recorded as the automation approver." }
+    return $notes
+}
+
+# ---------- page ----------
+function Update-BlSessionText {
+    if (-not $txtBlSessions) { return }
+    if (-not $script:BlBaseline) { $txtBlSessions.Text = ''; return }
+    $sessions = Get-BlSessions $script:BlBaseline.Settings
+    $parts = @(); $allConnected = $true
+    foreach ($session in 'Xdr', 'Exo') {
+        if ($sessions -notcontains $session) { continue }
+        $connection = if ($session -eq 'Exo') { $script:ExoConnection } else { $script:Connection }
+        if (-not $connection) { $allConnected = $false }
+        $parts += "$($script:BlSessionNames[$session]): $(if ($connection) { "connected (tenant $($connection.TenantId))" } else { 'not connected' })"
+    }
+    $text = "Needs $($parts -join '   |   ')"
+    $mismatch = $sessions -contains 'Xdr' -and $sessions -contains 'Exo' -and $script:Connection -and $script:ExoConnection -and "$($script:Connection.TenantId)" -ne "$($script:ExoConnection.TenantId)"
+    if ($mismatch) { $text += "`nWARNING: the two sessions belong to different tenants." }
+    $txtBlSessions.Text = $text
+    $txtBlSessions.Foreground = if ($mismatch) { '#B10E1C' } elseif ($allConnected) { '#0E700E' } else { '#8A5A00' }
+}
+
+function Show-BlComparison {
+    param([hashtable]$Results = @{})
+    $baseline = $script:BlBaseline
+    foreach ($button in $btnBlSelectDiff, $btnBlSelectNone, $btnBlApply, $btnBlReport) { $button.IsEnabled = $false }
+    if (-not $baseline) { $dgBl.ItemsSource = $null; $script:BlTable = $null; $txtBlSummary.Text = ''; $btnBlRead.IsEnabled = $false; return }
+    $btnBlRead.IsEnabled = $true
+    $rows = @(Compare-MenuBaseline $baseline $script:BlState)
+    $table = New-Object System.Data.DataTable
+    foreach ($column in 'Area', 'Setting', 'Baseline', 'Current', 'Status', 'State', 'Reason', 'Key') { [void]$table.Columns.Add($column, [string]) }
+    [void]$table.Columns.Add('Selected', [bool]); [void]$table.Columns.Add('CanApply', [bool])
+    foreach ($row in $rows) {
+        $state = $row.State; $status = $row.Status
+        if ($Results.ContainsKey($row.Key)) { if ($row.State -eq 'Match') { $state = 'Applied'; $status = 'Applied' } else { $state = 'Failed'; $status = "Not applied: $($row.Status)" } }
+        $area = $script:BaselineAreas[$row.Area]
+        $new = $table.NewRow()
+        $new.Area = $area.Label; $new.Setting = $area.Settings[$row.Name].Label
+        $new.Baseline = Format-BlValue $row.Baseline; $new.Current = Format-BlValue $row.Current
+        $new.Status = $status; $new.State = $state; $new.Reason = $row.Reason; $new.Key = $row.Key
+        $new.CanApply = [bool]$row.CanApply; $new.Selected = $false
+        $table.Rows.Add($new)
+    }
+    $script:BlTable = $table
+    $dgBl.ItemsSource = $table.DefaultView
+    if (-not $script:BlState) { $txtBlSummary.Text = "$($rows.Count) setting(s) in this baseline. Read the tenant to compare them."; return }
+    $count = @{}; foreach ($name in 'Match', 'Differs', 'Manual', 'Unavailable') { $count[$name] = @($rows | Where-Object { $_.State -eq $name }).Count }
+    $summary = "$($count.Match) of $($rows.Count) settings match the baseline '$($baseline.Name)', $($count.Differs) differ"
+    if ($count.Manual) { $summary += ", $($count.Manual) need a change in the portal" }
+    if ($count.Unavailable) { $summary += ", $($count.Unavailable) cannot be compared or set" }
+    $summary += ".  Read at $($script:BlState.ReadAt.ToString('HH:mm:ss'))"
+    if ($script:BlState.Tenants.Count) { $summary += " from " + (@($script:BlState.Tenants.Keys | ForEach-Object { "$_ (tenant $($script:BlState.Tenants[$_]))" }) -join ' and ') }
+    $summary += '.'
+    if (@($script:BlState.Warnings).Count) { $summary += "`nSome information could not be read: $(@($script:BlState.Warnings) -join '; ')" }
+    $txtBlSummary.Text = $summary
+    $btnBlSelectDiff.IsEnabled = ($count.Differs -gt 0); $btnBlSelectNone.IsEnabled = ($count.Differs -gt 0); $btnBlApply.IsEnabled = ($count.Differs -gt 0)
+    $btnBlReport.IsEnabled = $true
+}
+
+# Forgets what was read (another tenant, signed out); the loaded baseline stays
+function Clear-BaselinesPage {
+    $script:BlState = $null; $script:BlLastApply = $null
+    if (-not $dgBl) { return }
+    Show-BlComparison
+    Update-BlSessionText
+    $txtBlApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
+}
+
+function Set-BlMenu {
+    param([string]$Menu, [string]$Path)
+    if (-not $Path) { $Path = if ($script:BlFiles.ContainsKey($Menu)) { $script:BlFiles[$Menu] } else { Join-Path $script:BaselineFolder $script:BaselineMenus[$Menu].File } }
+    $script:BlMenu = $Menu; $script:BlPath = $Path
+    $script:BlBaseline = $null; $script:BlState = $null; $script:BlLastApply = $null
+    try {
+        $script:BlBaseline = Import-MenuBaseline $Path $Menu
+        $script:BlPath = $script:BlBaseline.Path
+        $script:BlFiles[$Menu] = $script:BlBaseline.Path
+        $version = if ($script:BlBaseline.Version) { " (version $($script:BlBaseline.Version))" } else { '' }
+        $txtBlFile.Foreground = '#111827'
+        $txtBlFile.Text = "$($script:BlBaseline.Name)$version  -  $(@($script:BlBaseline.Settings).Count) setting(s).  $($script:BlBaseline.Description)`nFile: $($script:BlBaseline.Path)"
+    }
+    catch {
+        $txtBlFile.Foreground = '#B10E1C'
+        $txtBlFile.Text = "$($_.Exception.Message)`nFile: $Path"
+    }
+    $txtBlApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
+    Show-BlComparison
+    Update-BlSessionText
+}
+
+function Invoke-MenuBaselineApply {
+    $baseline = $script:BlBaseline
+    if (-not $baseline -or -not $script:BlState -or -not $script:BlTable) { throw 'Read the tenant first.' }
+    $dgBl.CommitEdit() | Out-Null
+    $selected = @($script:BlTable.Rows | Where-Object { $_.Selected -and $_.CanApply } | ForEach-Object { "$($_.Key)" })
+    if (-not $selected.Count) { throw 'Tick at least one setting that differs from the baseline.' }
+    # the values come from the baseline, never from the grid
+    $wanted = @($baseline.Settings | Where-Object { $selected -contains "$($_.Area)|$($_.Name)" })
+    Assert-BlSameTenant $wanted
+    if (@($wanted | Where-Object { $_.Area -eq 'MdoAutomation' }).Count -and -not "$($script:Connection.UserName)") { throw 'The name of the signed-in account is not known, and the portal records it as the MDO automation approver. Sign in again on the Defender Sign-in page.' }
+    if (@($wanted | Where-Object { $_.Area -eq 'MdoPolicies' }).Count -and -not @($script:ExoConnection.Domains).Count) { throw 'No accepted domains were found in the Exchange session, so the email policies would apply to nobody. Sign in to Exchange again.' }
+
+    $label = { param($s) "$($script:BaselineAreas[$s.Area].Label): $($script:BaselineAreas[$s.Area].Settings[$s.Name].Label)" }
+    $lines = @($wanted | Select-Object -First 14 | ForEach-Object { " - $(& $label $_): $(Format-BlValue $script:BlState.Values["$($_.Area)|$($_.Name)"]) -> $(Format-BlValue $_.Value)" })
+    if ($wanted.Count -gt 14) { $lines += " - ... and $($wanted.Count - 14) more" }
+    $tenants = @((Get-BlSessions $wanted) | ForEach-Object { $c = if ($_ -eq 'Exo') { $script:ExoConnection } else { $script:Connection }; "$($script:BlSessionNames[$_] -replace ' Sign-in', ''): tenant $($c.TenantId) as $($c.UserName)" })
+    $notes = @(Get-BlApplyNotes $wanted)
+    $question = "Apply $($wanted.Count) setting(s) of the baseline '$($baseline.Name)'?`n`n$($tenants -join "`n")`n`n$($lines -join "`n")" +
+        $(if ($notes.Count) { "`n`nPlease note:`n - " + ($notes -join "`n - ") } else { '' }) + "`n`nThe changes take effect immediately for the whole tenant."
+    if ((Show-Message $question 'Apply Baseline' 'Warning' 'YesNo') -ne 'Yes') { return }
+
+    # read again right before writing: the tenant may have changed meanwhile
+    $script:BlState = Read-MenuBaselineState $baseline 'Checking the tenant before the change...'
+    $before = [ordered]@{}; $changes = [ordered]@{}
+    foreach ($row in @(Compare-MenuBaseline $baseline $script:BlState)) {
+        if ($selected -notcontains $row.Key -or -not $row.CanApply) { continue }
+        $before[$row.Key] = $row.Current
+        if (-not $changes.Contains($row.Area)) { $changes[$row.Area] = @{} }
+        $changes[$row.Area][$row.Name] = $row.Baseline
+    }
+    if (-not $before.Count) { Show-BlComparison; Show-Message 'The selected settings already match the baseline, or can no longer be set; nothing was changed.' 'Apply Baseline' | Out-Null; return }
+
+    $problems = @()
+    foreach ($area in @($changes.Keys)) {
+        try { $problems += @(Set-BlArea $area $changes[$area] $script:BlState | ForEach-Object { "$($script:BaselineAreas[$area].Label): $_" }) }
+        catch { $problems += "$($script:BaselineAreas[$area].Label): $($_.Exception.Message)" }
+    }
+    $script:BlState = Read-MenuBaselineState $baseline 'Reading the tenant again to verify the change...'
+    $after = @{}; foreach ($row in @(Compare-MenuBaseline $baseline $script:BlState)) { $after[$row.Key] = $row }
+    $applied = @(foreach ($key in $before.Keys) {
+        $area, $name = $key -split '\|', 2
+        [PSCustomObject]@{ Area = $area; Name = $name; Before = $before[$key]; Wanted = $after[$key].Baseline; After = $after[$key].Current; Succeeded = ($after[$key].State -eq 'Match') }
+    })
+    $script:BlLastApply = [PSCustomObject]@{ At = Get-Date; Changes = $applied; Errors = @($problems | Select-Object -Unique) }
+    $results = @{}; foreach ($change in $applied) { $results["$($change.Area)|$($change.Name)"] = $change.Succeeded }
+    Show-BlComparison -Results $results
+
+    $ok = @($applied | Where-Object { $_.Succeeded }).Count; $failed = $applied.Count - $ok
+    $txtBlApplyInfo.Text = "$ok setting(s) applied" + $(if ($failed) { ", $failed not applied" } else { '' }) + ". Save the report for the customer file."
+    $txtStatus.Text = "Baseline '$($baseline.Name)': $ok setting(s) applied."
+    if ($failed -or $problems.Count) {
+        $text = "$ok setting(s) were applied, $failed were not.`n`nThe grid shows which ones still differ."
+        if ($problems.Count) { $text += "`n`nMessages:`n - " + ((@($problems | Select-Object -Unique -First 6)) -join "`n - ") }
+        Show-Message $text 'Apply Baseline' 'Warning' | Out-Null
+    } else { Show-Message "All $ok setting(s) were applied and verified." 'Apply Baseline' | Out-Null }
+}
+
+function New-BlReportHtml {
+    param($Baseline, $State, $LastApply)
+    $h = { param($t) [System.Net.WebUtility]::HtmlEncode("$t") }
+    $pill = { param($kind, $text) "<span class=`"pill $kind`">$(& $h $text)</span>" }
+    $name = { param($area, $setting) "$($script:BaselineAreas[$area].Settings[$setting].Label)" }
+    $rows = @(Compare-MenuBaseline $Baseline $State)
+    $body = New-Object System.Text.StringBuilder
+    [void]$body.Append('<section class="card"><h2>Summary</h2><table class="meta"><tbody>')
+    $facts = [ordered]@{ 'Menu' = $script:BaselineMenus[$Baseline.Menu].Title; 'Baseline' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; 'Baseline file' = $Baseline.Path }
+    foreach ($key in $State.Tenants.Keys) { $facts["Tenant ($key)"] = $State.Tenants[$key] }
+    $facts['Read at'] = $State.ReadAt.ToString('yyyy-MM-dd HH:mm')
+    $facts['Settings in the baseline'] = $rows.Count
+    $facts['Match the baseline'] = @($rows | Where-Object { $_.State -eq 'Match' }).Count
+    $facts['Differ from the baseline'] = @($rows | Where-Object { $_.State -eq 'Differs' }).Count
+    $facts['Need a change in the portal'] = @($rows | Where-Object { $_.State -eq 'Manual' }).Count
+    $facts['Cannot be compared or set'] = @($rows | Where-Object { $_.State -eq 'Unavailable' }).Count
+    foreach ($key in $facts.Keys) { [void]$body.Append("<tr><td>$(& $h $key)</td><td>$(& $h $facts[$key])</td></tr>") }
+    [void]$body.Append('</tbody></table></section>')
+    if ($LastApply) {
+        [void]$body.Append("<section class=`"card`"><h2>Changes made</h2><p class=`"sub`">Applied on $(& $h $LastApply.At.ToString('yyyy-MM-dd HH:mm'))</p><table><thead><tr><th>Area</th><th>Setting</th><th>Before</th><th>After</th><th>Result</th></tr></thead><tbody>")
+        foreach ($change in $LastApply.Changes) {
+            [void]$body.Append("<tr><td>$(& $h $script:BaselineAreas[$change.Area].Label)</td><td>$(& $h (& $name $change.Area $change.Name))</td><td>$(& $h (Format-BlValue $change.Before))</td><td>$(& $h (Format-BlValue $change.After))</td><td>$(if ($change.Succeeded) { & $pill 'good' 'Applied' } else { & $pill 'bad' 'Not applied' })</td></tr>")
+        }
+        [void]$body.Append('</tbody></table>')
+        if (@($LastApply.Errors).Count) { [void]$body.Append('<p class="error">Messages:<br>' + ((@($LastApply.Errors) | ForEach-Object { & $h $_ }) -join '<br>') + '</p>') }
+        [void]$body.Append('</section>')
+    }
+    [void]$body.Append('<section class="card"><h2>Baseline compared with the tenant</h2><table><thead><tr><th>Area</th><th>Setting</th><th>Baseline</th><th>Tenant</th><th>Status</th><th style="width:34%">Reason</th></tr></thead><tbody>')
+    foreach ($row in $rows) {
+        $status = switch ($row.State) { 'Match' { & $pill 'good' 'Matches' } 'Differs' { & $pill 'bad' 'Differs' } default { & $pill 'warn' $row.Status } }
+        [void]$body.Append("<tr><td>$(& $h $script:BaselineAreas[$row.Area].Label)</td><td>$(& $h (& $name $row.Area $row.Name))</td><td>$(& $h (Format-BlValue $row.Baseline))</td><td>$(& $h (Format-BlValue $row.Current))</td><td>$status</td><td class=`"desc`">$(& $h $row.Reason)</td></tr>")
+    }
+    [void]$body.Append('</tbody></table></section>')
+    $title = "$($script:BaselineMenus[$Baseline.Menu].Title) baseline report"
+    return @"
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$(& $h $title)</title>
+<style>
+  body { margin:0; font-family:"Segoe UI",Arial,sans-serif; font-size:14px; line-height:1.45; color:#111827; background:#F3F4F6; }
+  header { background:#1B2A41; color:#fff; padding:28px 40px; } header h1 { margin:0 0 6px; font-size:26px; font-weight:600; } header p { margin:0; color:#C9D4E3; }
+  main { max-width:1180px; margin:0 auto; padding:24px 40px 60px; }
+  .card { background:#fff; border:1px solid #E1E4EA; border-bottom-width:2px; border-radius:8px; padding:20px 24px; margin-bottom:22px; }
+  h2 { margin:0 0 10px; font-size:19px; font-weight:600; } .sub { color:#5B6472; margin:0 0 10px; }
+  table { width:100%; border-collapse:collapse; } th { text-align:left; background:#EEF2F7; padding:7px 10px; font-size:12.5px; }
+  td { padding:7px 10px; border-bottom:1px solid #EEF0F3; vertical-align:top; overflow-wrap:anywhere; } tr:last-child td { border-bottom:none; }
+  table.meta { width:auto; } table.meta td { border:none; padding:2px 18px 2px 0; } table.meta td:first-child { color:#5B6472; white-space:nowrap; }
+  td.desc { color:#5B6472; font-size:12.5px; }
+  .pill { display:inline-block; padding:1px 10px; border-radius:10px; font-size:12px; }
+  .pill.good { background:#DFF6DD; color:#0E700E; } .pill.bad { background:#FDE7E9; color:#B10E1C; } .pill.warn { background:#FFF4CE; color:#8A5A00; }
+  .error { background:#FDE7E9; color:#B10E1C; padding:10px 12px; border-radius:6px; margin:12px 0 0; }
+  footer { color:#5B6472; font-size:12px; text-align:center; padding:0 0 30px; }
+  @media print { body { background:#fff; font-size:11px; } header { background:#fff; color:#000; padding:0 0 12px; border-bottom:2px solid #000; } header p { color:#333; } main { padding:12px 0; max-width:none; } .card { border:none; padding:0; } tr { page-break-inside:avoid; } }
+</style></head>
+<body>
+<header><h1>$(& $h $title)</h1><p>Created $(Get-Date -Format 'yyyy-MM-dd HH:mm')</p></header>
+<main>
+$($body.ToString())
+</main>
+<footer>Created with Defender Configurator v$ScriptVersion. The settings show the configuration at the moment they were read.</footer>
+</body></html>
+"@
+}
+
+# ---------- events ----------
+foreach ($blMenuKey in $script:BaselineMenus.Keys) {
+    $entry = New-Object System.Windows.Controls.ComboBoxItem
+    $entry.Content = $script:BaselineMenus[$blMenuKey].Title; $entry.Tag = $blMenuKey
+    [void]$cmbBlMenu.Items.Add($entry)
+}
+$cmbBlMenu.Add_SelectionChanged({ if ($cmbBlMenu.SelectedItem) { Set-BlMenu "$($cmbBlMenu.SelectedItem.Tag)" } })
+$btnMenuBaselines.Add_Click({ Update-BlSessionText })
+
+$btnBlBrowse.Add_Click({
+    try {
+        if (-not $script:BlMenu) { return }
+        $dialog = New-Object Microsoft.Win32.OpenFileDialog
+        $dialog.Filter = 'Baseline files (*.json)|*.json|All files (*.*)|*.*'
+        $folder = if ($script:BlPath) { Split-Path -Parent $script:BlPath } else { $script:BaselineFolder }
+        if (Test-Path -LiteralPath $folder) { $dialog.InitialDirectory = $folder }
+        if (-not $dialog.ShowDialog($Form)) { return }
+        [void](Import-MenuBaseline $dialog.FileName $script:BlMenu)    # check first, so a wrong file does not replace the loaded one
+        Set-BlMenu $script:BlMenu $dialog.FileName
+        $txtStatus.Text = "Baseline '$($script:BlBaseline.Name)' loaded."
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+})
+$btnBlReload.Add_Click({ if ($script:BlMenu) { Set-BlMenu $script:BlMenu $script:BlPath; if ($script:BlBaseline) { $txtStatus.Text = "Baseline '$($script:BlBaseline.Name)' reloaded." } } })
+$btnBlEdit.Add_Click({
+    try {
+        if (-not $script:BlPath -or -not (Test-Path -LiteralPath $script:BlPath)) { throw "The baseline file '$($script:BlPath)' does not exist." }
+        Start-Process -FilePath 'notepad.exe' -ArgumentList "`"$($script:BlPath)`""
+        $txtStatus.Text = 'After saving the file, click Reload.'
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+})
+$btnBlFolder.Add_Click({
+    try {
+        $folder = if ($script:BlPath -and (Test-Path -LiteralPath $script:BlPath)) { Split-Path -Parent $script:BlPath } else { $script:BaselineFolder }
+        if (-not (Test-Path -LiteralPath $folder)) { throw "The folder '$folder' does not exist." }
+        Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList "`"$folder`""
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Baseline' 'Error' | Out-Null }
+})
+$btnBlRead.Add_Click({
+    try {
+        if (-not $script:BlBaseline) { throw 'Load a baseline first.' }
+        $sessions = Get-BlSessions $script:BlBaseline.Settings
+        if (-not @($sessions | Where-Object { Test-BlSession $_ }).Count) { throw "Sign in first on the $((@($sessions | ForEach-Object { $script:BlSessionNames[$_] })) -join ' and ') page." }
+        $script:BlState = Read-MenuBaselineState $script:BlBaseline
+        $script:BlLastApply = $null
+        Show-BlComparison
+        Update-BlSessionText
+        $txtBlApplyInfo.Text = 'Tick the settings to change, then click Apply. Nothing is changed until you confirm.'
+        $txtStatus.Text = 'Tenant settings read.'
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Baselines' 'Error' | Out-Null } }
+})
+$btnBlSelectDiff.Add_Click({ if ($script:BlTable) { foreach ($row in $script:BlTable.Rows) { $row.Selected = [bool]$row.CanApply } } })
+$btnBlSelectNone.Add_Click({ if ($script:BlTable) { foreach ($row in $script:BlTable.Rows) { $row.Selected = $false } } })
+$btnBlApply.Add_Click({
+    try { Invoke-MenuBaselineApply }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Apply Baseline' 'Error' | Out-Null } }
+})
+$btnBlReport.Add_Click({
+    try {
+        if (-not $script:BlState -or -not $script:BlBaseline) { throw 'Read the tenant first.' }
+        $tenant = @($script:BlState.Tenants.Values)[0]
+        $dialog = New-Object Microsoft.Win32.SaveFileDialog
+        $dialog.Filter = 'HTML report (*.html)|*.html'
+        $dialog.FileName = "Baseline-$($script:BlBaseline.Menu)_$($tenant)_$(Get-Date -Format 'yyyyMMdd_HHmm').html"
+        if (-not $dialog.ShowDialog($Form)) { return }
+        [IO.File]::WriteAllText($dialog.FileName, (New-BlReportHtml $script:BlBaseline $script:BlState $script:BlLastApply), (New-Object Text.UTF8Encoding($true)))
+        $txtStatus.Text = "Report saved: $($dialog.FileName)"
+        Start-Process $dialog.FileName
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Report' 'Error' | Out-Null }
+})
+
 # ==================== START ====================
 Update-ModuleStatus
 Update-ConnectionStatus
 Update-ExoModuleStatus
 Update-ExoStatus
-$startBaseline = if ($BaselinePath) { $BaselinePath } else { Join-Path $PSScriptRoot 'baselines\default.json' }
+$startBaseline = if ($BaselinePath) { $BaselinePath } else { Join-Path $PSScriptRoot 'Baseline\Endpoints.json' }
 try { Set-BaselineFile $startBaseline }
 catch { $txtBaselinePath.Text = $startBaseline; $txtBaselineInfo.Text = "$($_.Exception.Message)"; $txtBaselineInfo.Foreground = '#B10E1C' }
+$cmbBlMenu.SelectedIndex = 0    # loads the first menu baseline on the Baselines page
 
 $Form.ShowDialog() | Out-Null
