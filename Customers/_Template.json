@@ -42,7 +42,8 @@
     "deviceGroups": "Export the groups of a configured tenant on the Device Groups page (Export...) and paste the group objects here. The rule format comes from the portal, so do not type groups by hand. Ungrouped devices is skipped.",
     "deviceTags": [
       { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
-      { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] }
+      { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] },
+      { "tag": "MDE-Management", "devices": ["SRV-FILE01", "PC-PILOT01", "PC-PILOT02"] }
     ],
     "directoryServicesAccounts": [
       { "accountName": "gmsa_MDI", "domain": "contoso.local" },

@@ -229,7 +229,9 @@ This file fills in every section, so you can see all options together. Replace t
   - Teams uses its own quarantine policy for malware.
   - User enrichment stays off, because this customer's Cloud Discovery logs are already uploaded.
   - Security settings management stays off for macOS, because this customer manages its Macs with another tool.
-- **Endpoints:** tags the servers and the kiosk devices.
+- **Endpoints:**
+  - Tags the servers and the kiosk devices.
+  - Tags a file server and two pilot PCs with `MDE-Management`. With the enforcement scope on *On tagged devices* (as in the Endpoints blueprint), these devices get the Intune endpoint security policies.
 - **Identities:** registers two gMSAs, one per Active Directory domain.
 - **Defender roles:** creates a SOC analyst role for all workloads and a read-only role for the endpoint and identity workloads.
 - **Cloud Apps:** adds three managed domains and three IP ranges (head office, VPN and the admin jump hosts).
@@ -261,7 +263,8 @@ This file fills in every section, so you can see all options together. Replace t
     "deviceGroups": [],
     "deviceTags": [
       { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
-      { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] }
+      { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] },
+      { "tag": "MDE-Management", "devices": ["SRV-FILE01", "PC-PILOT01", "PC-PILOT02"] }
     ]
   },
   "identities": {
