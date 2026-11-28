@@ -145,7 +145,7 @@ Click a section title in the left menu, such as *Endpoints*, to open or close th
 
 ### Blueprints per menu
 
-**Apply Blueprints** (under *Blueprints*) applies one blueprint per menu: Defender Portal, Endpoints, Identities, Cloud Apps, and Email and Collaboration.
+**Apply Blueprints** (under *Blueprints*) applies one blueprint per menu (Defender Portal, Endpoints, Identities, Cloud Apps, and Email and Collaboration), or all of them at once with *All menus*.
 
 1. Sign in on the pages the blueprint needs. The page shows which ones those are and whether they are connected. Email and Collaboration needs both the Exchange sign-in and the Defender sign-in, because MDO automation goes through the portal.
 2. Choose the menu. The tool loads `Blueprint\<Menu>.json`. **Other File...** loads a copy instead, for example one made for a single customer. **All menus** (the last choice) loads the blueprints of every menu together, so one read and one apply cover everything. Areas are then labelled with their menu, for example *Endpoints: Advanced features*. With *All menus*, **Other File...** and **Edit** are off: choose one menu for those.
