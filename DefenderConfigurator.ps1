@@ -1,30 +1,42 @@
 ﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Defender Configurator: sets a blueprint on a new customer tenant: Defender portal settings and Intune Defender policies.
+    Defender Configurator: applies your blueprints and customer settings to a new customer tenant: Defender portal
+    (endpoints, identities, cloud apps), email and collaboration, Defender RBAC and Intune Defender policies.
 
 .DESCRIPTION
-    Built for onboarding new customer tenants. The tool signs in to the Defender portal, reads the tenant settings,
-    shows them next to a blueprint (a JSON file), applies the settings you select and writes a before/after report.
+    Built for onboarding new customer tenants. The tool reads the tenant, shows it next to your blueprints (one JSON
+    file per menu in the Blueprint folder, or all menus at once), applies the settings you select and writes a
+    before/after report. A customer file (Customers folder) adds what only one customer gets, such as device groups
+    and tags, tag rules, accounts, roles, domains, IP ranges and email values, and can override blueprint values.
+    Every change is confirmed first, checked against the tenant in the same call and read back afterwards.
 
-    It uses the community module XDRInternals, which talks to the internal APIs of the Defender portal.
-    Those APIs are not documented or supported by Microsoft and can change without notice.
-
-    The Intune pages create Defender policies in Intune (antivirus, forgotten Defender settings, attack surface
-    reduction) and document them, through Microsoft Graph with their own sign-in.
+    The Defender portal pages use the community module XDRInternals and, where it has no cmdlet, the portal's own
+    requests recorded from the portal (through Invoke-XdrRestMethod). These internal APIs are not documented or
+    supported by Microsoft and can change without notice.
 
     The Email and Collaboration pages create anti-phishing, anti-spam, anti-malware, Safe Attachments and Safe Links
-    policies with Microsoft's Standard or Strict values, through the Exchange Online PowerShell module.
+    policies with Microsoft's Standard or Strict values, and change user reported settings, Teams protection and
+    priority accounts, through the Exchange Online PowerShell module.
+
+    The Intune pages (under Endpoints) create and document Defender policies in Intune, and the Defender RBAC page
+    creates unified RBAC roles, through Microsoft Graph with their own sign-in. APIs.md lists every API the tool uses.
 
 .PARAMETER BlueprintPath
     Blueprint file to load at start on the Advanced Settings page. Default: Blueprint\Endpoints.json next to this script.
-    The Apply Blueprints page uses one file per menu from the Blueprint folder.
+    The Apply Blueprints page uses one file per menu from the Blueprint folder. Alias: BaselinePath (the old name).
 
 .PARAMETER ModulePath
     Path of an XDRInternals module manifest (.psd1) to use instead of the installed, pinned version.
 
 .PARAMETER ExoModulePath
     Path of an ExchangeOnlineManagement module manifest (.psd1) to use instead of the newest installed version.
+
+.EXAMPLE
+    pwsh -File .\DefenderConfigurator.ps1
+
+.EXAMPLE
+    pwsh -File .\DefenderConfigurator.ps1 -BlueprintPath .\Blueprint\customer-x.json
 
 .NOTES
     Author : Thomas Verheyden (vertho.tech)
