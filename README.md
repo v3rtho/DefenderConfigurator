@@ -25,7 +25,7 @@ Separate pages, each with its own read, confirmation and verification. Device Gr
 | --- | --- | --- |
 | Preview Features | `Set-XdrConfigurationPreviewFeatures` | Turn preview features on or off per workload (XDR and Identity, Endpoint, Cloud Apps) |
 | Device Groups | `Set-XdrEndpointDeviceRbacGroup` | Reorder, edit (JSON), duplicate and delete device groups; export them to a file and import them into another tenant |
-| Device Tags | `Set-XdrEndpointDeviceTag` | Find devices by name and add or remove manual tags on the selected devices |
+| Device Tags | `Set-XdrEndpointDeviceTag` | Find devices by name and add or remove manual tags on the selected devices. A new tag is created by adding it to a device; a tag without devices does not exist. For tags that devices get automatically, see Device Tag Rules |
 | Enforcement Scope | `Invoke-XdrRestMethod` (portal API `mtp/siamApi/mdestatus`) | Security settings management: turn *Use MDE to enforce security configuration settings from Intune* on or off, and choose per platform (Windows Client, Windows Server, domain controllers, Linux, macOS) *Off*, *On all devices* or *On tagged devices* (tag `MDE-Management`). Ticking the switch starts the platforms on *tagged devices*, not the portal's *all devices* |
 | Device Tag Rules | `Invoke-XdrRestMethod` (portal API `mtp/ndr/rulesengine/rules`) | Rule-based tags (asset rule management): list the rules with their conditions, tag, state and number of matching devices. Create a rule with up to four conditions (device name, domain, OS platform, internet facing, onboarding status, device tag), combined with AND or OR, after a preview of how many devices match. Rename a rule, change its tag, turn it off or on, or delete it. The conditions of an existing rule are changed in the portal |
 | Defender RBAC | Microsoft Graph beta `roleManagement/defender` (not XDRInternals) | Show the unified RBAC status per workload; list roles and assignments; create custom roles from templates, your own selection of permissions or a JSON file; assign them to Entra ID groups for all or chosen workloads; export roles |
@@ -165,7 +165,7 @@ A blueprint only holds settings that fit any tenant. Things that belong to one c
 
 **Customer Settings** (under *Blueprints*) works with one file per customer in the `Customers` folder, made from `Customers\_Template.json` with **New from Template...**. A customer file holds:
 
-- device groups and device tags, for example the tag `MDE-Management` for the devices that get the Intune policies when the enforcement scope is *On tagged devices*;
+- device groups and device tags, for example the tag `MDE-Management` for the devices that get the Intune policies when the enforcement scope is *On tagged devices*. These are manual tags on the devices that exist now; to tag devices onboarded later as well, create a rule on the *Device Tag Rules* page;
 - MDI directory services accounts;
 - Defender roles with their Entra ID groups;
 - managed domains and IP ranges;
