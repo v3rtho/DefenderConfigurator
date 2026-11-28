@@ -9502,7 +9502,7 @@ function Show-BlComparison {
         if ($Results.ContainsKey($row.Key)) { if ($row.State -eq 'Match') { $state = 'Applied'; $status = 'Applied' } else { $state = 'Failed'; $status = "Not applied: $($row.Status)" } }
         $area = $script:BaselineAreas[$row.Area]
         $new = $table.NewRow()
-        $new.Area = $area.Label; $new.Setting = $area.Settings[$row.Name].Label
+        $new.Area = Get-BlAreaLabel $row.Area $baseline; $new.Setting = $area.Settings[$row.Name].Label
         $new.Baseline = Format-BlValue $row.Baseline; $new.Current = Format-BlValue $row.Current
         $new.Status = $status; $new.State = $state; $new.Reason = $row.Reason; $new.Key = $row.Key
         $new.CanApply = [bool]$row.CanApply; $new.Selected = $false
@@ -9533,8 +9533,51 @@ function Clear-BaselinesPage {
     $txtBlApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
 }
 
+# 'All menus': the blueprint of every menu (the file chosen for it in this session, or the default file), each with the
+# chosen customer's overrides, as one list. Throws with the problems of every file that cannot be loaded.
+function Import-AllBlueprints {
+    $settings = @(); $files = @(); $problems = @(); $overrides = 0
+    foreach ($menu in $script:BaselineMenus.Keys) {
+        $path = if ($script:BlFiles.ContainsKey($menu)) { $script:BlFiles[$menu] } else { Join-Path $script:BaselineFolder $script:BaselineMenus[$menu].File }
+        try {
+            $one = Merge-CustomerOverrides (Import-MenuBaseline $path $menu)
+            $settings += @($one.Settings); $files += $one.Path
+            if ($one.PSObject.Properties['Overrides'] -and $one.Overrides) { $overrides += [int]$one.Overrides }
+        } catch { $problems += "$($script:BaselineMenus[$menu].Title): $($_.Exception.Message)" }
+    }
+    if ($problems.Count) { throw "Not every blueprint could be loaded:`n - $($problems -join "`n - ")" }
+    $all = [PSCustomObject]@{ Menu = 'All'; Name = 'All blueprints'; Version = ''; Description = "The blueprints of every menu together: $(@($script:BaselineMenus.Values | ForEach-Object { $_.Title }) -join ', ')."; Path = ($files -join '; '); Files = $files; Settings = $settings }
+    if ($script:Customer) { $all | Add-Member -NotePropertyName Overrides -NotePropertyValue $overrides; $all | Add-Member -NotePropertyName Customer -NotePropertyValue $script:Customer.Name }
+    return $all
+}
+function Get-BlAreaLabel([string]$Area, $Baseline) {
+    $label = $script:BaselineAreas[$Area].Label
+    if ($Baseline -and $Baseline.Menu -eq 'All') { return "$($script:BaselineMenus[$script:BaselineAreas[$Area].Menu].Title): $label" }    # 'Advanced features' exists in two menus
+    return $label
+}
+
 function Set-BlMenu {
     param([string]$Menu, [string]$Path)
+    $single = ($Menu -ne 'All')
+    foreach ($button in $btnBlBrowse, $btnBlEdit) { $button.IsEnabled = $single }
+    if (-not $single) {
+        $script:BlMenu = 'All'; $script:BlPath = ''
+        $script:BlBaseline = $null; $script:BlState = $null; $script:BlLastApply = $null
+        try {
+            $script:BlBaseline = Import-AllBlueprints
+            $txtBlFile.Foreground = '#111827'
+            $txtBlFile.Text = "All blueprints  -  $(@($script:BlBaseline.Settings).Count) setting(s).  $($script:BlBaseline.Description)`nFiles: $(@($script:BlBaseline.Files | ForEach-Object { Split-Path -Leaf $_ }) -join ', ') (folder $($script:BaselineFolder)). Choose one menu to use another file or to edit one."
+            if ($script:Customer) {
+                $txtBlFile.Text += "`nCustomer: $($script:Customer.Name) - " + $(if ($script:BlBaseline.Overrides) { "$($script:BlBaseline.Overrides) value(s) come from the customer file (marked 'Customer' in the reason)." } else { 'no overrides.' }) +
+                    $(if ($script:Customer.TenantId) { " Applies only to tenant $($script:Customer.TenantId)." } else { '' })
+            }
+        }
+        catch { $txtBlFile.Foreground = '#B10E1C'; $txtBlFile.Text = "$($_.Exception.Message)" }
+        $txtBlApplyInfo.Text = 'Nothing is changed until you click Apply and confirm.'
+        Show-BlComparison
+        Update-BlSessionText
+        return
+    }
     if (-not $Path) { $Path = if ($script:BlFiles.ContainsKey($Menu)) { $script:BlFiles[$Menu] } else { Join-Path $script:BaselineFolder $script:BaselineMenus[$Menu].File } }
     $script:BlMenu = $Menu; $script:BlPath = $Path
     $script:BlBaseline = $null; $script:BlState = $null; $script:BlLastApply = $null
@@ -9572,7 +9615,7 @@ function Invoke-MenuBaselineApply {
     if (@($wanted | Where-Object { $_.Area -eq 'MdoAutomation' }).Count -and -not "$($script:Connection.UserName)") { throw 'The name of the signed-in account is not known, and the portal records it as the MDO automation approver. Sign in again on the Defender Sign-in page.' }
     if (@($wanted | Where-Object { $_.Area -eq 'MdoPolicies' }).Count -and -not @($script:ExoConnection.Domains).Count) { throw 'No accepted domains were found in the Exchange session, so the email policies would apply to nobody. Sign in to Exchange again.' }
 
-    $label = { param($s) "$($script:BaselineAreas[$s.Area].Label): $($script:BaselineAreas[$s.Area].Settings[$s.Name].Label)" }
+    $label = { param($s) "$(Get-BlAreaLabel $s.Area $baseline): $($script:BaselineAreas[$s.Area].Settings[$s.Name].Label)" }
     $lines = @($wanted | Select-Object -First 14 | ForEach-Object { " - $(& $label $_): $(Format-BlValue $script:BlState.Values["$($_.Area)|$($_.Name)"]) -> $(Format-BlValue $_.Value)" })
     if ($wanted.Count -gt 14) { $lines += " - ... and $($wanted.Count - 14) more" }
     $tenants = @((Get-BlSessions $wanted) | ForEach-Object { $c = if ($_ -eq 'Exo') { $script:ExoConnection } else { $script:Connection }; "$($script:BlSessionNames[$_] -replace ' Sign-in', ''): tenant $($c.TenantId) as $($c.UserName)" })
@@ -9625,7 +9668,8 @@ function New-BlReportHtml {
     $rows = @(Compare-MenuBaseline $Baseline $State)
     $body = New-Object System.Text.StringBuilder
     [void]$body.Append('<section class="card"><h2>Summary</h2><table class="meta"><tbody>')
-    $facts = [ordered]@{ 'Menu' = $script:BaselineMenus[$Baseline.Menu].Title; 'Blueprint' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; 'Blueprint file' = $Baseline.Path }
+    $menuTitle = if ($Baseline.Menu -eq 'All') { 'All menus' } else { $script:BaselineMenus[$Baseline.Menu].Title }
+    $facts = [ordered]@{ 'Menu' = $menuTitle; 'Blueprint' = "$($Baseline.Name)$(if ($Baseline.Version) { " (version $($Baseline.Version))" })"; $(if ($Baseline.Menu -eq 'All') { 'Blueprint files' } else { 'Blueprint file' }) = $Baseline.Path }
     if ($Baseline.PSObject.Properties['Overrides'] -and $Baseline.Overrides) { $facts['Customer overrides'] = "$($Baseline.Overrides) value(s) from the customer file of $($Baseline.Customer)" }
     foreach ($key in $State.Tenants.Keys) { $facts["Tenant ($key)"] = $State.Tenants[$key] }
     $facts['Read at'] = $State.ReadAt.ToString('yyyy-MM-dd HH:mm')
@@ -9639,7 +9683,7 @@ function New-BlReportHtml {
     if ($LastApply) {
         [void]$body.Append("<section class=`"card`"><h2>Changes made</h2><p class=`"sub`">Applied on $(& $h $LastApply.At.ToString('yyyy-MM-dd HH:mm'))</p><table><thead><tr><th>Area</th><th>Setting</th><th>Before</th><th>After</th><th>Result</th></tr></thead><tbody>")
         foreach ($change in $LastApply.Changes) {
-            [void]$body.Append("<tr><td>$(& $h $script:BaselineAreas[$change.Area].Label)</td><td>$(& $h (& $name $change.Area $change.Name))</td><td>$(& $h (Format-BlValue $change.Before))</td><td>$(& $h (Format-BlValue $change.After))</td><td>$(if ($change.Succeeded) { & $pill 'good' 'Applied' } else { & $pill 'bad' 'Not applied' })</td></tr>")
+            [void]$body.Append("<tr><td>$(& $h (Get-BlAreaLabel $change.Area $Baseline))</td><td>$(& $h (& $name $change.Area $change.Name))</td><td>$(& $h (Format-BlValue $change.Before))</td><td>$(& $h (Format-BlValue $change.After))</td><td>$(if ($change.Succeeded) { & $pill 'good' 'Applied' } else { & $pill 'bad' 'Not applied' })</td></tr>")
         }
         [void]$body.Append('</tbody></table>')
         if (@($LastApply.Errors).Count) { [void]$body.Append('<p class="error">Messages:<br>' + ((@($LastApply.Errors) | ForEach-Object { & $h $_ }) -join '<br>') + '</p>') }
@@ -9648,10 +9692,10 @@ function New-BlReportHtml {
     [void]$body.Append('<section class="card"><h2>Blueprint compared with the tenant</h2><table><thead><tr><th>Area</th><th>Setting</th><th>Blueprint</th><th>Tenant</th><th>Status</th><th style="width:34%">Reason</th></tr></thead><tbody>')
     foreach ($row in $rows) {
         $status = switch ($row.State) { 'Match' { & $pill 'good' 'Matches' } 'Differs' { & $pill 'bad' 'Differs' } default { & $pill 'warn' $row.Status } }
-        [void]$body.Append("<tr><td>$(& $h $script:BaselineAreas[$row.Area].Label)</td><td>$(& $h (& $name $row.Area $row.Name))</td><td>$(& $h (Format-BlValue $row.Baseline))</td><td>$(& $h (Format-BlValue $row.Current))</td><td>$status</td><td class=`"desc`">$(& $h $row.Reason)</td></tr>")
+        [void]$body.Append("<tr><td>$(& $h (Get-BlAreaLabel $row.Area $Baseline))</td><td>$(& $h (& $name $row.Area $row.Name))</td><td>$(& $h (Format-BlValue $row.Baseline))</td><td>$(& $h (Format-BlValue $row.Current))</td><td>$status</td><td class=`"desc`">$(& $h $row.Reason)</td></tr>")
     }
     [void]$body.Append('</tbody></table></section>')
-    $title = "$($script:BaselineMenus[$Baseline.Menu].Title) blueprint report"
+    $title = if ($Baseline.Menu -eq 'All') { 'All blueprints report' } else { "$($script:BaselineMenus[$Baseline.Menu].Title) blueprint report" }
     return @"
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9688,6 +9732,7 @@ foreach ($blMenuKey in $script:BaselineMenus.Keys) {
     $entry.Content = $script:BaselineMenus[$blMenuKey].Title; $entry.Tag = $blMenuKey
     [void]$cmbBlMenu.Items.Add($entry)
 }
+$entry = New-Object System.Windows.Controls.ComboBoxItem; $entry.Content = 'All menus'; $entry.Tag = 'All'; [void]$cmbBlMenu.Items.Add($entry)
 $cmbBlMenu.Add_SelectionChanged({ if ($cmbBlMenu.SelectedItem) { Set-BlMenu "$($cmbBlMenu.SelectedItem.Tag)" } })
 $btnMenuBaselines.Add_Click({ Update-BlSessionText })
 

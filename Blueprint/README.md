@@ -1,6 +1,6 @@
 # Blueprints
 
-This folder has one blueprint per menu of Defender Configurator. A blueprint lists the value each setting should have in a new customer tenant, and the reason for it. The **Apply Blueprints** page compares a blueprint with the tenant and applies the settings you tick.
+This folder has one blueprint per menu of Defender Configurator. A blueprint lists the value each setting should have in a new customer tenant, and the reason for it. The **Apply Blueprints** page compares a blueprint with the tenant and applies the settings you tick. Choose **All menus** there to compare and apply all of them at once.
 
 This document explains what each blueprint changes, what that means for the customer, and what the tool sends to apply it.
 
