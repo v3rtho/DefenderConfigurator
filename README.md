@@ -253,3 +253,7 @@ The values in the files are a starting point. Review them against your own stand
 
 - the settings that send data to other services: Defender for Cloud Apps, Purview sharing and preview features;
 - the settings with a large effect: automatic MDI sensor activation, the enforcement scope (`AllDevices` applies the Intune endpoint security policies to every device of a platform), Enforce app access and MDO automatic remediation.
+
+## License
+
+Defender Configurator is released under the [MIT License](LICENSE). It is provided as is, without warranty. Check every change in the portal, in particular because the tool relies on unofficial Defender portal APIs.
