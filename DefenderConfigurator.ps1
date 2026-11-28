@@ -1078,6 +1078,7 @@ $($script:MdoMenuXaml)
                                 <Button Name="btnGroupsUp" Content="Move Up" Style="{StaticResource ActionButton}" Width="110" IsEnabled="False"/>
                                 <Button Name="btnGroupsDown" Content="Move Down" Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
                                 <Button Name="btnGroupsEdit" Content="Edit..." Style="{StaticResource ActionButton}" Width="90" IsEnabled="False"/>
+                                <Button Name="btnGroupsNew" Content="New Group..." Style="{StaticResource ActionButton}" Width="130" IsEnabled="False" ToolTip="Create a device group with a form: name, automation level and membership rules"/>
                                 <Button Name="btnGroupsDuplicate" Content="Duplicate as New..." Style="{StaticResource ActionButton}" Width="170" IsEnabled="False"/>
                                 <Button Name="btnGroupsDelete" Content="Delete" Style="{StaticResource ActionButton}" Width="90" IsEnabled="False"/>
                             </WrapPanel>
@@ -3330,8 +3331,8 @@ function Get-GroupRow {
         Priority    = $(if (Test-UngroupedGroup $Item) { 'Last' } else { "$(Get-FirstProperty $obj @('Priority'))" })
         Name        = "$(Get-FirstProperty $obj @('Name', 'name'))"
         Description = "$(Get-FirstProperty $obj @('Description', 'description'))"
-        Remediation = $(if ($null -ne $level) { "Level $level" } else { '-' })
-        Rules       = $(if ($rules) { "$(@($rules.Value | Where-Object { $_ }).Count)" } else { '-' })
+        Remediation = $(if ($null -eq $level) { '-' } elseif ($script:GroupLevels -and $script:GroupLevels.ContainsKey([int]$level)) { $script:GroupLevels[[int]$level] } else { "Level $level" })
+        Rules       = $(if ($rules) { "$(@($rules.Value | Where-Object { $_ -and "$(Get-FirstProperty $_ @('PropertyValue'))" -notin '', '[]' }).Count)" } else { '-' })    # the portal also stores empty rules
         Access      = $(if ($assignmentNames.Count) { $assignmentNames -join ', ' } else { '-' })
         Status      = $(if (Test-UngroupedGroup $Item) { 'Default (fixed)' } else { $Item.State })
         Item        = $Item
@@ -3353,6 +3354,7 @@ function Update-GroupsButtons {
     $btnGroupsDown.IsEnabled = [bool]($hasPriority -and $index -ge 0 -and $index -lt $custom.Count - 1)
     $btnGroupsExport.IsEnabled = $has
     $btnGroupsImport.IsEnabled = $has
+    $btnGroupsNew.IsEnabled = $has
     $pending = if ($has) { @($work.Items | Where-Object { $_.State -ne 'Unchanged' }).Count + $work.Deleted } else { 0 }
     $btnGroupsSave.IsEnabled = ($pending -gt 0)
     $btnGroupsDiscard.IsEnabled = ($pending -gt 0)
@@ -3484,6 +3486,102 @@ $btnGroupsEdit.Add_Click({
         $item.Obj = $edited
         if ($item.State -eq 'Unchanged') { $item.State = 'Changed' }
         Show-Groups -Select $item
+    }
+    catch { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null }
+})
+
+# ---------- New group (form) ----------
+# Recorded from the portal (Settings > Endpoints > Device groups > Add device group): the whole list is sent with PUT
+# rbacManagementApi/rbac/machine_groups (the same request as Set-XdrEndpointDeviceRbacGroup); a new group has
+# MachineGroupId -1 and always all four rules, unused ones empty. Property: 0 Name, 1 Domain, 2 Tag, 3 OS.
+# OperatorType: 0 contains, 1 starts with, 2 ends with, 4 is one of (OS, value = a JSON list as text).
+# AutoRemediationLevel, in the order of the portal's list: 1 No automated response, 2 Semi - any remediation,
+# 6 Semi - core folders, 7 Semi - non-temp folders, 3 Full - remediate threats automatically.
+# plain hashtables: an [ordered] dictionary with number keys looks [n] up by position, not by key
+$script:GroupLevels = @{
+    3 = 'Full - remediate threats automatically'
+    7 = 'Semi - require approval for non-temp folders remediation'
+    6 = 'Semi - require approval for core folders remediation'
+    2 = 'Semi - require approval for any remediation'
+    1 = 'No automated response'
+}
+$script:GroupLevelOrder = @(3, 7, 6, 2, 1)
+$script:GroupTextOps = @{ 0 = 'contains'; 1 = 'starts with'; 2 = 'ends with' }
+
+# The group object as the portal sends a new group
+function New-DeviceGroupObject {
+    param([string]$Name, [string]$Description, [int]$Level, [hashtable]$Rules, [string[]]$OS)
+    $ruleList = @(foreach ($p in 0, 1, 2) { $r = $Rules[$p]; [PSCustomObject][ordered]@{ OperatorType = $(if ($r) { [int]$r.Op } else { 0 }); Property = $p; PropertyValue = $(if ($r) { "$($r.Value)" } else { '' }) } })
+    $ruleList += [PSCustomObject][ordered]@{ OperatorType = 4; Property = 3; PropertyValue = (ConvertTo-Json -InputObject @($OS) -Compress) }
+    # built directly (not through JSON), so LastUpdated stays the text the portal sends
+    return [PSCustomObject][ordered]@{ MachineGroupId = -1; Name = $Name; Description = $Description; AutoRemediationLevel = $Level; Priority = 0; IsUnassignedMachineGroup = $false; MachineCount = 0
+        LastUpdated = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ'); GroupRules = @($ruleList); MachineGroupAssignments = @(); OldMachineGroupId = $null }
+}
+
+# The form; returns @{ Name; Description; Level; Rules; OS } or $null when cancelled
+function Show-NewGroupDialog {
+    $xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="New device group" Width="640" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" Background="#F3F4F6" FontFamily="Segoe UI">
+  <StackPanel Margin="14">
+    <TextBlock TextWrapping="Wrap" Foreground="#5B6472" Margin="0,0,0,10" Text="The group is added just above Ungrouped devices (use Move Up to rank it higher) and only saved with Save to Tenant. A device joins the first group, by rank, whose rules it matches; all filled-in rules must match. User access (Entra ID groups) is added in the portal afterwards."/>
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="140"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+      <Label Grid.Row="0" Content="Name:"/><TextBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Name="txtName" Margin="0,3" Padding="4,3"/>
+      <Label Grid.Row="1" Content="Description:"/><TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Name="txtDescription" Margin="0,3" Padding="4,3"/>
+      <Label Grid.Row="2" Content="Automation level:"/><ComboBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Name="cmbLevel" Margin="0,3"/>
+      <Label Grid.Row="3" Grid.ColumnSpan="3" Content="Devices: fill in one or more rules" FontWeight="SemiBold" Margin="0,8,0,0"/>
+      <Label Grid.Row="4" Content="Name"/><ComboBox Grid.Row="4" Grid.Column="1" Name="cmbOp0" Margin="0,3,6,3"/><TextBox Grid.Row="4" Grid.Column="2" Name="txtValue0" Margin="0,3" Padding="4,3"/>
+      <Label Grid.Row="5" Content="Domain"/><ComboBox Grid.Row="5" Grid.Column="1" Name="cmbOp1" Margin="0,3,6,3"/><TextBox Grid.Row="5" Grid.Column="2" Name="txtValue1" Margin="0,3" Padding="4,3"/>
+      <Label Grid.Row="6" Content="Tag"/><ComboBox Grid.Row="6" Grid.Column="1" Name="cmbOp2" Margin="0,3,6,3"/><TextBox Grid.Row="6" Grid.Column="2" Name="txtValue2" Margin="0,3" Padding="4,3"/>
+      <Label Grid.Row="7" Content="OS"/><Label Grid.Row="7" Grid.Column="1" Content="is one of"/><TextBox Grid.Row="7" Grid.Column="2" Name="txtOs" Margin="0,3" Padding="4,3" ToolTip="The portal's OS names, separated by commas, for example Windows11, WindowsServer2022"/>
+    </Grid>
+    <TextBlock TextWrapping="Wrap" Foreground="#5B6472" Margin="0,4,0,0" Text="OS: the names the portal uses, separated by commas (for example Windows11, WindowsServer2022). Leave a rule empty to not use it."/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+      <Button Name="btnOk" Content="Add Group" Width="110" Margin="0,0,8,0" Padding="8,4" IsDefault="True"/>
+      <Button Content="Cancel" Width="110" Padding="8,4" IsCancel="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>
+'@
+    $window = [Windows.Markup.XamlReader]::Parse($xaml)
+    $window.Owner = $Form
+    $find = { param($n) $window.FindName($n) }
+    foreach ($code in $script:GroupLevelOrder) { $i = New-Object System.Windows.Controls.ComboBoxItem; $i.Content = $script:GroupLevels[$code]; $i.Tag = $code; [void](& $find 'cmbLevel').Items.Add($i) }
+    (& $find 'cmbLevel').SelectedIndex = 0
+    foreach ($p in 0, 1, 2) { $combo = & $find "cmbOp$p"; foreach ($code in 0, 1, 2) { $i = New-Object System.Windows.Controls.ComboBoxItem; $i.Content = $script:GroupTextOps[$code]; $i.Tag = $code; [void]$combo.Items.Add($i) }; $combo.SelectedIndex = 0 }
+    $window.Tag = @{ Result = $null }
+    (& $find 'btnOk').Add_Click({
+        param($src, $e)
+        $win = [System.Windows.Window]::GetWindow($src)
+        try {
+            $name = $win.FindName('txtName').Text.Trim()
+            if (-not $name) { throw 'Enter a name for the group.' }
+            if ($name.Length -gt 100) { throw 'The name can have at most 100 characters.' }
+            if (@($script:GroupsWork.Items | Where-Object { "$($_.Obj.Name)" -ieq $name }).Count) { throw "A group named '$name' already exists." }
+            $rules = @{}
+            foreach ($p in 0, 1, 2) { $value = $win.FindName("txtValue$p").Text.Trim(); if ($value) { $rules[$p] = @{ Op = [int]$win.FindName("cmbOp$p").SelectedItem.Tag; Value = $value } } }
+            $os = @($win.FindName('txtOs').Text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
+            $bad = @($os | Where-Object { $_ -notmatch '^[A-Za-z0-9]+$' })
+            if ($bad.Count) { throw "Not an OS name as the portal writes it (letters and digits only): $($bad -join ', ')" }
+            if (-not $rules.Count -and -not $os.Count) { throw 'Fill in at least one rule. A group without rules would take every device that no higher group has.' }
+            $win.Tag.Result = @{ Name = $name; Description = $win.FindName('txtDescription').Text.Trim(); Level = [int]$win.FindName('cmbLevel').SelectedItem.Tag; Rules = $rules; OS = [string[]]$os }
+            $win.DialogResult = $true
+        } catch { [System.Windows.MessageBox]::Show($win, "$($_.Exception.Message)", 'New device group', 'OK', 'Warning') | Out-Null }
+    })
+    [void]$window.ShowDialog()
+    return $window.Tag.Result
+}
+
+$btnGroupsNew.Add_Click({
+    try {
+        if (-not $script:GroupsWork) { throw 'Read the device groups first.' }
+        $form = Show-NewGroupDialog
+        if (-not $form) { return }
+        $obj = New-DeviceGroupObject -Name $form.Name -Description $form.Description -Level $form.Level -Rules $form.Rules -OS $form.OS
+        Show-Groups -Select (Add-GroupItem $obj)
+        $txtStatus.Text = "Group '$($form.Name)' added to the list. Click Save to Tenant to create it."
     }
     catch { Show-Message "$($_.Exception.Message)" 'Device Groups' 'Error' | Out-Null }
 })

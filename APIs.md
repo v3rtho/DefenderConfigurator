@@ -47,7 +47,7 @@ The Defender portal session comes from the **XDRInternals** PowerShell module. V
 | --- | --- | --- |
 | Endpoints: Advanced features (and Compare and Apply) | `Get-XdrEndpointAdvancedFeatures`, `Get-XdrEndpointConfigurationAdvancedFeatures`, `...IntuneConnection`, `...LiveResponse`, `...PotentiallyUnwantedApplications`, `...PreviewFeature`, `...PurviewSharing`, `...AuthenticatedTelemetry`, `Get-XdrTenantWorkloadStatus` | `Set-XdrEndpointAdvancedFeatures` |
 | Defender portal: Preview features | `Get-XdrConfigurationPreviewFeatures` | `Set-XdrConfigurationPreviewFeatures` |
-| Endpoints: Device groups | `Get-XdrEndpointDeviceRbacGroup` | `Set-XdrEndpointDeviceRbacGroup` (always the full list of groups) |
+| Endpoints: Device groups | `Get-XdrEndpointDeviceRbacGroup` | `Set-XdrEndpointDeviceRbacGroup` (always the full list of groups, sent as `PUT /apiproxy/mtp/rbacManagementApi/rbac/machine_groups`). A group made with *New Group...* has the shape recorded from the portal: `MachineGroupId: -1`, all four `GroupRules` (`Property` 0 name, 1 domain, 2 tag, 3 OS; `OperatorType` 0 contains, 1 starts with, 2 ends with, 4 is one of) and `AutoRemediationLevel` 1, 2, 6, 7 or 3 |
 | Endpoints: Device tags | `Get-XdrEndpointDevice`, `Get-XdrEndpointDeviceTag` | `Set-XdrEndpointDeviceTag` |
 | Identities: MDI action account | `Get-XdrIdentityConfigurationRemediationActionAccount` | `Set-XdrIdentityConfigurationRemediationActionAccount` |
 | Defender RBAC: workload status | `Get-XdrConfigurationUnifiedRBACWorkload` | none |
