@@ -60,25 +60,99 @@ Customer files made before the rename to blueprints call this section `baselineO
 
 #### Settings you can override
 
-| Menu | `area` | `name` | `value` |
-| --- | --- | --- | --- |
-| Defender Portal | `PreviewFeatures` | `XdrAndMdi`, `Mde`, `Mda` | `true` / `false` |
-| Endpoints | `AdvancedFeatures` | Every name in `Blueprint\Endpoints.json`, for example `TamperProtection` or `EnableEDRInBlockMode` | `true` / `false` |
-| Endpoints | `MdeScope` | `Enabled` | `true` / `false` |
-| Endpoints | `MdeScope` | `WindowsClient`, `WindowsServer`, `Linux`, `MacOS` | `"Off"` / `"AllDevices"` / `"TaggedDevices"` |
-| Endpoints | `MdeScope` | `DomainControllers` | `"Off"` / `"TaggedDevices"` |
-| Identities | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` | `true` / `false` |
-| Identities | `MdiActionAccount` | `UseLocalSystem` | `true` / `false` |
-| Cloud Apps | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment` | `true` / `false` |
-| Cloud Apps | `MdaSettings` | `M365Components`, `AzureConnector` | **only `true`**. Turning components off or disabling a connector is done in the portal |
-| Email and Collaboration | `MdoPolicies` | `AntiPhishing`, `AntiSpam`, `AntiMalware`, `SafeAttachments`, `SafeLinks` | `"Standard"` / `"Strict"` |
-| Email and Collaboration | `MdoTenant` | `SafeAttachmentsForSpoTeamsOdb`, `PriorityAccountProtection` | `true` / `false` |
-| Email and Collaboration | `MdoTeams` | `ZapEnabled` | `true` / `false` |
-| Email and Collaboration | `MdoTeams` | `MalwareQuarantineTag`, `HighConfidencePhishQuarantineTag` | A quarantine policy name, for example `"AdminOnlyAccessPolicy"` |
-| Email and Collaboration | `MdoReported` | `TeamsReporting` | `true` / `false` |
-| Email and Collaboration | `MdoAutomation` | `EmailSimilarityClustersAutoRemediationEnabled`, `UrlSimilarityClustersAutoRemediationEnabled`, `FileSimilarityClustersAutoRemediationEnabled` | `true` / `false` |
+The tables below list every setting, per menu, with the value the blueprint file sets for it (**Blueprint**). An override changes that value for this customer only.
 
-You can also override a setting that is not in the blueprint file, as long as it is in this table. The Apply Blueprints page then adds it for this customer.
+- *Not in the blueprint* means the blueprint file does not set this setting. An override adds it for this customer.
+- Some Endpoints advanced features need a licence or an integration. Without it, the Apply Blueprints page shows them as *Cannot be compared or set*.
+
+##### Defender Portal (`Blueprint\DefenderPortal.json`)
+
+| `area` | `name` | Setting | Allowed `value` | Blueprint |
+| --- | --- | --- | --- | --- |
+| `PreviewFeatures` | `XdrAndMdi` | Defender XDR and Defender for Identity | `true` / `false` | `true` (on) |
+| `PreviewFeatures` | `Mde` | Defender for Endpoint | `true` / `false` | `true` (on) |
+| `PreviewFeatures` | `Mda` | Defender for Cloud Apps | `true` / `false` | `true` (on) |
+
+##### Endpoints (`Blueprint\Endpoints.json`)
+
+| `area` | `name` | Setting | Allowed `value` | Blueprint |
+| --- | --- | --- | --- | --- |
+| `AdvancedFeatures` | `EnableEDRInBlockMode` | Enable EDR In Block Mode | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `EnableMicrosoftDefenderAntivirusInAuditMode` | Enable Microsoft Defender Antivirus In Audit Mode | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `DeviceDiscovery` | Device Discovery | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `HidePotentialDuplicateDeviceRecords` | Hide Potential Duplicate Device Records | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `AllowOrBlockFile` | Allow Or Block File | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `SkypeForBusinessIntegration` | Skype For Business Integration | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `ShowUserDetails` | Show User Details | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `MicrosoftDefenderForIdentityIntegration` | Microsoft Defender For Identity Integration | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `AutomaticallyResolveAlerts` | Automatically Resolve Alerts | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `MicrosoftDefenderForCloudApps` | Microsoft Defender For Cloud Apps | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `AzureInformationProtection` | Azure Information Protection | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `TamperProtection` | Tamper Protection | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `CustomNetworkIndicators` | Custom Network Indicators | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `WebContentFiltering` | Web Content Filtering | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `MicrosoftEndpointDLP` | Microsoft Endpoint DLP | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `DownloadQuarantinedFiles` | Download Quarantined Files | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `RestrictCorrelationToWithinScopedDeviceGroups` | Restrict Correlation To Within Scoped Device Groups | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `ExcludeDevices` | Exclude Devices | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `ActiveIncidentResponse` | Active Incident Response | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `AggregatedReporting` | Aggregated Reporting | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `LowFidelityEnrichmentEnabled` | Low Fidelity Enrichment Enabled | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `IsolationExclusionRules` | Isolation Exclusion Rules | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `DefaultToStreamlinedConnectivityWhenOnboardingDevicesInDefenderPortal` | Default To Streamlined Connectivity When Onboarding Devices In Defender Portal | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `ApplyStreamlinedConnectivitySettingsToDevicesManagedByIntuneAndDefenderForCloud` | Apply Streamlined Connectivity Settings To Devices Managed By Intune And Defender For Cloud | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `PreviewFeatures` | Preview Features | `true` / `false` | not in the blueprint |
+| `AdvancedFeatures` | `PurviewSharing` | Purview Sharing | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `MicrosoftIntuneConnection` | Microsoft Intune Connection | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `AuthenticatedTelemetry` | Authenticated Telemetry | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `LiveResponse` | Live Response | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `LiveResponseForServers` | Live Response For Servers | `true` / `false` | `true` (on) |
+| `AdvancedFeatures` | `LiveResponseUnsignedScriptExecution` | Live Response Unsigned Script Execution | `true` / `false` | `false` (off) |
+| `MdeScope` | `Enabled` | Use MDE to enforce security configuration settings from Intune | `true` / `false` | `true` (on) |
+| `MdeScope` | `WindowsClient` | Enforcement scope: Windows Client devices | `"Off"` / `"AllDevices"` / `"TaggedDevices"` | `"TaggedDevices"` |
+| `MdeScope` | `WindowsServer` | Enforcement scope: Windows Server devices | `"Off"` / `"AllDevices"` / `"TaggedDevices"` | `"TaggedDevices"` |
+| `MdeScope` | `DomainControllers` | Enforcement scope: Windows Server Domain Controller devices | `"Off"` / `"TaggedDevices"` | `"TaggedDevices"` |
+| `MdeScope` | `Linux` | Enforcement scope: Linux devices | `"Off"` / `"AllDevices"` / `"TaggedDevices"` | `"TaggedDevices"` |
+| `MdeScope` | `MacOS` | Enforcement scope: macOS devices | `"Off"` / `"AllDevices"` / `"TaggedDevices"` | `"TaggedDevices"` |
+
+##### Identities (`Blueprint\Identities.json`)
+
+| `area` | `name` | Setting | Allowed `value` | Blueprint |
+| --- | --- | --- | --- | --- |
+| `MdiFeatures` | `IsAutoWindowsAuditingEnabled` | Automatic Windows auditing configuration | `true` / `false` | `true` (on) |
+| `MdiFeatures` | `IsAutoActivationEnabled` | Automatic sensor v3.x activation | `true` / `false` | `true` (on) |
+| `MdiActionAccount` | `UseLocalSystem` | Response actions use the Local System account of the sensor | `true` / `false` | `true` (on) |
+
+##### Cloud Apps (`Blueprint\CloudApps.json`)
+
+| `area` | `name` | Setting | Allowed `value` | Blueprint |
+| --- | --- | --- | --- | --- |
+| `MdaSettings` | `FileMonitoring` | File monitoring | `true` / `false` | `true` (on) |
+| `MdaSettings` | `EnforceAppAccess` | Enforce app access (Defender for Endpoint) | `true` / `false` | `true` (on) |
+| `MdaSettings` | `UserEnrichment` | User enrichment (Cloud Discovery) | `true` / `false` | `true` (on) |
+| `MdaSettings` | `M365Components` | All Microsoft 365 app connector components on | **only `true`** | `true` (on) |
+| `MdaSettings` | `AzureConnector` | Microsoft Azure app connector enabled | **only `true`** | `true` (on) |
+
+##### Email and Collaboration (`Blueprint\EmailAndCollaboration.json`)
+
+| `area` | `name` | Setting | Allowed `value` | Blueprint |
+| --- | --- | --- | --- | --- |
+| `MdoPolicies` | `AntiPhishing` | Anti-phishing policy 'Baseline anti-phishing' | `"Standard"` / `"Strict"` | `"Standard"` |
+| `MdoPolicies` | `AntiSpam` | Anti-spam policies 'Baseline anti-spam' | `"Standard"` / `"Strict"` | `"Standard"` |
+| `MdoPolicies` | `AntiMalware` | Anti-malware policy 'Baseline anti-malware' | `"Standard"` / `"Strict"` | `"Standard"` |
+| `MdoPolicies` | `SafeAttachments` | Safe Attachments policy 'Baseline Safe Attachments' | `"Standard"` / `"Strict"` | `"Standard"` |
+| `MdoPolicies` | `SafeLinks` | Safe Links policy 'Baseline Safe Links' | `"Standard"` / `"Strict"` | `"Standard"` |
+| `MdoTenant` | `SafeAttachmentsForSpoTeamsOdb` | Safe Attachments for SharePoint, OneDrive and Teams | `true` / `false` | `true` (on) |
+| `MdoTenant` | `PriorityAccountProtection` | Priority account protection | `true` / `false` | `true` (on) |
+| `MdoTeams` | `ZapEnabled` | Zero-hour auto purge (ZAP) for Teams | `true` / `false` | `true` (on) |
+| `MdoTeams` | `MalwareQuarantineTag` | Quarantine policy for malware | a quarantine policy name | `"AdminOnlyAccessPolicy"` |
+| `MdoTeams` | `HighConfidencePhishQuarantineTag` | Quarantine policy for high confidence phishing | a quarantine policy name | `"AdminOnlyAccessPolicy"` |
+| `MdoReported` | `TeamsReporting` | Users can report messages in Teams | `true` / `false` | `true` (on) |
+| `MdoAutomation` | `EmailSimilarityClustersAutoRemediationEnabled` | Remediate similar email message clusters automatically | `true` / `false` | `true` (on) |
+| `MdoAutomation` | `UrlSimilarityClustersAutoRemediationEnabled` | Remediate similar URL clusters automatically | `true` / `false` | `true` (on) |
+| `MdoAutomation` | `FileSimilarityClustersAutoRemediationEnabled` | Remediate similar file clusters automatically | `true` / `false` | `true` (on) |
+
+If you change a blueprint file, its new values are used for every customer without an override for that setting.
 
 ### `endpoints.deviceGroups`: device groups
 
