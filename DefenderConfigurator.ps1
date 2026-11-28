@@ -638,6 +638,7 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuGroups" Content="&#x1F5C2;  Device Groups" Style="{StaticResource MenuButton}" ToolTip="Change the Defender for Endpoint device groups"/>
                     <Button Name="btnMenuTags" Content="&#x1F3F7;  Device Tags" Style="{StaticResource MenuButton}" ToolTip="Add or remove tags on devices"/>
                     <Button Name="btnMenuMdeScope" Content="&#x1F3AF;  Enforcement Scope" Style="{StaticResource MenuButton}" ToolTip="Security settings management: use Defender for Endpoint to enforce Intune security settings, per platform"/>
+                    <Button Name="btnMenuTagRules" Content="&#x1F516;  Device Tag Rules" Style="{StaticResource MenuButton}" ToolTip="Rule-based device tags (asset rule management): tags added automatically to devices that match conditions"/>
                     <TextBlock Tag="Sub" Text="Intune policies" FontSize="11" FontStyle="Italic" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="22,8,0,2"/>
                     <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
                     <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
@@ -1208,6 +1209,83 @@ $($script:MdoMenuXaml)
                         </DockPanel>
                     </Border>
                 </Grid>
+
+                <!-- Page: rule-based device tags (portal API apiproxy/mtp/ndr/rulesengine/rules, Defender Sign-in) -->
+                <ScrollViewer Name="panelTagRules" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Device tag rules" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,0,0,8" Text="Settings > Microsoft Defender XDR > Asset rule management. A rule adds its tag automatically to every device that matches its conditions, also to devices onboarded later. The data comes from an undocumented portal API; every change is confirmed first and read back afterwards."/>
+                                <WrapPanel Margin="-5,0,0,8">
+                                    <Button Name="btnTagRulesRead" Content="Read Rules" Style="{StaticResource PrimaryButton}" Width="200"/>
+                                    <TextBlock Name="txtTagRulesInfo" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the rules first."/>
+                                </WrapPanel>
+                                <DataGrid Name="dgTagRules" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" Height="200" CanUserSortColumns="True">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Rule" Binding="{Binding Name}" Width="1.2*"/>
+                                        <DataGridTextColumn Header="Tag" Binding="{Binding Tag}" Width="*"/>
+                                        <DataGridTextColumn Header="Conditions" Binding="{Binding Conditions}" Width="2*"/>
+                                        <DataGridTextColumn Header="State" Binding="{Binding State}" Width="60"/>
+                                        <DataGridTextColumn Header="Devices" Binding="{Binding Devices}" Width="65"/>
+                                        <DataGridTextColumn Header="Last run" Binding="{Binding LastRun}" Width="120"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <WrapPanel Margin="-5,6,0,0">
+                                    <Button Name="btnTagRulesRename" Content="Rename..." Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
+                                    <Button Name="btnTagRulesTag" Content="Change Tag..." Style="{StaticResource ActionButton}" Width="130" IsEnabled="False"/>
+                                    <Button Name="btnTagRulesToggle" Content="Turn Off" Style="{StaticResource ActionButton}" Width="110" IsEnabled="False"/>
+                                    <Button Name="btnTagRulesDelete" Content="Delete Rule" Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
+                                </WrapPanel>
+                                <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="The conditions of an existing rule are changed in the portal, or by deleting the rule and creating it again here."/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="New rule" Style="{StaticResource SectionTitle}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Content="Rule name:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Name="txtTagRuleName" Margin="0,4" Padding="4,3" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="1" Content="Tag to add:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Name="txtTagRuleTag" Margin="0,4" Padding="4,3" FontFamily="Segoe UI" ToolTip="The tag the rule adds to every matching device"/>
+                                    <Label Grid.Row="2" Content="Match:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" Name="cmbTagRuleLogic" Margin="0,4" Width="260" HorizontalAlignment="Left">
+                                        <ComboBoxItem Content="All conditions (AND)" Tag="AND" IsSelected="True"/>
+                                        <ComboBoxItem Content="Any condition (OR)" Tag="OR"/>
+                                    </ComboBox>
+                                </Grid>
+                                <Grid Name="gridTagRuleConditions" Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="190"/><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Content="Condition 1:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="1" Name="cmbTagRuleProp1" Margin="0,4,6,4"/>
+                                    <ComboBox Grid.Row="0" Grid.Column="2" Name="cmbTagRuleOp1" Margin="0,4,6,4"/>
+                                    <TextBox Grid.Row="0" Grid.Column="3" Name="txtTagRuleValue1" Margin="0,4" Padding="4,3" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="1" Content="Condition 2:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" Name="cmbTagRuleProp2" Margin="0,4,6,4"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="2" Name="cmbTagRuleOp2" Margin="0,4,6,4"/>
+                                    <TextBox Grid.Row="1" Grid.Column="3" Name="txtTagRuleValue2" Margin="0,4" Padding="4,3" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="2" Content="Condition 3:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" Name="cmbTagRuleProp3" Margin="0,4,6,4"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="2" Name="cmbTagRuleOp3" Margin="0,4,6,4"/>
+                                    <TextBox Grid.Row="2" Grid.Column="3" Name="txtTagRuleValue3" Margin="0,4" Padding="4,3" FontFamily="Segoe UI"/>
+                                    <Label Grid.Row="3" Content="Condition 4:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="3" Grid.Column="1" Name="cmbTagRuleProp4" Margin="0,4,6,4"/>
+                                    <ComboBox Grid.Row="3" Grid.Column="2" Name="cmbTagRuleOp4" Margin="0,4,6,4"/>
+                                    <TextBox Grid.Row="3" Grid.Column="3" Name="txtTagRuleValue4" Margin="0,4" Padding="4,3" FontFamily="Segoe UI"/>
+                                </Grid>
+                                <TextBlock Name="txtTagRuleHelp" Style="{StaticResource Note}" Margin="0,4,0,0" Text="Values: for 'is one of', separate several values with commas. Onboarding status: Onboarded, NotOnboarded, Unsupported, InsufficientInfo. OS platform: the portal's names, for example WindowsServer2025. Internet facing: true or false."/>
+                                <WrapPanel Margin="-5,10,0,0">
+                                    <Button Name="btnTagRulePreview" Content="Preview Devices" Style="{StaticResource ActionButton}" Width="150" IsEnabled="False"/>
+                                    <Button Name="btnTagRuleCreate" Content="Create Rule" Style="{StaticResource PrimaryButton}" Width="160" IsEnabled="False"/>
+                                    <TextBlock Name="txtTagRulePreview" VerticalAlignment="Center" Margin="10,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#5B6472" Text="Read the rules first."/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- Page: Endpoints enforcement scope (portal API apiproxy/mtp/siamApi/mdestatus, Defender Sign-in) -->
                 <ScrollViewer Name="panelMdeScope" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
@@ -2597,7 +2675,7 @@ foreach ($mdoKey in $script:MdoPages.Keys) {
 # the four email settings pages
 foreach ($page in @(@('MdoReported', 'Email: User Reported Settings'), @('MdoTeams', 'Email: Microsoft Teams Protection'), @('MdoPriority', 'Email: Priority Accounts'), @('MdoUserTags', 'Email: User Tags'), @('MdoAutomation', 'Email: MDO Automation Settings'),
                        @('MdaOverview', 'Cloud Apps: Overview'), @('MdaConnectors', 'Cloud Apps: App Connectors'), @('MdaMde', 'Cloud Apps: Defender for Endpoint Integration'),
-                       @('MdeScope', 'Endpoints: Enforcement Scope'), @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Blueprints per Menu'), @('Customer', 'Customer Settings'))) {
+                       @('MdeScope', 'Endpoints: Enforcement Scope'), @('TagRules', 'Endpoints: Device Tag Rules'), @('MdaOrg', 'Cloud Apps: Organization and Files'), @('MdaRanges', 'Cloud Apps: IP Address Ranges'), @('Baselines', 'Blueprints per Menu'), @('Customer', 'Customer Settings'))) {
     $menuButtons[$page[0]] = Get-Variable -Name "btnMenu$($page[0])" -ValueOnly
     $panels[$page[0]] = Get-Variable -Name "panel$($page[0])" -ValueOnly
     $pageTitles[$page[0]] = $page[1]
@@ -3144,7 +3222,7 @@ function Clear-SettingsPages {
         foreach ($radio in $rbMdiLocalSystem, $rbMdiDedicated) { $radio.IsChecked = $false; $radio.IsEnabled = $false }
         $btnMdiApply.IsEnabled = $false; $txtMdiInfo.Text = 'Read the current setting first.'
     }
-    foreach ($clear in 'Clear-MdeScopePage', 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage', 'Clear-BaselinesPage', 'Clear-CustomerPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
+    foreach ($clear in 'Clear-MdeScopePage', 'Clear-TagRulesPage', 'Clear-MdiSensorsPage', 'Clear-MdiFeaturesPage', 'Clear-MdiDirectoryPage', 'Clear-MdoUserTagsPage', 'Clear-MdoAutomationPage', 'Clear-MdaOverviewPage', 'Clear-MdaRangesPage', 'Clear-BaselinesPage', 'Clear-CustomerPage') { if (Get-Command $clear -ErrorAction SilentlyContinue) { & $clear } }
 }
 
 # ---------- Preview features ----------
@@ -3761,6 +3839,284 @@ try { [void](Invoke-XdrRestMethod -Uri '$($script:MdeScopeUri)' -Method PUT -Bod
     catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Enforcement Scope' 'Error' | Out-Null } }
 })
 Clear-MdeScopePage
+
+# ---------- Device tag rules (asset rule management) ----------
+# XDRInternals only reads these (Get-XdrConfigurationAssetRuleManagement). Recorded from the portal:
+#   GET    apiproxy/mtp/ndr/rulesengine/rules                        -> {"rules":[...]}
+#   POST   apiproxy/mtp/ndr/rulesengine/rules/preview/devices/count  {"Condition":<ruleDefinition>} -> {"totalCount":n}
+#   POST   apiproxy/mtp/ndr/rulesengine/rules                        {"ruleId":"","ruleName":...,"ruleDefinition":...,"isDisabled":false,"actions":[{"actionType":"TaggingAction","value":"<tag>"}],"ruleType":"Other"} -> {"ruleId":"..."}
+#   PATCH  apiproxy/mtp/ndr/rulesengine/rules/<ruleId>               the whole rule (rename, change the tag, isDisabled) -> 204
+#   DELETE apiproxy/mtp/ndr/rulesengine/rules/<ruleId>               -> 204
+#   GET    apiproxy/mtp/ndr/machines/allMachinesTags                 -> {"BuiltInTags":[...],"UserDefinedTags":[...],"DynamicRulesTags":[...]}
+# Conditions seen: DeviceName Equals, Domain StartsWith, OSPlatform In [...], InternetFacing Equals true/false,
+# OnboardingStatus In [...], Tags In [...]; a group is {"logicalOperator":"OR","conditions":[...],"conditionType":"Operational"}.
+$script:TagRulesBase = 'https://security.microsoft.com/apiproxy/mtp/ndr/rulesengine/rules'
+$script:TagRuleProps = [ordered]@{
+    DeviceName       = @{ Text = 'Device name';       Kind = 'Text'; Ops = @('Equals', 'StartsWith') }
+    Domain           = @{ Text = 'Domain';            Kind = 'Text'; Ops = @('StartsWith', 'Equals') }
+    OSPlatform       = @{ Text = 'OS platform';       Kind = 'List'; Ops = @('In') }
+    InternetFacing   = @{ Text = 'Internet facing';   Kind = 'Bool'; Ops = @('Equals') }
+    OnboardingStatus = @{ Text = 'Onboarding status'; Kind = 'List'; Ops = @('In'); Values = @('Onboarded', 'NotOnboarded', 'Unsupported', 'InsufficientInfo') }
+    Tags             = @{ Text = 'Device tag';        Kind = 'List'; Ops = @('In') }
+}
+$script:TagRuleOpText = @{ Equals = 'equals'; StartsWith = 'starts with'; In = 'is one of' }
+$script:TagRules = $null
+
+function Format-TagRuleCondition($Node, [switch]$Inner) {
+    if ($null -eq $Node) { return '' }
+    if ($Node.PSObject.Properties['predicate'] -and $Node.predicate) {
+        $p = $Node.predicate
+        $prop = if ($script:TagRuleProps.Contains("$($p.property)")) { $script:TagRuleProps["$($p.property)"].Text } else { "$($p.property)" }
+        $op = if ($script:TagRuleOpText.ContainsKey("$($p.operator)")) { $script:TagRuleOpText["$($p.operator)"] } else { "$($p.operator)" }
+        $value = if ($p.value -is [array]) { (@($p.value) -join ', ') } else { "$($p.value)" }
+        return "$prop $op $value"
+    }
+    $parts = @($Node.conditions | Where-Object { $_ } | ForEach-Object { Format-TagRuleCondition $_ -Inner })
+    $text = $parts -join " $($Node.logicalOperator) "
+    if ($Inner -and $parts.Count -gt 1) { return "($text)" }
+    return $text
+}
+
+function Clear-TagRulesPage {
+    $script:TagRules = $null
+    if (-not $dgTagRules) { return }
+    $dgTagRules.ItemsSource = $null
+    foreach ($b in $btnTagRulesRename, $btnTagRulesTag, $btnTagRulesToggle, $btnTagRulesDelete, $btnTagRulePreview, $btnTagRuleCreate) { $b.IsEnabled = $false }
+    $txtTagRulesInfo.Text = if ($script:Connection) { 'Read the rules first.' } else { 'Connect to a tenant on the Defender Sign-in page first.' }
+    $txtTagRulePreview.Text = 'Read the rules first.'
+}
+
+# the property and operator lists of the four condition rows
+for ($i = 1; $i -le 4; $i++) {
+    $prop = Get-Variable -Name "cmbTagRuleProp$i" -ValueOnly
+    $none = New-Object System.Windows.Controls.ComboBoxItem; $none.Content = '(not used)'; $none.Tag = ''; [void]$prop.Items.Add($none)
+    foreach ($key in $script:TagRuleProps.Keys) { $item = New-Object System.Windows.Controls.ComboBoxItem; $item.Content = $script:TagRuleProps[$key].Text; $item.Tag = $key; [void]$prop.Items.Add($item) }
+    $prop.Tag = $i
+    $prop.Add_SelectionChanged({
+        param($src, $e)
+        $op = Get-Variable -Name "cmbTagRuleOp$($src.Tag)" -ValueOnly
+        $op.Items.Clear()
+        $key = if ($src.SelectedItem) { "$($src.SelectedItem.Tag)" } else { '' }
+        if ($key) { foreach ($o in $script:TagRuleProps[$key].Ops) { $item = New-Object System.Windows.Controls.ComboBoxItem; $item.Content = $script:TagRuleOpText[$o]; $item.Tag = $o; [void]$op.Items.Add($item) }; $op.SelectedIndex = 0 }
+    })
+    $prop.SelectedIndex = 0
+}
+
+# The rule definition from the form; throws with every problem found
+function Get-TagRuleDefinition {
+    $problems = @(); $conditions = @()
+    for ($i = 1; $i -le 4; $i++) {
+        $prop = Get-Variable -Name "cmbTagRuleProp$i" -ValueOnly; $op = Get-Variable -Name "cmbTagRuleOp$i" -ValueOnly; $box = Get-Variable -Name "txtTagRuleValue$i" -ValueOnly
+        $key = if ($prop.SelectedItem) { "$($prop.SelectedItem.Tag)" } else { '' }
+        if (-not $key) { continue }
+        $def = $script:TagRuleProps[$key]; $operator = "$($op.SelectedItem.Tag)"; $text = $box.Text.Trim()
+        $value = $null
+        switch ($def.Kind) {
+            'Text' { if ($text) { $value = $text } else { $problems += "Condition $i ($($def.Text)): enter a value." } }
+            'Bool' { if ($text -in 'true', 'false') { $value = ($text -eq 'true') } else { $problems += "Condition $i ($($def.Text)): enter true or false." } }
+            'List' {
+                $values = @($text -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
+                if (-not $values.Count) { $problems += "Condition $i ($($def.Text)): enter one or more values, separated by commas." }
+                elseif ($def.ContainsKey('Values')) {    # $def.Values would be the hashtable's own values
+                    $allowed = @($def['Values'])
+                    $wrong = @($values | Where-Object { $allowed -notcontains $_ })
+                    if ($wrong.Count) { $problems += "Condition $i ($($def.Text)): use $($allowed -join ', ') (not: $($wrong -join ', '))." } else { $value = @($values | ForEach-Object { $v = $_; @($allowed | Where-Object { $_ -eq $v })[0] }) }
+                } else { $value = $values }
+            }
+        }
+        if ($null -ne $value) { $conditions += [ordered]@{ conditionType = 'Simple'; predicate = [ordered]@{ property = $key; operator = $operator; value = $value } } }
+    }
+    if (-not $conditions.Count -and -not $problems.Count) { $problems += 'Add at least one condition.' }
+    if ($problems.Count) { throw "The rule has $($problems.Count) problem(s):`n - $($problems -join "`n - ")" }
+    return [ordered]@{ logicalOperator = "$($cmbTagRuleLogic.SelectedItem.Tag)"; conditions = @($conditions); conditionType = 'Operational' }
+}
+
+function Read-TagRules {
+    $result = Invoke-PortalAction -Status 'Reading the device tag rules...' -Body @"
+`$r = @(Invoke-XdrRestMethod -Uri '$($script:TagRulesBase)' -ErrorAction Stop)[0]
+`$tags = `$null; try { `$tags = @(Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mtp/ndr/machines/allMachinesTags' -ErrorAction Stop)[0] } catch { }
+[PSCustomObject]@{ Kind = 'TagRules'; Json = (ConvertTo-Json -InputObject `$r -Depth 20 -Compress); Tags = (ConvertTo-Json -InputObject `$tags -Depth 5 -Compress) }
+"@
+    $item = Get-WorkerItem $result 'TagRules' 'Reading the device tag rules'
+    $answer = ConvertFrom-Json -InputObject $item.Json
+    if (-not $answer -or $answer -is [string] -or $null -eq $answer.PSObject.Properties['rules']) { Clear-TagRulesPage; throw 'The portal did not return the device tag rules in the expected form. The portal API may have changed; use the portal for now.' }
+    $script:TagRules = @($answer.rules | Where-Object { $_ })
+    $dgTagRules.ItemsSource = @($script:TagRules | ForEach-Object {
+        [PSCustomObject]@{
+            Name = "$($_.ruleName)"; Tag = (@($_.actions | Where-Object { "$($_.actionType)" -eq 'TaggingAction' -and -not $_.isDeleted } | ForEach-Object { "$($_.value)" }) -join ', ')
+            Conditions = (Format-TagRuleCondition $_.ruleDefinition); State = $(if ($_.isDisabled) { 'Off' } else { 'On' }); Devices = $(if ($null -ne $_.affectedDevicesCount) { "$($_.affectedDevicesCount)" } else { '-' })
+            LastRun = $(if ($_.lastExecutionTime) { try { ([datetime]$_.lastExecutionTime).ToLocalTime().ToString('yyyy-MM-dd HH:mm') } catch { "$($_.lastExecutionTime)" } } else { '-' }); Rule = $_
+        }
+    })
+    $tagText = ''
+    if ($item.Tags -and $item.Tags -ne 'null') { $t = ConvertFrom-Json -InputObject $item.Tags; $all = @(@($t.BuiltInTags) + @($t.UserDefinedTags) + @($t.DynamicRulesTags) | Where-Object { $_ } | Sort-Object -Unique); if ($all.Count) { $tagText = " Tags in this tenant: $($all -join ', ')." } }
+    $txtTagRulesInfo.Text = "$($script:TagRules.Count) rule(s). Read at $((Get-Date).ToString('HH:mm:ss')).$tagText"
+    foreach ($b in $btnTagRulePreview, $btnTagRuleCreate) { $b.IsEnabled = $true }
+    $txtTagRulePreview.Text = 'Fill in the rule; Preview Devices shows how many devices match now.'
+    Update-TagRuleButtons
+}
+
+function Update-TagRuleButtons {
+    $row = $dgTagRules.SelectedItem
+    foreach ($b in $btnTagRulesRename, $btnTagRulesTag, $btnTagRulesToggle, $btnTagRulesDelete) { $b.IsEnabled = [bool]$row }
+    $btnTagRulesToggle.Content = if ($row -and $row.Rule.isDisabled) { 'Turn On' } else { 'Turn Off' }
+}
+$dgTagRules.Add_SelectionChanged({ Update-TagRuleButtons })
+
+# The rule as the portal sends it in a PATCH: the fields it reads, the tagging actions without their read-only fields
+function New-TagRuleBody {
+    param($Rule, [string]$Name, [string]$Tag, $Disabled)
+    $actions = @($Rule.actions | Where-Object { $_ -and -not $_.isDeleted } | ForEach-Object { [ordered]@{ actionType = "$($_.actionType)"; value = $(if ($Tag -and "$($_.actionType)" -eq 'TaggingAction') { $Tag } else { "$($_.value)" }) } })
+    return (ConvertTo-Json -Compress -Depth 20 -InputObject ([ordered]@{
+        ruleId = "$($Rule.ruleId)"; ruleName = $(if ($Name) { $Name } else { "$($Rule.ruleName)" }); ruleDescription = "$($Rule.ruleDescription)"
+        ruleDefinition = $Rule.ruleDefinition; isDisabled = $(if ($null -ne $Disabled) { [bool]$Disabled } else { [bool]$Rule.isDisabled }); actions = @($actions); ruleType = $(if ("$($Rule.ruleType)") { "$($Rule.ruleType)" } else { 'Other' })
+    }))
+}
+
+# Sends one change; reads the rules again in the same call first (the rule must still be as read, a new name must be free)
+function Invoke-TagRuleChange {
+    param([string]$Method, [string]$RuleId, [string]$Body, [string]$Expected, [string]$NewName, [string]$Status)
+    $result = Invoke-PortalAction -Status $Status -Params '$Method, $RuleId, $Body, $Expected, $NewName' -Arguments @($Method, $RuleId, $Body, $Expected, $NewName) -Body @"
+`$base = '$($script:TagRulesBase)'
+`$rules = @(@(Invoke-XdrRestMethod -Uri `$base -ErrorAction Stop)[0].rules | Where-Object { `$_ })
+if (`$NewName -and @(`$rules | Where-Object { "`$(`$_.ruleName)" -ieq `$NewName -and "`$(`$_.ruleId)" -ne `$RuleId }).Count) { [PSCustomObject]@{ Kind = 'TagRuleSet'; Status = 'NameTaken'; Id = ''; Errors = @() }; return }
+if (`$Method -ne 'POST') {
+    `$rule = @(`$rules | Where-Object { "`$(`$_.ruleId)" -eq `$RuleId })[0]
+    if (-not `$rule) { [PSCustomObject]@{ Kind = 'TagRuleSet'; Status = 'Gone'; Id = ''; Errors = @() }; return }
+    `$fingerprint = { $($script:TagRuleFingerprint) }
+    if ((& `$fingerprint `$rule) -ne `$Expected) { [PSCustomObject]@{ Kind = 'TagRuleSet'; Status = 'Changed'; Id = ''; Errors = @() }; return }
+}
+`$errors = @(); `$id = `$RuleId
+try {
+    switch (`$Method) {
+        'POST'   { `$answer = Invoke-XdrRestMethod -Uri `$base -Method POST -Body `$Body -ContentType 'application/json' -ErrorAction Stop; `$id = "`$(`$answer.ruleId)" }
+        'PATCH'  { [void](Invoke-XdrRestMethod -Uri "`$base/`$RuleId" -Method PATCH -Body `$Body -ContentType 'application/json' -ErrorAction Stop) }
+        'DELETE' { [void](Invoke-XdrRestMethod -Uri "`$base/`$RuleId" -Method DELETE -ErrorAction Stop) }
+    }
+} catch { `$errors += "`$(`$_.Exception.Message)" }
+[PSCustomObject]@{ Kind = 'TagRuleSet'; Status = `$(if (`$errors.Count) { 'Failed' } else { 'Sent' }); Id = `$id; Errors = @(`$errors) }
+"@
+    $outcome = Get-WorkerItem $result 'TagRuleSet' $Status
+    $outcome | Add-Member -NotePropertyName Problems -NotePropertyValue @(@($outcome.Errors) + @($result.Errors) | Where-Object { $_ } | Select-Object -Unique) -Force
+    return $outcome
+}
+
+function Show-TagRuleOutcome {
+    param($Outcome, [bool]$Verified, [string]$Done, [string]$NotDone)
+    switch ($Outcome.Status) {
+        'NameTaken' { Show-Message 'Another rule already has this name; nothing was changed.' 'Device Tag Rules' 'Warning' | Out-Null; return }
+        'Gone'      { Show-Message 'The rule no longer exists in the tenant; nothing was changed.' 'Device Tag Rules' 'Warning' | Out-Null; return }
+        'Changed'   { Show-Message 'The rule was changed in the tenant since it was read; nothing was changed. Check the rule shown now and try again.' 'Device Tag Rules' 'Warning' | Out-Null; return }
+    }
+    if ($Verified -and -not $Outcome.Problems.Count) { Show-Message $Done 'Device Tag Rules' | Out-Null; return }
+    $text = if ($Verified) { 'The change was read back as requested, but the portal reported a problem.' } else { $NotDone }
+    if ($Outcome.Problems.Count) { $text += "`n`nMessages from the portal:`n - " + (($Outcome.Problems | Select-Object -First 3) -join "`n - ") }
+    Show-Message $text 'Device Tag Rules' 'Warning' | Out-Null
+}
+function Get-TagRuleById([string]$Id) { return @($script:TagRules | Where-Object { "$($_.ruleId)" -eq $Id })[0] }
+# What a rule looks like for the "unchanged since read" check: name, state, tags and conditions (no timestamps, which
+# are converted differently on each side). The worker uses the same script.
+$script:TagRuleFingerprint = 'param($r) ConvertTo-Json -Compress -Depth 20 -InputObject @("$($r.ruleName)", [bool]$r.isDisabled, ((@($r.actions | Where-Object { $_ -and -not $_.isDeleted } | ForEach-Object { "$($_.actionType)=$($_.value)" })) -join "|"), $r.ruleDefinition)'
+function Get-TagRuleFingerprint($Rule) { return (& ([scriptblock]::Create($script:TagRuleFingerprint)) $Rule) }
+function Test-TagText([string]$Tag) { return ($Tag -and $Tag.Length -le 200 -and $Tag -notmatch '[,;]') }
+
+$btnTagRulesRead.Add_Click({
+    try { Read-TagRules }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tag Rules' 'Error' | Out-Null } }
+})
+
+$btnTagRulePreview.Add_Click({
+    try {
+        $definition = Get-TagRuleDefinition
+        $result = Invoke-PortalAction -Status 'Counting the matching devices...' -Params '$Body' -Arguments @((ConvertTo-Json -Compress -Depth 20 -InputObject ([ordered]@{ Condition = $definition }))) -Body @"
+`$a = Invoke-XdrRestMethod -Uri '$($script:TagRulesBase)/preview/devices/count' -Method POST -Body `$Body -ContentType 'application/json' -ErrorAction Stop
+[PSCustomObject]@{ Kind = 'TagRulePreview'; Count = `$a.totalCount }
+"@
+        $item = Get-WorkerItem $result 'TagRulePreview' 'Counting the matching devices'
+        $txtTagRulePreview.Text = "$($item.Count) device(s) match these conditions now ($((Get-Date).ToString('HH:mm:ss')))."
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tag Rules' 'Error' | Out-Null } }
+})
+
+$btnTagRuleCreate.Add_Click({
+    try {
+        $name = $txtTagRuleName.Text.Trim(); $tag = $txtTagRuleTag.Text.Trim()
+        if (-not $name -or $name.Length -gt 100) { throw 'Enter a rule name of at most 100 characters.' }
+        if (-not (Test-TagText $tag)) { throw 'Enter the tag to add: 1 to 200 characters, no comma or semicolon.' }
+        $definition = Get-TagRuleDefinition
+        # the device count first, as the portal shows it; a condition the portal does not accept stops here
+        $previewResult = Invoke-PortalAction -Status 'Counting the matching devices...' -Params '$Body' -Arguments @((ConvertTo-Json -Compress -Depth 20 -InputObject ([ordered]@{ Condition = $definition }))) -Body @"
+`$a = Invoke-XdrRestMethod -Uri '$($script:TagRulesBase)/preview/devices/count' -Method POST -Body `$Body -ContentType 'application/json' -ErrorAction Stop
+[PSCustomObject]@{ Kind = 'TagRulePreview'; Count = `$a.totalCount }
+"@
+        $count = (Get-WorkerItem $previewResult 'TagRulePreview' 'Counting the matching devices').Count
+        $question = "Create the device tag rule?`n`nTenant: $($script:Connection.TenantId)`n`nRule: $name`nTag: $tag`nConditions: $(Format-TagRuleCondition ([PSCustomObject]@{ logicalOperator = $definition.logicalOperator; conditions = @($definition.conditions | ForEach-Object { [PSCustomObject]@{ predicate = [PSCustomObject]$_.predicate } }) }))`n`n$count device(s) match now and get the tag; devices that match later get it too."
+        if ((Show-Message $question 'Device Tag Rules' 'Question' 'YesNo') -ne 'Yes') { return }
+        $body = ConvertTo-Json -Compress -Depth 20 -InputObject ([ordered]@{ ruleId = ''; ruleName = $name; ruleDescription = ''; ruleDefinition = $definition; isDisabled = $false; actions = @([ordered]@{ actionType = 'TaggingAction'; value = $tag }); ruleType = 'Other' })
+        $outcome = Invoke-TagRuleChange -Method 'POST' -Body $body -NewName $name -Status 'Creating the device tag rule...'
+        Read-TagRules
+        $created = @($script:TagRules | Where-Object { "$($_.ruleName)" -eq $name -and @($_.actions | Where-Object { "$($_.value)" -eq $tag }).Count })[0]
+        Show-TagRuleOutcome $outcome ([bool]$created) "The rule '$name' was created and read back. $count device(s) match now." "Not applied: the rule '$name' was not found after reading back."
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tag Rules' 'Error' | Out-Null } }
+})
+
+$btnTagRulesRename.Add_Click({
+    try {
+        $rule = $dgTagRules.SelectedItem.Rule; if (-not $rule) { throw 'Select a rule first.' }
+        $name = Read-TextInput 'Rename Rule' "New name for the rule '$($rule.ruleName)':" "$($rule.ruleName)"
+        if (-not $name -or $name -ceq "$($rule.ruleName)") { return }
+        if ($name.Length -gt 100) { throw 'The name can have at most 100 characters.' }
+        if ((Show-Message "Rename the rule '$($rule.ruleName)' to '$name'?`n`nTenant: $($script:Connection.TenantId)" 'Device Tag Rules' 'Question' 'YesNo') -ne 'Yes') { return }
+        $outcome = Invoke-TagRuleChange -Method 'PATCH' -RuleId "$($rule.ruleId)" -Body (New-TagRuleBody $rule -Name $name) -Expected (Get-TagRuleFingerprint $rule) -NewName $name -Status 'Renaming the rule...'
+        Read-TagRules
+        $now = Get-TagRuleById "$($rule.ruleId)"
+        Show-TagRuleOutcome $outcome ($now -and "$($now.ruleName)" -eq $name) "The rule was renamed to '$name' (read back)." 'Not applied: the rule still has its old name after reading back.'
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tag Rules' 'Error' | Out-Null } }
+})
+
+$btnTagRulesTag.Add_Click({
+    try {
+        $rule = $dgTagRules.SelectedItem.Rule; if (-not $rule) { throw 'Select a rule first.' }
+        $old = @($rule.actions | Where-Object { "$($_.actionType)" -eq 'TaggingAction' -and -not $_.isDeleted } | ForEach-Object { "$($_.value)" })
+        if ($old.Count -ne 1) { throw 'This rule does not have exactly one tag; change it in the portal.' }
+        $tag = Read-TextInput 'Change Tag' "New tag for the rule '$($rule.ruleName)' (now: $($old[0])):" $old[0]
+        if (-not $tag -or $tag -ceq $old[0]) { return }
+        if (-not (Test-TagText $tag)) { throw 'The tag must have 1 to 200 characters, without comma or semicolon.' }
+        if ((Show-Message "Change the tag of the rule '$($rule.ruleName)' from '$($old[0])' to '$tag'?`n`nTenant: $($script:Connection.TenantId)`n`nThe $($rule.affectedDevicesCount) matching device(s) get the new tag." 'Device Tag Rules' 'Question' 'YesNo') -ne 'Yes') { return }
+        $outcome = Invoke-TagRuleChange -Method 'PATCH' -RuleId "$($rule.ruleId)" -Body (New-TagRuleBody $rule -Tag $tag) -Expected (Get-TagRuleFingerprint $rule) -Status 'Changing the tag of the rule...'
+        Read-TagRules
+        $now = Get-TagRuleById "$($rule.ruleId)"
+        Show-TagRuleOutcome $outcome ($now -and @($now.actions | Where-Object { "$($_.value)" -eq $tag -and -not $_.isDeleted }).Count) "The rule now adds the tag '$tag' (read back)." 'Not applied: the rule still has its old tag after reading back.'
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tag Rules' 'Error' | Out-Null } }
+})
+
+$btnTagRulesToggle.Add_Click({
+    try {
+        $rule = $dgTagRules.SelectedItem.Rule; if (-not $rule) { throw 'Select a rule first.' }
+        $disable = -not $rule.isDisabled
+        if ((Show-Message "Turn the rule '$($rule.ruleName)' $(if ($disable) { 'OFF' } else { 'on' })?`n`nTenant: $($script:Connection.TenantId)$(if ($disable) { "`n`nNew devices no longer get its tag." })" 'Device Tag Rules' 'Question' 'YesNo') -ne 'Yes') { return }
+        $outcome = Invoke-TagRuleChange -Method 'PATCH' -RuleId "$($rule.ruleId)" -Body (New-TagRuleBody $rule -Disabled $disable) -Expected (Get-TagRuleFingerprint $rule) -Status 'Saving the rule...'
+        Read-TagRules
+        $now = Get-TagRuleById "$($rule.ruleId)"
+        Show-TagRuleOutcome $outcome ($now -and [bool]$now.isDisabled -eq $disable) "The rule '$($rule.ruleName)' is now $(if ($disable) { 'off' } else { 'on' }) (read back)." "Not applied: the rule is still $(if ($disable) { 'on' } else { 'off' }) after reading back."
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tag Rules' 'Error' | Out-Null } }
+})
+
+$btnTagRulesDelete.Add_Click({
+    try {
+        $rule = $dgTagRules.SelectedItem.Rule; if (-not $rule) { throw 'Select a rule first.' }
+        if ((Show-Message "DELETE the rule '$($rule.ruleName)'?`n`nTenant: $($script:Connection.TenantId)`n`nDevices no longer get its tag automatically. This cannot be undone." 'Device Tag Rules' 'Warning' 'YesNo') -ne 'Yes') { return }
+        $outcome = Invoke-TagRuleChange -Method 'DELETE' -RuleId "$($rule.ruleId)" -Expected (Get-TagRuleFingerprint $rule) -Status 'Deleting the rule...'
+        Read-TagRules
+        Show-TagRuleOutcome $outcome (-not (Get-TagRuleById "$($rule.ruleId)")) "The rule '$($rule.ruleName)' was deleted (read back)." 'Not applied: the rule still exists after reading back.'
+    }
+    catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Device Tag Rules' 'Error' | Out-Null } }
+})
+Clear-TagRulesPage
 
 # ---------- Defender for Identity action account ----------
 $script:MdiState = $null
@@ -10150,11 +10506,11 @@ function Set-ActiveCustomer {
 
 # A small dialog that asks for one line of text; returns $null when cancelled
 function Read-TextInput {
-    param([string]$Title, [string]$Prompt)
+    param([string]$Title, [string]$Prompt, [string]$Default = '')
     $window = New-Object System.Windows.Window -Property @{ Title = $Title; Width = 460; SizeToContent = 'Height'; WindowStartupLocation = 'CenterOwner'; Owner = $Form; ResizeMode = 'NoResize'; Background = '#F3F4F6' }
     $panel = New-Object System.Windows.Controls.StackPanel -Property @{ Margin = (New-Object System.Windows.Thickness(14)) }
     [void]$panel.Children.Add((New-Object System.Windows.Controls.TextBlock -Property @{ Text = $Prompt; TextWrapping = 'Wrap'; FontFamily = 'Segoe UI'; Margin = (New-Object System.Windows.Thickness(0, 0, 0, 8)) }))
-    $box = New-Object System.Windows.Controls.TextBox -Property @{ FontFamily = 'Segoe UI'; Padding = (New-Object System.Windows.Thickness(4, 3, 4, 3)) }
+    $box = New-Object System.Windows.Controls.TextBox -Property @{ FontFamily = 'Segoe UI'; Padding = (New-Object System.Windows.Thickness(4, 3, 4, 3)); Text = $Default }
     [void]$panel.Children.Add($box)
     $buttons = New-Object System.Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; HorizontalAlignment = 'Right'; Margin = (New-Object System.Windows.Thickness(0, 12, 0, 0)) }
     $ok = New-Object System.Windows.Controls.Button -Property @{ Content = 'OK'; Width = 100; IsDefault = $true; Margin = (New-Object System.Windows.Thickness(0, 0, 8, 0)); Padding = (New-Object System.Windows.Thickness(8, 4, 8, 4)) }

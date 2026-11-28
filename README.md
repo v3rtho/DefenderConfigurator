@@ -16,9 +16,10 @@ A PowerShell tool with a graphical interface for setting a **Defender blueprint 
 | Endpoint advanced features (EDR in block mode, tamper protection, web content filtering, live response, streamlined connectivity, Intune connection, and so on) | Yes | Yes |
 | Preview features (Defender XDR and Identity, Endpoint, Cloud Apps) | Yes | Yes |
 | Enforcement scope of security settings management (main switch and scope per platform) | Yes | Yes |
+| Rule-based device tags (asset rule management) | Yes | Yes |
 | Active Defender workloads | Yes | No, shown for information |
 
-Separate pages, each with its own read, confirmation and verification. Device Groups, Device Tags and Enforcement Scope are in the *Endpoints* menu; Preview Features and Defender RBAC in *Defender Portal*:
+Separate pages, each with its own read, confirmation and verification. Device Groups, Device Tags, Enforcement Scope and Device Tag Rules are in the *Endpoints* menu; Preview Features and Defender RBAC in *Defender Portal*:
 
 | Page | XDRInternals cmdlet | What you can do |
 | --- | --- | --- |
@@ -26,6 +27,7 @@ Separate pages, each with its own read, confirmation and verification. Device Gr
 | Device Groups | `Set-XdrEndpointDeviceRbacGroup` | Reorder, edit (JSON), duplicate and delete device groups; export them to a file and import them into another tenant |
 | Device Tags | `Set-XdrEndpointDeviceTag` | Find devices by name and add or remove manual tags on the selected devices |
 | Enforcement Scope | `Invoke-XdrRestMethod` (portal API `mtp/siamApi/mdestatus`) | Security settings management: turn *Use MDE to enforce security configuration settings from Intune* on or off, and choose per platform (Windows Client, Windows Server, domain controllers, Linux, macOS) *Off*, *On all devices* or *On tagged devices* (tag `MDE-Management`). Ticking the switch starts the platforms on *tagged devices*, not the portal's *all devices* |
+| Device Tag Rules | `Invoke-XdrRestMethod` (portal API `mtp/ndr/rulesengine/rules`) | Rule-based tags (asset rule management): list the rules with their conditions, tag, state and number of matching devices. Create a rule with up to four conditions (device name, domain, OS platform, internet facing, onboarding status, device tag), combined with AND or OR, after a preview of how many devices match. Rename a rule, change its tag, turn it off or on, or delete it. The conditions of an existing rule are changed in the portal |
 | Defender RBAC | Microsoft Graph beta `roleManagement/defender` (not XDRInternals) | Show the unified RBAC status per workload; list roles and assignments; create custom roles from templates, your own selection of permissions or a JSON file; assign them to Entra ID groups for all or chosen workloads; export roles |
 
 **Defender RBAC.** XDRInternals cannot create roles, so this page uses Microsoft's documented Graph beta API for Defender XDR unified RBAC, through the Graph sign-in with the option *Also request the Defender RBAC permission* (`RoleManagement.ReadWrite.Defender`, admin consent needed). Microsoft does not publish the full list of Defender permissions: the templates use only the permission names from Microsoft's Graph examples, and the page loads the tenant's own list when Graph returns it (otherwise the documented names plus the ones existing roles use). An existing role is never changed; when the assignment fails, the new role is removed again. Defender roles only apply to workloads where unified RBAC is turned on, which the page shows through the Defender portal session.
