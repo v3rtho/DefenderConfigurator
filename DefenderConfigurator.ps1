@@ -1,5 +1,4 @@
-﻿#Requires -Version 7.0
-<#
+﻿<#
 .SYNOPSIS
     Defender Configurator: applies your blueprints and customer settings to a new customer tenant: Defender portal
     (endpoints, identities, cloud apps), email and collaboration, Defender RBAC and Intune Defender policies.
@@ -42,6 +41,7 @@
     Author : Thomas Verheyden (vertho.tech)
     Disclaimer: provided as is, use at your own risk.
 #>
+#Requires -Version 7.0
 [CmdletBinding()]
 param(
     [Alias('BaselinePath')][string]$BlueprintPath,
