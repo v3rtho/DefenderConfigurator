@@ -3430,7 +3430,8 @@ function Remove-GroupIdentity {
 
 function Get-NextGroupPriority {
     $values = @($script:GroupsWork.Items | Where-Object { -not (Test-UngroupedGroup $_) } | ForEach-Object { Get-FirstProperty $_.Obj @('Priority') } | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_ })
-    if ($values.Count) { return (($values | Measure-Object -Maximum).Maximum + 1) } else { return 0 }
+    # Measure-Object returns a double: the portal refuses a Priority of 3.0, so it is made a whole number
+    if ($values.Count) { return [int](($values | Measure-Object -Maximum).Maximum + 1) } else { return 0 }
 }
 
 # Adds a group before the ungrouped one
@@ -3672,6 +3673,8 @@ $btnGroupsSave.Add_Click({
         $question = "Save the device groups to this tenant?`n`nTenant: $($script:Connection.TenantId)`n`n" + ($lines -join "`n") + "`n`nThe whole list of $($objects.Count) groups is sent. Device membership and analyst access are recalculated, which can take a while."
         if ((Show-Message $question 'Device Groups' 'Warning' 'YesNo') -ne 'Yes') { return }
 
+        # the portal only accepts whole numbers as Priority ("Input string '3.0' is not a valid integer")
+        foreach ($obj in $objects) { if ($obj.PSObject.Properties['Priority'] -and $null -ne $obj.Priority) { $obj.Priority = [int][math]::Round([double]$obj.Priority) } }
         $newJson = ConvertTo-Json -InputObject $objects -Depth 20 -Compress
         $result = Invoke-PortalAction -Status 'Saving the device groups...' -Params '$OriginalJson, $NewJson' -Arguments @($work.OriginalJson, $newJson) -Body @'
 $current = ConvertTo-Json -InputObject @(Get-XdrEndpointDeviceRbacGroup -Force -ErrorAction Stop | Where-Object { $null -ne $_ }) -Depth 20 -Compress
@@ -10455,7 +10458,7 @@ $add = @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { $_ 
 if (-not $add.Count) { [PSCustomObject]@{ Kind = 'BlSet'; Errors = @() }; return }
 $custom = @($current | Where-Object { -not (& $isUngrouped $_) }); $ungrouped = @($current | Where-Object { & $isUngrouped $_ })
 $priorities = @($custom | ForEach-Object { $_.Priority } | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_ })
-$next = if ($priorities.Count) { ($priorities | Measure-Object -Maximum).Maximum + 1 } else { 0 }
+$next = if ($priorities.Count) { [int](($priorities | Measure-Object -Maximum).Maximum + 1) } else { 0 }    # a whole number: the portal refuses 3.0
 foreach ($group in $add) {
     foreach ($name in @($group.PSObject.Properties.Name)) { if ($name -in 'MachineGroupId', 'Id', 'id', 'LastUpdated', 'LastUpdatedBy') { $group.PSObject.Properties.Remove($name) } }
     $group | Add-Member -NotePropertyName MachineGroupId -NotePropertyValue -1 -Force    # a new group, as the portal sends it (recorded)
