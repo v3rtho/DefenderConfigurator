@@ -165,7 +165,8 @@ A blueprint only holds settings that fit any tenant. Things that belong to one c
 
 **Customer Settings** (under *Blueprints*) works with one file per customer in the `Customers` folder, made from `Customers\_Template.json` with **New from Template...**. A customer file holds:
 
-- device groups and device tags, for example the tag `MDE-Management` for the devices that get the Intune policies when the enforcement scope is *On tagged devices*. These are manual tags on the devices that exist now; to tag devices onboarded later as well, create a rule on the *Device Tag Rules* page;
+- device groups and device tags, for example the tag `MDE-Management` for the devices that get the Intune policies when the enforcement scope is *On tagged devices*. These are manual tags on the devices that exist now;
+- device tag rules, which tag devices automatically, also devices onboarded later (the same conditions as the *Device Tag Rules* page);
 - MDI directory services accounts;
 - Defender roles with their Entra ID groups;
 - managed domains and IP ranges;

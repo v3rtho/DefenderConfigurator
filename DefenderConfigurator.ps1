@@ -9836,6 +9836,46 @@ function Import-Customer {
         if (-not $devices.Count) { $p.Add("endpoints.deviceTags: the tag '$tag' lists no devices."); continue }
         $tags += [PSCustomObject]@{ Tag = $tag; Devices = $devices }
     }
+    # rule-based tags: the same properties, operators and value types as the Device Tag Rules page
+    $tagRules = @()
+    foreach ($entry in @(Get-CuProp $endpoints 'deviceTagRules' | Where-Object { $null -ne $_ })) {
+        $ruleName = "$(Get-CuProp $entry 'name')".Trim(); $ruleTag = "$(Get-CuProp $entry 'tag')".Trim()
+        $where = "endpoints.deviceTagRules '$ruleName'"
+        if (-not $ruleName -or $ruleName.Length -gt 100) { $p.Add('endpoints.deviceTagRules: every rule needs a name of at most 100 characters.'); continue }
+        if (-not $ruleTag -or $ruleTag.Length -gt 200 -or $ruleTag -match '[,;]') { $p.Add("$where`: 'tag' must have 1 to 200 characters, without comma or semicolon."); continue }
+        $matchText = "$(Get-CuProp $entry 'match')".Trim(); if (-not $matchText) { $matchText = 'AND' }
+        $logic = @('AND', 'OR' | Where-Object { $_ -eq $matchText })[0]
+        if (-not $logic) { $p.Add("$where`: 'match' must be AND or OR."); continue }
+        $conditions = @(); $bad = $false; $n = 0
+        foreach ($condition in @(Get-CuProp $entry 'conditions' | Where-Object { $null -ne $_ })) {
+            $n++
+            $prop = @($script:TagRuleProps.Keys | Where-Object { $_ -eq "$(Get-CuProp $condition 'property')" })[0]
+            if (-not $prop) { $p.Add("$where condition $n`: unknown property '$(Get-CuProp $condition 'property')' (use $(@($script:TagRuleProps.Keys) -join ', '))."); $bad = $true; continue }
+            $def = $script:TagRuleProps[$prop]
+            $operator = @($def.Ops | Where-Object { $_ -eq "$(Get-CuProp $condition 'operator')" })[0]
+            if (-not $operator) { $p.Add("$where condition $n ($prop): the operator must be $($def.Ops -join ' or ')."); $bad = $true; continue }
+            $raw = Get-CuProp $condition 'value'; $value = $null
+            switch ($def.Kind) {
+                'Text' { if ($raw -is [string] -and $raw.Trim()) { $value = $raw.Trim() } else { $p.Add("$where condition $n ($prop): the value must be text.") } }
+                'Bool' { if ($raw -is [bool]) { $value = $raw } else { $p.Add("$where condition $n ($prop): the value must be true or false, without quotes.") } }
+                'List' {
+                    $values = @(ConvertTo-CuList $raw)
+                    if (-not $values.Count) { $p.Add("$where condition $n ($prop): enter one or more values, as a list.") }
+                    elseif ($def.ContainsKey('Values')) {
+                        $allowed = @($def['Values']); $wrong = @($values | Where-Object { $allowed -notcontains $_ })
+                        if ($wrong.Count) { $p.Add("$where condition $n ($prop): use $($allowed -join ', ') (not: $($wrong -join ', '))") } else { $value = @($values | ForEach-Object { $v = $_; @($allowed | Where-Object { $_ -eq $v })[0] }) }
+                    } else { $value = $values }
+                }
+            }
+            if ($null -eq $value) { $bad = $true; continue }
+            $conditions += [ordered]@{ conditionType = 'Simple'; predicate = [ordered]@{ property = $prop; operator = $operator; value = $value } }
+        }
+        if (-not $n) { $p.Add("$where`: add at least one condition."); continue }
+        if ($bad) { continue }
+        if (@($tagRules | Where-Object { $_.Name -ieq $ruleName }).Count) { $p.Add("endpoints.deviceTagRules: '$ruleName' is listed more than once."); continue }
+        $definition = [ordered]@{ logicalOperator = $logic; conditions = @($conditions); conditionType = 'Operational' }
+        $tagRules += [PSCustomObject]@{ Name = $ruleName; Tag = $ruleTag; Definition = $definition; Summary = (Format-TagRuleCondition (ConvertTo-Json -InputObject $definition -Depth 20 | ConvertFrom-Json)) }
+    }
 
     # identities
     $accounts = @()
@@ -9907,7 +9947,7 @@ function Import-Customer {
     if ($p.Count) { throw "The customer file has $($p.Count) problem(s):`n - " + ($p -join "`n - ") }
     return [PSCustomObject]@{
         Name = $name; TenantId = $tenant.ToLowerInvariant(); Description = "$(Get-CuProp $json 'description')"; Path = (Resolve-Path -LiteralPath $Path).Path
-        Overrides = $overrides; Groups = $groups; Tags = $tags; Accounts = $accounts; Roles = $roles; Domains = $domains; Ranges = $ranges
+        Overrides = $overrides; Groups = $groups; Tags = $tags; TagRules = $tagRules; Accounts = $accounts; Roles = $roles; Domains = $domains; Ranges = $ranges
         Reported = $reported; Priority = $priority; PhishUsers = $phishUsers; PhishDomains = $phishDomains; NoRewrite = $noRewrite; MalwareAdmin = $malwareAdmin
     }
 }
@@ -9959,7 +9999,7 @@ function Assert-CustomerTenant {
 function Test-CuSession([string]$Session) { switch ($Session) { 'Xdr' { return [bool]$script:Connection } 'Exo' { return [bool]$script:ExoConnection } 'Graph' { return [bool]$script:Graph } }; return $false }
 function Get-CuSessions($Customer) {
     $sessions = @()
-    if (@($Customer.Groups).Count -or @($Customer.Tags).Count -or @($Customer.Accounts).Count -or @($Customer.Domains).Count -or @($Customer.Ranges).Count) { $sessions += 'Xdr' }
+    if (@($Customer.Groups).Count -or @($Customer.Tags).Count -or @($Customer.TagRules).Count -or @($Customer.Accounts).Count -or @($Customer.Domains).Count -or @($Customer.Ranges).Count) { $sessions += 'Xdr' }
     if ($Customer.Reported -or @($Customer.Priority).Count -or @($Customer.PhishUsers).Count -or @($Customer.PhishDomains).Count -or @($Customer.NoRewrite).Count -or $Customer.MalwareAdmin) { $sessions += 'Exo' }
     if (@($Customer.Roles).Count) { $sessions += 'Graph' }
     return $sessions
@@ -9988,6 +10028,11 @@ $script:CuXdrReaders = @{
     CuMdi = $script:MdiDirectoryReadWorker + @'
 
     $data = @{ Ids = @($all | ForEach-Object { "$($_.Id)".ToLowerInvariant() }) }
+'@
+    CuTagRules = @'
+    $r = @(Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mtp/ndr/rulesengine/rules' -ErrorAction Stop)[0]
+    if (-not $r -or $r -is [string] -or $null -eq $r.PSObject.Properties['rules']) { throw 'The portal did not return the device tag rules in the expected form.' }
+    $data = @{ Rules = @($r.rules | Where-Object { $_ } | ForEach-Object { @{ Name = "$($_.ruleName)"; Tags = @($_.actions | Where-Object { $_ -and "$($_.actionType)" -eq 'TaggingAction' -and -not $_.isDeleted } | ForEach-Object { "$($_.value)" }); Disabled = [bool]$_.isDisabled; Definition = $_.ruleDefinition } }) }
 '@
     CuMda = @'
     $s = Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mcas/cas/api/v1/settings/' -ErrorAction Stop
@@ -10036,7 +10081,7 @@ function Read-CustomerState {
     $notSignedIn = { param($Session) "Not read: sign in on the $($script:CuSessionNames[$Session]) page first" }
 
     # ----- Defender portal: device groups and tags, MDI accounts, managed domains and IP ranges
-    $xdrAreas = @(); if (@($Customer.Groups).Count) { $xdrAreas += 'CuGroups' }; if (@($Customer.Tags).Count) { $xdrAreas += 'CuTags' }; if (@($Customer.Accounts).Count) { $xdrAreas += 'CuMdi' }; if (@($Customer.Domains).Count -or @($Customer.Ranges).Count) { $xdrAreas += 'CuMda' }
+    $xdrAreas = @(); if (@($Customer.Groups).Count) { $xdrAreas += 'CuGroups' }; if (@($Customer.Tags).Count) { $xdrAreas += 'CuTags' }; if (@($Customer.TagRules).Count) { $xdrAreas += 'CuTagRules' }; if (@($Customer.Accounts).Count) { $xdrAreas += 'CuMdi' }; if (@($Customer.Domains).Count -or @($Customer.Ranges).Count) { $xdrAreas += 'CuMda' }
     $xdr = @{}
     if ($xdrAreas.Count) {
         if (-not $script:Connection) { foreach ($a in $xdrAreas) { $xdr[$a] = @{ Error = (& $notSignedIn 'Xdr') } } }
@@ -10079,6 +10124,24 @@ function Read-CustomerState {
                 $has = @($tags | Where-Object { $_ -ieq $entry.Tag }).Count -gt 0
                 $rows.Add((New-CuRow $key $section $item $entry.Tag $(if ($tags.Count) { $tags -join ', ' } else { '(no tags)' }) $(if ($has) { 'Match' } else { 'Differs' }) $(if ($has) { 'The device has the tag' } else { 'Missing: the tag is added' }) 'AddTag' @{ Id = "$($device.Id)"; Tag = $entry.Tag; Device = $deviceName }))
             }
+        }
+    }
+    if (@($Customer.TagRules).Count) {
+        $section = 'Device tag rules'
+        if ($xdr.CuTagRules.Error) { & $unavailable 'TagRule' $section @($Customer.TagRules | ForEach-Object { $_.Name }) $xdr.CuTagRules.Error }
+        else {
+            $current = @($xdr.CuTagRules.Data.Rules)
+            foreach ($rule in $Customer.TagRules) {
+                $wanted = "$($rule.Tag) when $($rule.Summary)"
+                $existing = @($current | Where-Object { "$($_.Name)" -ieq $rule.Name })[0]
+                if (-not $existing) { $rows.Add((New-CuRow "TagRule|$($rule.Name)" $section $rule.Name $wanted '-' 'Differs' 'Missing: the rule is created' 'AddTagRule' $rule)); continue }
+                $tags = @($existing.Tags | ForEach-Object { "$_" })
+                $summary = Format-TagRuleCondition $existing.Definition
+                $currentText = "$($tags -join ', ') when $summary$(if ($existing.Disabled) { ' (off)' })"
+                $same = ($tags.Count -eq 1 -and $tags[0] -ieq $rule.Tag -and $summary -eq $rule.Summary)
+                $rows.Add((New-CuRow "TagRule|$($rule.Name)" $section $rule.Name $wanted $currentText $(if ($same -and -not $existing.Disabled) { 'Match' } else { 'Manual' }) $(if ($same -and $existing.Disabled) { 'Exists but is turned off: turn it on on the Device Tag Rules page' } elseif ($same) { 'Exists with this tag and these conditions' } else { 'Exists with another tag or other conditions: change it on the Device Tag Rules page or in the portal' })))
+            }
+            foreach ($rule in @($current | Where-Object { $n = "$($_.Name)"; -not @($Customer.TagRules | Where-Object { $_.Name -ieq $n }).Count })) { $rows.Add((New-CuRow "Extra|TagRule|$($rule.Name)" $section "$($rule.Name)" '-' "$(@($rule.Tags) -join ', ')" 'Extra' 'In the tenant, not in the customer file (left as it is)')) }
         }
     }
     if (@($Customer.Accounts).Count) {
@@ -10255,6 +10318,22 @@ foreach ($group in @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-
 }
 [PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
 '@
+    AddTagRule = @'
+# recorded from the portal (asset rule management): the rules are read again in the same call and a rule is only created when
+# no rule has its name; the device count preview runs first, as in the portal, so a condition the portal refuses creates nothing
+$base = 'https://security.microsoft.com/apiproxy/mtp/ndr/rulesengine/rules'
+$errors = @()
+$names = @(@(Invoke-XdrRestMethod -Uri $base -ErrorAction Stop)[0].rules | Where-Object { $_ } | ForEach-Object { "$($_.ruleName)".ToLowerInvariant() })
+foreach ($rule in @(ConvertFrom-Json -InputObject $Json -NoEnumerate | ForEach-Object { $_ })) {
+    if ($names -contains "$($rule.Name)".ToLowerInvariant()) { continue }
+    try {
+        [void](Invoke-XdrRestMethod -Uri "$base/preview/devices/count" -Method POST -Body (ConvertTo-Json -Compress -Depth 20 -InputObject ([ordered]@{ Condition = $rule.Definition })) -ContentType 'application/json' -ErrorAction Stop)
+        $body = ConvertTo-Json -Compress -Depth 20 -InputObject ([ordered]@{ ruleId = ''; ruleName = "$($rule.Name)"; ruleDescription = ''; ruleDefinition = $rule.Definition; isDisabled = $false; actions = @([ordered]@{ actionType = 'TaggingAction'; value = "$($rule.Tag)" }); ruleType = 'Other' })
+        [void](Invoke-XdrRestMethod -Uri $base -Method POST -Body $body -ContentType 'application/json' -ErrorAction Stop)
+    } catch { $errors += "$($rule.Name): $($_.Exception.Message)" }
+}
+[PSCustomObject]@{ Kind = 'BlSet'; Errors = @($errors) }
+'@
     AddMdi = $script:MdiDirectoryReadWorker + @'
 
 # checked again in the same call: an account that exists already is not added again; the exact body the portal sends for a gMSA
@@ -10357,6 +10436,7 @@ function Invoke-CuChanges {
         $groups = @($byKind.AddTag | Group-Object { $_.Data.Tag } | ForEach-Object { @{ Tag = $_.Name; Ids = @($_.Group | ForEach-Object { $_.Data.Id } | Select-Object -Unique) } })
         & $run 'Device tags' { Invoke-CuWriter 'Xdr' 'Adding the device tags...' $script:CuWriters.AddTag (ConvertTo-Json -InputObject @($groups) -Depth 5 -Compress) }
     }
+    if ($byKind.AddTagRule) { & $run 'Device tag rules' { Invoke-CuWriter 'Xdr' 'Creating the device tag rules...' $script:CuWriters.AddTagRule (ConvertTo-Json -InputObject @($byKind.AddTagRule | ForEach-Object { [ordered]@{ Name = $_.Data.Name; Tag = $_.Data.Tag; Definition = $_.Data.Definition } }) -Depth 20 -Compress) } }
     if ($byKind.AddMdi) { & $run 'MDI directory accounts' { Invoke-CuWriter 'Xdr' 'Registering the directory services accounts...' $script:CuWriters.AddMdi (ConvertTo-Json -InputObject @($byKind.AddMdi | ForEach-Object { $_.Data }) -Depth 5 -Compress) } }
     if ($byKind.AddDomain) { & $run 'Managed domains' { Invoke-CuWriter 'Xdr' 'Adding the managed domains...' $script:CuWriters.AddDomain (ConvertTo-Json -InputObject @($byKind.AddDomain | ForEach-Object { "$($_.Data)" }) -Compress) $script:MdaFormHelper } }
     if ($byKind.AddRange) { & $run 'IP address ranges' { Invoke-CuWriter 'Xdr' 'Adding the IP address ranges...' $script:CuWriters.AddRange (ConvertTo-Json -InputObject @($byKind.AddRange | ForEach-Object { $_.Data }) -Depth 5 -Compress) } }
@@ -10483,7 +10563,7 @@ function Set-ActiveCustomer {
             $script:Customer = Import-Customer $Path
             $c = $script:Customer
             $parts = @()
-            foreach ($pair in @(@('blueprint override(s)', @($c.Overrides).Count), @('device group(s)', @($c.Groups).Count), @('device tag(s)', @($c.Tags).Count), @('MDI account(s)', @($c.Accounts).Count), @('Defender role(s)', @($c.Roles).Count),
+            foreach ($pair in @(@('blueprint override(s)', @($c.Overrides).Count), @('device group(s)', @($c.Groups).Count), @('device tag(s)', @($c.Tags).Count), @('device tag rule(s)', @($c.TagRules).Count), @('MDI account(s)', @($c.Accounts).Count), @('Defender role(s)', @($c.Roles).Count),
                                 @('managed domain(s)', @($c.Domains).Count), @('IP range(s)', @($c.Ranges).Count), @('priority account(s)', @($c.Priority).Count), @('user(s) to protect', @($c.PhishUsers).Count),
                                 @('partner domain(s) to protect', @($c.PhishDomains).Count), @('URL(s) not to rewrite', @($c.NoRewrite).Count))) { if ($pair[1]) { $parts += "$($pair[1]) $($pair[0])" } }
             if ($c.Reported) { $parts += 'user reported destination' }
@@ -10558,6 +10638,7 @@ function Invoke-CustomerApply {
     if ($chosen.Count -gt 16) { $lines += " - ... and $($chosen.Count - 16) more" }
     $notes = @()
     if (@($chosen | Where-Object { $_.Kind -eq 'AddGroup' }).Count) { $notes += 'Device groups: the whole list is sent with the new groups above Ungrouped devices; membership and analyst access are recalculated, which can take a while.' }
+    if (@($chosen | Where-Object { $_.Kind -eq 'AddTagRule' }).Count) { $notes += 'Device tag rules: each rule adds its tag to the devices that match now, and to devices that match later. The device count preview runs first; a condition the portal refuses creates nothing.' }
     if (@($chosen | Where-Object { $_.Kind -eq 'AddMdi' }).Count) { $notes += 'MDI accounts: the gMSA must exist in Active Directory and the sensors must be allowed to retrieve its password.' }
     if (@($chosen | Where-Object { $_.Kind -eq 'AddPriority' }).Count) { $notes += 'Priority accounts: it can take up to eight hours before the tag applies everywhere.' }
     if (@($chosen | Where-Object { $_.Kind -in 'AddPhishUser', 'AddPhishDomain', 'AddNoRewrite', 'SetMalwareAdmin' }).Count) { $notes += 'Email policies: the entries are added to the existing blueprint policies; what is in them already is kept.' }

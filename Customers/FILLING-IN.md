@@ -99,6 +99,42 @@ Leave empty: `[]`.
 
 Leave empty: `[]`.
 
+### `endpoints.deviceTagRules`: rules that tag devices automatically
+
+```json
+"deviceTagRules": [
+  {
+    "name": "Servers",
+    "tag": "Server",
+    "match": "AND",
+    "conditions": [
+      { "property": "DeviceName", "operator": "StartsWith", "value": "SRV-" },
+      { "property": "OnboardingStatus", "operator": "In", "value": ["Onboarded"] }
+    ]
+  }
+]
+```
+
+A rule adds its tag to every device that matches, now and later (Settings > Microsoft Defender XDR > Asset rule management).
+
+- `name`: at most 100 characters. If the tenant already has a rule with this name, the tool leaves that rule alone.
+- `tag`: 1 to 200 characters, no comma or semicolon.
+- `match`: `AND` (all conditions) or `OR` (any condition). If you leave it out, the tool uses `AND`.
+- `conditions`: one or more, each with a `property`, an `operator` and a `value`:
+
+| `property` | `operator` | `value` |
+| --- | --- | --- |
+| `DeviceName` | `Equals` or `StartsWith` | text |
+| `Domain` | `StartsWith` or `Equals` | text |
+| `OSPlatform` | `In` | a list of the portal's names, for example `["WindowsServer2025"]` |
+| `InternetFacing` | `Equals` | `true` or `false`, without quotes |
+| `OnboardingStatus` | `In` | a list of `Onboarded`, `NotOnboarded`, `Unsupported`, `InsufficientInfo` |
+| `Tags` | `In` | a list of device tags |
+
+Before creating a rule, the tool asks the portal how many devices match, as the portal itself does. If the portal refuses a condition, the rule is not created. Use the *Device Tag Rules* page under Endpoints to try a rule first.
+
+Leave empty: `[]`.
+
 ### `identities.directoryServicesAccounts`: Defender for Identity gMSA
 
 ```json
@@ -232,6 +268,7 @@ This file fills in every section, so you can see all options together. Replace t
 - **Endpoints:**
   - Tags the servers and the kiosk devices.
   - Tags a file server and two pilot PCs with `MDE-Management`. With the enforcement scope on *On tagged devices* (as in the Endpoints blueprint), these devices get the Intune endpoint security policies.
+  - Creates two tag rules: onboarded devices whose name starts with `SRV-` get the tag *Server*, and internet-facing devices get the tag *Internet facing*. Both rules also tag devices onboarded later.
 - **Identities:** registers two gMSAs, one per Active Directory domain.
 - **Defender roles:** creates a SOC analyst role for all workloads and a read-only role for the endpoint and identity workloads.
 - **Cloud Apps:** adds three managed domains and three IP ranges (head office, VPN and the admin jump hosts).
@@ -265,6 +302,10 @@ This file fills in every section, so you can see all options together. Replace t
       { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
       { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] },
       { "tag": "MDE-Management", "devices": ["SRV-FILE01", "PC-PILOT01", "PC-PILOT02"] }
+    ],
+    "deviceTagRules": [
+      { "name": "Servers", "tag": "Server", "match": "AND", "conditions": [ { "property": "DeviceName", "operator": "StartsWith", "value": "SRV-" }, { "property": "OnboardingStatus", "operator": "In", "value": ["Onboarded"] } ] },
+      { "name": "Internet-facing devices", "tag": "Internet facing", "conditions": [ { "property": "InternetFacing", "operator": "Equals", "value": true } ] }
     ]
   },
   "identities": {

@@ -64,8 +64,8 @@ XDRInternals has no cmdlet for these, so the tool sends the same requests as the
 | --- | --- | --- |
 | GET | `/mtp/siamApi/mdestatus` | Enforcement scope (security settings management): read the main switch and the scope per platform |
 | GET | `/mtp/ndr/rulesengine/rules` | Device Tag Rules: list the rules (the same request as `Get-XdrConfigurationAssetRuleManagement`) |
-| POST | `/mtp/ndr/rulesengine/rules/preview/devices/count` | Device Tag Rules: count the devices that match the conditions of a new rule, with body `{"Condition":<ruleDefinition>}` (read only) |
-| POST | `/mtp/ndr/rulesengine/rules` | Device Tag Rules: create a rule `{"ruleId":"","ruleName":...,"ruleDefinition":{"logicalOperator":"AND","conditions":[{"conditionType":"Simple","predicate":{"property":...,"operator":...,"value":...}}],"conditionType":"Operational"},"isDisabled":false,"actions":[{"actionType":"TaggingAction","value":"<tag>"}],"ruleType":"Other"}`. Only when no rule with that name exists |
+| POST | `/mtp/ndr/rulesengine/rules/preview/devices/count` | Device Tag Rules page and customer files: count the devices that match the conditions of a new rule, with body `{"Condition":<ruleDefinition>}` (read only). Runs before every create |
+| POST | `/mtp/ndr/rulesengine/rules` | Device Tag Rules: create a rule `{"ruleId":"","ruleName":...,"ruleDefinition":{"logicalOperator":"AND","conditions":[{"conditionType":"Simple","predicate":{"property":...,"operator":...,"value":...}}],"conditionType":"Operational"},"isDisabled":false,"actions":[{"actionType":"TaggingAction","value":"<tag>"}],"ruleType":"Other"}`, from the Device Tag Rules page or a customer file (`endpoints.deviceTagRules`). Only when no rule with that name exists |
 | PATCH | `/mtp/ndr/rulesengine/rules/<ruleId>` | Device Tag Rules: rename, change the tag, turn off or on, with the whole rule. Only when the rule is still as it was read |
 | DELETE | `/mtp/ndr/rulesengine/rules/<ruleId>` | Device Tag Rules: delete a rule, after confirmation |
 | GET | `/mtp/ndr/machines/allMachinesTags` | Device Tag Rules: the device tags in the tenant (read only) |

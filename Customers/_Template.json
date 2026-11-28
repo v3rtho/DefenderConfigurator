@@ -8,7 +8,8 @@
   "blueprintOverrides": [],
   "endpoints": {
     "deviceGroups": [],
-    "deviceTags": []
+    "deviceTags": [],
+    "deviceTagRules": []
   },
   "identities": {
     "directoryServicesAccounts": []
@@ -44,6 +45,10 @@
       { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
       { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] },
       { "tag": "MDE-Management", "devices": ["SRV-FILE01", "PC-PILOT01", "PC-PILOT02"] }
+    ],
+    "deviceTagRules": [
+      { "name": "Servers", "tag": "Server", "match": "AND", "conditions": [ { "property": "DeviceName", "operator": "StartsWith", "value": "SRV-" }, { "property": "OnboardingStatus", "operator": "In", "value": ["Onboarded"] } ] },
+      { "name": "Internet-facing devices", "tag": "Internet facing", "conditions": [ { "property": "InternetFacing", "operator": "Equals", "value": true } ] }
     ],
     "directoryServicesAccounts": [
       { "accountName": "gmsa_MDI", "domain": "contoso.local" },
