@@ -139,7 +139,7 @@ pwsh -File .\DefenderConfigurator.ps1
 pwsh -File .\DefenderConfigurator.ps1 -BlueprintPath .\Blueprint\customer-x.json
 ```
 
-`-BaselinePath` is the old name of `-BlueprintPath` and still works.
+`-BaselinePath` is the old name of `-BlueprintPath` and still works. `Get-Help .\DefenderConfigurator.ps1 -Full` shows every parameter (also `-ModulePath` and `-ExoModulePath`, to use another XDRInternals or ExchangeOnlineManagement module) and the examples.
 
 Click a section title in the left menu, such as *Endpoints*, to open or close that section. The section of the page you are on is always open.
 
