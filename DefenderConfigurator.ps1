@@ -3419,10 +3419,12 @@ function Show-JsonEditor {
     return $window.Tag.Result
 }
 
-# Removes the identifier of a group, so the portal creates a new group from it
+# Makes a group new, so the portal creates it: the identifiers of the old group are removed and, as the portal sends a new
+# group (recorded), MachineGroupId is -1
 function Remove-GroupIdentity {
     param($Obj)
     foreach ($name in @($Obj.PSObject.Properties.Name)) { if ($name -in 'MachineGroupId', 'Id', 'id', 'LastUpdated', 'LastUpdatedBy') { $Obj.PSObject.Properties.Remove($name) } }
+    $Obj | Add-Member -NotePropertyName MachineGroupId -NotePropertyValue -1 -Force
     if ($Obj.PSObject.Properties['IsUnassignedMachineGroup']) { $Obj.IsUnassignedMachineGroup = $false }
 }
 
@@ -10456,6 +10458,7 @@ $priorities = @($custom | ForEach-Object { $_.Priority } | Where-Object { $null 
 $next = if ($priorities.Count) { ($priorities | Measure-Object -Maximum).Maximum + 1 } else { 0 }
 foreach ($group in $add) {
     foreach ($name in @($group.PSObject.Properties.Name)) { if ($name -in 'MachineGroupId', 'Id', 'id', 'LastUpdated', 'LastUpdatedBy') { $group.PSObject.Properties.Remove($name) } }
+    $group | Add-Member -NotePropertyName MachineGroupId -NotePropertyValue -1 -Force    # a new group, as the portal sends it (recorded)
     if ($group.PSObject.Properties['IsUnassignedMachineGroup']) { $group.IsUnassignedMachineGroup = $false }
     if ($group.PSObject.Properties['Priority']) { $group.Priority = $next } else { $group | Add-Member -NotePropertyName Priority -NotePropertyValue $next }
     $next++

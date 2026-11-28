@@ -40,7 +40,10 @@
       { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." },
       { "area": "MdeScope", "name": "MacOS", "value": "Off", "reason": "The Macs are managed with another tool." }
     ],
-    "deviceGroups": "Export the groups of a configured tenant on the Device Groups page (Export...) and paste the group objects here. The rule format comes from the portal, so do not type groups by hand. Ungrouped devices is skipped.",
+    "deviceGroups": [
+      { "Name": "Servers", "Description": "Servers whose name starts with SRV-", "AutoRemediationLevel": 7, "IsUnassignedMachineGroup": false, "MachineGroupAssignments": [],
+        "GroupRules": [ { "OperatorType": 1, "Property": 0, "PropertyValue": "SRV-" }, { "OperatorType": 0, "Property": 1, "PropertyValue": "" }, { "OperatorType": 0, "Property": 2, "PropertyValue": "" }, { "OperatorType": 4, "Property": 3, "PropertyValue": "[]" } ] }
+    ],
     "deviceTags": [
       { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
       { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] },

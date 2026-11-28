@@ -156,7 +156,50 @@ If you change a blueprint file, its new values are used for every customer witho
 
 ### `endpoints.deviceGroups`: device groups
 
-Don't type these by hand. Configure the groups in one tenant, use **Export...** on the **Device Groups** page, and paste the group objects from that export between the `[ ]`. Every group needs a `Name`. *Ungrouped devices* is skipped automatically.
+```json
+"deviceGroups": [
+  {
+    "Name": "Servers",
+    "Description": "Servers whose name starts with SRV-",
+    "AutoRemediationLevel": 7,
+    "IsUnassignedMachineGroup": false,
+    "MachineGroupAssignments": [],
+    "GroupRules": [
+      { "OperatorType": 1, "Property": 0, "PropertyValue": "SRV-" },
+      { "OperatorType": 0, "Property": 1, "PropertyValue": "" },
+      { "OperatorType": 0, "Property": 2, "PropertyValue": "" },
+      { "OperatorType": 4, "Property": 3, "PropertyValue": "[]" }
+    ]
+  }
+]
+```
+
+The fields are the portal's own, with number codes:
+
+- `AutoRemediationLevel`:
+
+  | Code | Automation level |
+  | --- | --- |
+  | `3` | Full - remediate threats automatically |
+  | `7` | Semi - require approval for non-temp folders remediation |
+  | `6` | Semi - require approval for core folders remediation |
+  | `2` | Semi - require approval for any remediation |
+  | `1` | No automated response |
+
+- `GroupRules`: always all four rules, in this order. A rule you don't use keeps an empty value.
+
+  | `Property` | Field | `OperatorType` | `PropertyValue` |
+  | --- | --- | --- | --- |
+  | `0` | Name | `0` contains, `1` starts with, `2` ends with | text |
+  | `1` | Domain | `0` contains, `1` starts with, `2` ends with | text |
+  | `2` | Tag | `0` contains, `1` starts with, `2` ends with | text |
+  | `3` | OS | `4` (is one of) | a list as text, for example `"[\"Windows11\",\"WindowsServer2022\"]"`, or `"[]"` |
+
+  A device joins the group when all filled-in rules match. Fill in at least one rule: a group without rules takes every device that no higher-ranked group has.
+- `MachineGroupAssignments`: the Entra ID groups with access. Keep it `[]` and add access in the portal afterwards. That part was not recorded.
+- Leave out `MachineGroupId` and `Priority`. The tool adds the group as a new one (`MachineGroupId -1`), just above *Ungrouped devices*.
+
+**Easier:** create the group with **New Group...** on the *Device Groups* page of a reference tenant, or set it up there by hand. Then use **Export...** and paste the group from that file here. The tool removes its identifiers. *Ungrouped devices* is skipped automatically.
 
 Leave empty: `[]`.
 
@@ -340,6 +383,7 @@ This file fills in every section, so you can see all options together. Replace t
   - User enrichment stays off, because this customer's Cloud Discovery logs are already uploaded.
   - Security settings management stays off for macOS, because this customer manages its Macs with another tool.
 - **Endpoints:**
+  - Creates the device group *Servers* for devices whose name starts with `SRV-`, with the automation level *Semi - require approval for non-temp folders remediation*.
   - Tags the servers and the kiosk devices.
   - Tags a file server and two pilot PCs with `MDE-Management`. With the enforcement scope on *On tagged devices* (as in the Endpoints blueprint), these devices get the Intune endpoint security policies.
   - Creates two tag rules: onboarded devices whose name starts with `SRV-` get the tag *Server*, and internet-facing devices get the tag *Internet facing*. Both rules also tag devices onboarded later.
@@ -353,7 +397,7 @@ This file fills in every section, so you can see all options together. Replace t
   - Keeps two internal URLs out of Safe Links rewriting.
   - Notifies the security team about malware from internal senders.
 
-`deviceGroups` is the only section left empty. A device group has to be pasted from an **Export...** on the *Device Groups* page, because the rule format comes from the portal itself (see [`endpoints.deviceGroups`](#endpointsdevicegroups-device-groups)). The `tags` of an IP range also stay empty. Add range tags in the portal.
+The `tags` of an IP range stay empty. Add range tags in the portal.
 
 ```json
 {
@@ -371,7 +415,10 @@ This file fills in every section, so you can see all options together. Replace t
     { "area": "MdeScope", "name": "MacOS", "value": "Off", "reason": "The Macs are managed with another tool." }
   ],
   "endpoints": {
-    "deviceGroups": [],
+    "deviceGroups": [
+      { "Name": "Servers", "Description": "Servers whose name starts with SRV-", "AutoRemediationLevel": 7, "IsUnassignedMachineGroup": false, "MachineGroupAssignments": [],
+        "GroupRules": [ { "OperatorType": 1, "Property": 0, "PropertyValue": "SRV-" }, { "OperatorType": 0, "Property": 1, "PropertyValue": "" }, { "OperatorType": 0, "Property": 2, "PropertyValue": "" }, { "OperatorType": 4, "Property": 3, "PropertyValue": "[]" } ] }
+    ],
     "deviceTags": [
       { "tag": "Server", "devices": ["SRV-DC01", "SRV-DC02", "SRV-FILE01"] },
       { "tag": "Kiosk", "devices": ["KIOSK-RECEPTION", "KIOSK-WAREHOUSE"] },
