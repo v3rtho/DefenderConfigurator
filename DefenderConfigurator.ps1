@@ -781,6 +781,7 @@ $($script:MdoMenuXaml)
                                 <Button Name="btnBlRead" Content="Read Tenant and Compare" Style="{StaticResource PrimaryButton}" Width="220"/>
                                 <Button Name="btnBlSelectDiff" Content="Select All Differences" Style="{StaticResource ActionButton}" Width="190" IsEnabled="False"/>
                                 <Button Name="btnBlSelectNone" Content="Select None" Style="{StaticResource ActionButton}" Width="120" IsEnabled="False"/>
+                                <Button Name="btnBlWindow" Content="Open in Window" Style="{StaticResource ActionButton}" Width="150" IsEnabled="False" ToolTip="Show the comparison in a large, resizable window; ticks are shared with this page"/>
                             </WrapPanel>
                             <TextBlock Name="txtBlSummary" Margin="0,8,0,0" TextWrapping="Wrap" FontFamily="Segoe UI" Foreground="#111827"/>
                         </StackPanel>
@@ -9606,7 +9607,7 @@ function Show-BlComparison {
     param([hashtable]$Results = @{})
     $baseline = $script:BlBaseline
     foreach ($button in $btnBlSelectDiff, $btnBlSelectNone, $btnBlApply, $btnBlReport) { $button.IsEnabled = $false }
-    if (-not $baseline) { $dgBl.ItemsSource = $null; $script:BlTable = $null; $txtBlSummary.Text = ''; $btnBlRead.IsEnabled = $false; return }
+    if (-not $baseline) { $dgBl.ItemsSource = $null; $script:BlTable = $null; $txtBlSummary.Text = ''; $btnBlRead.IsEnabled = $false; $btnBlWindow.IsEnabled = $false; return }
     $btnBlRead.IsEnabled = $true
     $rows = @(Compare-MenuBaseline $baseline $script:BlState)
     $table = New-Object System.Data.DataTable
@@ -9625,6 +9626,7 @@ function Show-BlComparison {
     }
     $script:BlTable = $table
     $dgBl.ItemsSource = $table.DefaultView
+    $btnBlWindow.IsEnabled = ($table.Rows.Count -gt 0)
     if (-not $script:BlState) { $txtBlSummary.Text = "$($rows.Count) setting(s) in this blueprint. Read the tenant to compare them."; return }
     $count = @{}; foreach ($name in 'Match', 'Differs', 'Manual', 'Unavailable') { $count[$name] = @($rows | Where-Object { $_.State -eq $name }).Count }
     $summary = "$($count.Match) of $($rows.Count) settings match the blueprint '$($baseline.Name)', $($count.Differs) differ"
@@ -9896,6 +9898,100 @@ $btnBlRead.Add_Click({
     }
     catch { if (-not $script:Closing) { Show-Message "$($_.Exception.Message)" 'Blueprints' 'Error' | Out-Null } }
 })
+# The comparison in a large, resizable window. It shows the same rows (its own view, so its filter does not touch the
+# page): a tick there is a tick on the page, and Apply on the page uses it.
+function Show-BlComparisonWindow {
+    $window = New-BlComparisonWindow
+    if (-not $window) { return }
+    [void]$window.ShowDialog()
+    $dgBl.Items.Refresh()
+}
+function New-BlComparisonWindow {
+    if (-not $script:BlTable) { return $null }
+    $dgBl.CommitEdit() | Out-Null
+    $xaml = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1500" Height="850" MinWidth="900" MinHeight="400" WindowStartupLocation="CenterOwner" Background="#F3F4F6" FontFamily="Segoe UI">
+  <DockPanel Margin="14">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+      <TextBlock Name="txtTitle" FontSize="18" FontWeight="SemiBold" Foreground="#111827"/>
+      <TextBlock Name="txtSummary" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#5B6472"/>
+    </StackPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
+      <Button DockPanel.Dock="Left" Name="btnDiff" Content="Select All Differences" Width="180" Padding="8,5" Margin="0,0,8,0"/>
+      <Button DockPanel.Dock="Left" Name="btnNone" Content="Select None" Width="120" Padding="8,5" Margin="0,0,16,0"/>
+      <CheckBox DockPanel.Dock="Left" Name="chkOnly" Content="Show only settings that differ or need attention" VerticalAlignment="Center"/>
+      <Button DockPanel.Dock="Right" Content="Close" Width="110" Padding="8,5" IsCancel="True" IsDefault="True"/>
+      <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,14,0" Foreground="#5B6472" Text="Ticks are kept on the page; apply them there with Apply Selected Settings."/>
+    </DockPanel>
+    <Border Background="White" BorderBrush="#E1E4EA" BorderThickness="1" CornerRadius="6">
+      <DataGrid Name="dgWin" AutoGenerateColumns="False" BorderThickness="0" SelectionMode="Single" CanUserSortColumns="True" CanUserAddRows="False" CanUserDeleteRows="False"
+                HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E5E7EB" AlternatingRowBackground="#F8FAFC" FontSize="13">
+        <DataGrid.ColumnHeaderStyle>
+          <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#EEF2F7"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="8,6"/></Style>
+        </DataGrid.ColumnHeaderStyle>
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Header="Apply" Width="60">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate><CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanApply}" HorizontalAlignment="Center" VerticalAlignment="Center"/></DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="230" IsReadOnly="True">
+            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,4"/></Style></DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="Setting" Binding="{Binding Setting}" Width="2*" MinWidth="220" IsReadOnly="True">
+            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,4"/></Style></DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="Blueprint" Binding="{Binding Baseline}" Width="140" IsReadOnly="True">
+            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,4"/></Style></DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="Tenant" Binding="{Binding Current}" Width="140" IsReadOnly="True">
+            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,4"/></Style></DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="1.5*" MinWidth="200" IsReadOnly="True">
+            <DataGridTextColumn.ElementStyle>
+              <Style TargetType="TextBlock">
+                <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,4"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#5B6472"/>
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding State}" Value="Match"><Setter Property="Foreground" Value="#0E700E"/></DataTrigger>
+                  <DataTrigger Binding="{Binding State}" Value="Differs"><Setter Property="Foreground" Value="#B10E1C"/></DataTrigger>
+                  <DataTrigger Binding="{Binding State}" Value="Manual"><Setter Property="Foreground" Value="#8A5A00"/></DataTrigger>
+                  <DataTrigger Binding="{Binding State}" Value="Applied"><Setter Property="Foreground" Value="#0F6CBD"/></DataTrigger>
+                  <DataTrigger Binding="{Binding State}" Value="Failed"><Setter Property="Foreground" Value="#B10E1C"/></DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+          <DataGridTextColumn Header="Reason" Binding="{Binding Reason}" Width="3*" MinWidth="260" IsReadOnly="True">
+            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="4,4"/><Setter Property="Foreground" Value="#374151"/></Style></DataGridTextColumn.ElementStyle>
+          </DataGridTextColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+  </DockPanel>
+</Window>
+'@
+    $window = [Windows.Markup.XamlReader]::Parse($xaml)
+    if ($Form.IsVisible) { $window.Owner = $Form }
+    $name = if ($script:BlBaseline) { "$($script:BlBaseline.Name)" } else { 'Blueprint' }
+    $window.Title = "Compare: $name"
+    $window.FindName('txtTitle').Text = "$name compared with the tenant"
+    $window.FindName('txtSummary').Text = $txtBlSummary.Text
+    $view = New-Object System.Data.DataView($script:BlTable)    # its own view over the same rows
+    $grid = $window.FindName('dgWin'); $grid.ItemsSource = $view
+    $window.Tag = @{ View = $view; Grid = $grid }
+    $window.FindName('chkOnly').Add_Click({ param($src, $e) $w = [System.Windows.Window]::GetWindow($src); $w.Tag.View.RowFilter = if ($src.IsChecked) { "State <> 'Match'" } else { '' } })
+    $window.FindName('btnDiff').Add_Click({ param($src, $e) foreach ($row in $script:BlTable.Rows) { $row.Selected = [bool]$row.CanApply } })
+    $window.FindName('btnNone').Add_Click({ param($src, $e) foreach ($row in $script:BlTable.Rows) { $row.Selected = $false } })
+    $window.FindName('btnDiff').IsEnabled = $btnBlSelectDiff.IsEnabled; $window.FindName('btnNone').IsEnabled = $btnBlSelectNone.IsEnabled
+    $window.Add_Closing({ param($src, $e) $src.Tag.Grid.CommitEdit() | Out-Null })
+    return $window
+}
+$btnBlWindow.Add_Click({
+    try { Show-BlComparisonWindow }
+    catch { Show-Message "$($_.Exception.Message)" 'Blueprints' 'Error' | Out-Null }
+})
+
 $btnBlSelectDiff.Add_Click({ if ($script:BlTable) { foreach ($row in $script:BlTable.Rows) { $row.Selected = [bool]$row.CanApply } } })
 $btnBlSelectNone.Add_Click({ if ($script:BlTable) { foreach ($row in $script:BlTable.Rows) { $row.Selected = $false } } })
 $btnBlApply.Add_Click({

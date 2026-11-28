@@ -154,6 +154,8 @@ Click a section title in the left menu, such as *Endpoints*, to open or close th
    - *Differs*: the tool can apply it.
    - *Change it in the portal*: an email policy with the blueprint's name already exists but has other values. The tool never changes an existing policy.
    - *Cannot be compared or set*: for example, a licence is missing or a sign-in is not connected.
+
+   **Open in Window** shows the comparison in a large, resizable window with the full texts. There you can show only the settings that differ, and tick settings. The ticks are kept on the page.
 4. Tick the settings to change, then click **Apply Selected Settings**. The confirmation shows the tenant, every change, and warnings where they matter. Examples: automatic MDI sensor activation, the enforcement scope, Enforce app access, user enrichment, the app connectors, new email policies for all accepted domains, and the MDO automation approver.
 5. **Save Report** writes an HTML report with the changes and the full comparison.
 
