@@ -1780,9 +1780,10 @@ $($script:MdoMenuXaml)
                         <Border Style="{StaticResource SectionBorder}">
                             <StackPanel>
                                 <Label Content="Existing antivirus policies" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,10"/>
-                                <TextBlock Text="List the Endpoint security antivirus policies that already exist in the tenant, or open the Antivirus blade in the Intune admin center." TextWrapping="Wrap" Margin="0,0,0,15" FontFamily="Segoe UI" Foreground="#666"/>
+                                <TextBlock Text="List the Endpoint security antivirus policies that already exist in the tenant, compare their settings with the baseline above (read only, with the choices made above), or open the Antivirus blade in the Intune admin center." TextWrapping="Wrap" Margin="0,0,0,15" FontFamily="Segoe UI" Foreground="#666"/>
                                 <WrapPanel>
                                     <Button Name="btnIntuneListPolicies" Content="Show Antivirus Policies" Style="{StaticResource ActionButton}" Width="210"/>
+                                    <Button Name="btnIntuneCompare" Content="Compare with Baseline" Style="{StaticResource ActionButton}" Width="210"/>
                                     <Button Name="btnIntuneOpenPortal" Content="Open Intune Admin Center" Style="{StaticResource ActionButton}" Width="220"/>
                                 </WrapPanel>
                             </StackPanel>
@@ -7347,7 +7348,23 @@ Function New-IntuneAvPolicyBody {
 }
 
 Function Show-IntuneGridWindow {
-    param([string]$Title, [string]$Subtitle, $Rows)
+    param([string]$Title, [string]$Subtitle, $Rows, [switch]$Highlight)
+    (New-IntuneGridWindow -Title $Title -Subtitle $Subtitle -Rows $Rows -Highlight:$Highlight).ShowDialog() | Out-Null
+}
+
+# The grid window. -Highlight colours the rows by their State column (Match, Differs, Mixed, Not configured).
+Function New-IntuneGridWindow {
+    param([string]$Title, [string]$Subtitle, $Rows, [switch]$Highlight)
+    $alternate = if ($Highlight) { '' } else { 'AlternatingRowBackground="#F8FAFC"' }
+    $triggers = if ($Highlight) { @'
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="Match"><Setter Property="Background" Value="#E8F5E9"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Differs"><Setter Property="Background" Value="#FDE7E9"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Mixed"><Setter Property="Background" Value="#FFF4CE"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Not configured"><Setter Property="Background" Value="#FFF4CE"/></DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="Not in baseline"><Setter Property="Foreground" Value="#5B6472"/></DataTrigger>
+                    </Style.Triggers>
+'@ } else { '' }
     $intuneXaml = @"
 <Window
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -7367,7 +7384,7 @@ Function Show-IntuneGridWindow {
             </StackPanel>
         </Border>
         <DataGrid Grid.Row="1" Name="dgIntune" AutoGenerateColumns="True" IsReadOnly="True" Background="White"
-                  AlternatingRowBackground="#F8FAFC" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E5E7EB" HeadersVisibility="Column"
+                  $alternate GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E5E7EB" HeadersVisibility="Column"
                   CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="True"
                   HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
             <DataGrid.ColumnHeaderStyle>
@@ -7383,6 +7400,7 @@ Function Show-IntuneGridWindow {
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
                     <Setter Property="Height" Value="28"/>
+$triggers
                 </Style>
             </DataGrid.RowStyle>
         </DataGrid>
@@ -7391,13 +7409,101 @@ Function Show-IntuneGridWindow {
 "@
     $intuneReader = (New-Object System.Xml.XmlNodeReader ([xml]$intuneXaml))
     $intuneWindow = [Windows.Markup.XamlReader]::Load($intuneReader)
-    $intuneWindow.Owner = $Form
+    if ($Form.IsVisible) { $intuneWindow.Owner = $Form }
     $intuneWindow.Title = $Title
     $intuneWindow.FindName('txtIntuneGridTitle').Text = $Title
     $intuneWindow.FindName('txtIntuneGridSubtitle').Text = $Subtitle
     Add-ExportButton $intuneWindow
     $intuneWindow.FindName('dgIntune').ItemsSource = @($Rows)
-    $intuneWindow.ShowDialog() | Out-Null
+    return $intuneWindow
+}
+
+# ---- Compare the existing antivirus policies with the baseline (read only) ----
+# One configured setting, and the settings nested in it, added to $Map as Id -> Name, Raw (compared with the baseline) and Text (shown)
+Function Add-IntuneAvValue {
+    param($Instance, [hashtable]$Definitions, [hashtable]$Map)
+    if (-not $Instance) { return }
+    $id = "$($Instance.settingDefinitionId)"
+    $definition = $Definitions[$id]
+    $name = if ($definition -and $definition.displayName) { $definition.displayName } else { Get-IntuneReadableId $id }
+    $optionName = {
+        param($value)
+        $option = if ($definition) { @($definition.options | Where-Object { $_.itemId -eq $value })[0] } else { $null }
+        if ($option -and $option.displayName) { $option.displayName } else { Get-IntuneReadableId "$value" }
+    }
+    $add = { param($raw, $text) $Map[$id] = [PSCustomObject]@{ Name = $name; Raw = "$raw"; Text = "$text" } }
+    switch -Wildcard ("$($Instance.'@odata.type')") {
+        '*ChoiceSettingInstance' {
+            & $add $Instance.choiceSettingValue.value (& $optionName $Instance.choiceSettingValue.value)
+            foreach ($child in @($Instance.choiceSettingValue.children)) { Add-IntuneAvValue $child $Definitions $Map }
+        }
+        '*ChoiceSettingCollectionInstance' {
+            $values = @($Instance.choiceSettingCollectionValue)
+            & $add (($values | ForEach-Object { $_.value }) -join '|') (($values | ForEach-Object { & $optionName $_.value }) -join ', ')
+        }
+        '*SimpleSettingInstance' {
+            $simple = $Instance.simpleSettingValue
+            $text = if ("$($simple.'@odata.type')" -like '*SecretSettingValue') { '(secret value, not shown)' }
+                    elseif ($id -like '*schedulequickscantime' -and "$($simple.value)" -match '^\d+$') { '{0:d2}:{1:d2}' -f [int]([math]::Floor([int]$simple.value / 60)), ([int]$simple.value % 60) }
+                    else { "$($simple.value)" }
+            & $add $simple.value $text
+        }
+        '*SimpleSettingCollectionInstance' {
+            $values = @($Instance.simpleSettingCollectionValue | ForEach-Object { "$($_.value)" })
+            & $add ($values -join '|') ($values -join '; ')
+        }
+        '*GroupSettingCollectionInstance' { foreach ($group in @($Instance.groupSettingCollectionValue)) { foreach ($child in @($group.children)) { Add-IntuneAvValue $child $Definitions $Map } } }
+        '*GroupSettingInstance'           { foreach ($child in @($Instance.groupSettingValue.children)) { Add-IntuneAvValue $child $Definitions $Map } }
+    }
+}
+
+# Every setting one policy configures: the result of configurationPolicies('id')/settings?$expand=settingDefinitions
+Function Get-IntuneAvValueMap {
+    param($Settings)
+    $definitions = @{}
+    foreach ($setting in @($Settings)) { foreach ($definition in @($setting.settingDefinitions)) { if ($definition.id) { $definitions[$definition.id] = $definition } } }
+    $map = @{}
+    foreach ($setting in @($Settings)) { Add-IntuneAvValue $setting.settingInstance $definitions $map }
+    return $map
+}
+
+# One row per baseline setting, then the settings the policies configure that the baseline does not have.
+# $Policies: objects with Name and Map (from Get-IntuneAvValueMap). Each policy becomes a column.
+Function Compare-IntuneAvBaseline {
+    param($Baseline, $Policies)
+    $used = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($fixed in 'Setting', 'Baseline', 'State', 'Why') { [void]$used.Add($fixed) }
+    $columns = foreach ($policy in @($Policies)) {
+        # a dot, bracket, slash or parenthesis in a column name breaks the grid's binding
+        $base = ("$($policy.Name)" -replace '[\.\[\]\(\)/\\]', ' ' -replace '\s+', ' ').Trim()
+        if (-not $base) { $base = 'Policy' }
+        $column = $base; $number = 2
+        while (-not $used.Add($column)) { $column = "$base $number"; $number++ }
+        $column
+    }
+    $policies = @($Policies)
+    $baselineIds = @{}
+    foreach ($setting in @($Baseline)) {
+        $baselineIds[$setting.Id] = $true
+        $expected = if ($setting.Value) { "$($setting.Id)$($setting.Value)" } else { "$($setting.Number)" }
+        $row = [ordered]@{ Setting = $setting.Setting; Baseline = $setting.Text; State = '' }
+        $results = [System.Collections.Generic.List[bool]]::new()
+        for ($i = 0; $i -lt $policies.Count; $i++) {
+            $value = $policies[$i].Map[$setting.Id]
+            if ($value) { $results.Add($value.Raw -eq $expected); $row[$columns[$i]] = $value.Text } else { $row[$columns[$i]] = 'Not configured' }
+        }
+        $row.State = if (-not $results.Count) { 'Not configured' } elseif (-not $results.Contains($false)) { 'Match' } elseif (-not $results.Contains($true)) { 'Differs' } else { 'Mixed' }
+        $row['Why'] = $setting.Why
+        [PSCustomObject]$row
+    }
+    $extra = @{}
+    foreach ($policy in $policies) { foreach ($id in $policy.Map.Keys) { if (-not $baselineIds.ContainsKey($id)) { $extra[$id] = $policy.Map[$id].Name } } }
+    foreach ($id in @($extra.Keys | Sort-Object { $extra[$_] })) {
+        $row = [ordered]@{ Setting = $extra[$id]; Baseline = '(not in the baseline)'; State = 'Not in baseline' }
+        for ($i = 0; $i -lt $policies.Count; $i++) { $value = $policies[$i].Map[$id]; $row[$columns[$i]] = if ($value) { $value.Text } else { 'Not configured' } }
+        $row['Why'] = ''
+        [PSCustomObject]$row
+    }
 }
 
 $btnIntuneGoToAuth.Add_Click({ Switch-Panel -PanelName "Auth" })
@@ -7457,6 +7563,42 @@ $btnIntuneListPolicies.Add_Click({
     catch {
         Set-Busy $false
         [System.Windows.MessageBox]::Show("$($_.Exception.Message)", 'Intune Antivirus Policies', 'OK', 'Error')
+    }
+})
+
+$btnIntuneCompare.Add_Click({
+    try {
+        $baseline = @(Get-IntuneAvBaseline)    # with the choices on this page; stops on an invalid input
+        [void](Get-GraphAccessToken)           # stops here when not connected
+        Set-Busy $true 'Reading the antivirus policies from Intune...'
+        $all = @(Get-IntuneAvPolicies)
+        # only the 'Microsoft Defender Antivirus' profile for Windows (any template version); macOS, Linux, Security experience and update profiles have other settings
+        $templateGuid = $script:AvTemplateId.Split('_')[0]
+        $policies = @($all | Where-Object { "$($_.templateReference.templateId)" -like "$templateGuid*" } | Sort-Object name)
+        $skipped = $all.Count - $policies.Count
+        if (-not $policies.Count) {
+            Set-Busy $false
+            [System.Windows.MessageBox]::Show("There is no 'Microsoft Defender Antivirus' policy for Windows in this tenant yet$(if ($skipped) { " ($skipped other antivirus profiles were skipped)" }).", 'Compare with Baseline', 'OK', 'Information')
+            return
+        }
+        $items = foreach ($policy in $policies) {
+            Set-Busy $true "Reading the settings of '$($policy.name)'..."
+            $settings = @(Get-IntuneGraphPaged "deviceManagement/configurationPolicies('$($policy.id)')/settings?`$expand=settingDefinitions&`$top=1000")
+            [PSCustomObject]@{ Name = $policy.name; Assigned = [bool]$policy.isAssigned; Map = (Get-IntuneAvValueMap $settings) }
+        }
+        Set-Busy $false
+        $rows = @(Compare-IntuneAvBaseline -Baseline $baseline -Policies $items)
+        $count = { param($state) @($rows | Where-Object { $_.State -eq $state }).Count }
+        $subtitle = "$($policies.Count) 'Microsoft Defender Antivirus' policies compared with the $($baseline.Count) baseline settings: $(& $count 'Match') match, $(& $count 'Differs') differ, $(& $count 'Mixed') mixed (the policies disagree), $(& $count 'Not configured') not configured in any policy, $(& $count 'Not in baseline') extra settings."
+        $unassigned = @($items | Where-Object { -not $_.Assigned } | ForEach-Object { $_.Name })
+        if ($unassigned.Count) { $subtitle += " Not assigned, so not applied to any device: $($unassigned -join ', ')." }
+        if ($skipped) { $subtitle += " $skipped other antivirus profiles (macOS, Linux, Security experience, updates) were skipped." }
+        $txtStatus.Text = 'Antivirus policies compared with the baseline. Nothing was changed.'
+        Show-IntuneGridWindow -Title 'Antivirus Policies Compared with the Baseline' -Subtitle $subtitle -Rows $rows -Highlight
+    }
+    catch {
+        Set-Busy $false
+        [System.Windows.MessageBox]::Show("$($_.Exception.Message)", 'Compare with Baseline', 'OK', 'Error')
     }
 })
 

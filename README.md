@@ -61,7 +61,7 @@ These requests were recorded from the portal and are sent the same way: the sett
 
 | Page | Creates |
 | --- | --- |
-| Defender AV | An Endpoint security antivirus policy with a best-practice baseline |
+| Defender AV | An Endpoint security antivirus policy with a best-practice baseline, and a read-only comparison of the existing antivirus policies with that baseline |
 | Forgotten Settings | A settings catalog policy with Defender settings the antivirus profile does not show (file hash computation, hide exclusions, convert warn to block, and so on). You choose each setting and value |
 | Attack Surface Reduction | ASR rules, Exploit Protection, App and Browser Isolation and Application control policies |
 | Intune Documentation | Nothing: reads the endpoint security policies (and the Forgotten Settings policies) and writes an HTML document |
@@ -211,7 +211,7 @@ A setting the portal refuses is shown as *Not applied*.
 ### Intune policies
 
 1. **Graph Sign-in** (under *Authentication*). Sign in to Microsoft Graph with your account or a service principal. This sign-in is separate from the Defender portal session. Tokens and secrets stay in memory only.
-2. In the *Endpoints* menu, under *Intune policies*, open **Defender AV**, **Forgotten Settings** or **Attack Surface Reduction**. Check the values, use **Preview** to see every setting, then **Create Policy in Intune**. The confirmation shows the tenant. If the Defender portal pages are connected to a different tenant, it warns you.
+2. In the *Endpoints* menu, under *Intune policies*, open **Defender AV**, **Forgotten Settings** or **Attack Surface Reduction**. Check the values, use **Preview** to see every setting, then **Create Policy in Intune**. The confirmation shows the tenant. If the Defender portal pages are connected to a different tenant, it warns you. On the Defender AV page, **Compare with Baseline** first shows how the existing Windows antivirus policies differ from the baseline, setting by setting (read only).
 3. **Intune Documentation** lists the policies; select them and save one HTML document with the settings and assignments of each.
 
 The tool checks each setting against Intune's own definitions before it creates a policy. A setting or value Intune does not offer is left out and named in the confirmation.
