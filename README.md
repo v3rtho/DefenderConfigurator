@@ -179,6 +179,7 @@ A blueprint only holds settings that fit any tenant. Things that belong to one c
 
 How it works:
 - **Read Tenant and Compare**, then **Apply Selected Items**, with the same confirmation, fresh read and read-back as everywhere else.
+- **Open in Window** shows the comparison in a large, resizable window, as on the Apply Blueprints page. There you can show only the items that are missing or need attention, and tick items. The ticks are kept on the page.
 - **Apply only adds** what is missing. Items in the tenant that are not in the file are shown but never removed.
 - **Choosing a customer** also makes the Apply Blueprints page use that customer's overrides, and new email policies get the customer's values.
 - **Tenant lock:** with a `tenantId` in the file, nothing of this customer is applied to another tenant.
