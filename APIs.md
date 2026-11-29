@@ -164,9 +164,9 @@ All paths are under `https://graph.microsoft.com/beta/` unless a different versi
 
 | Method | Endpoint | Used for |
 | --- | --- | --- |
-| GET | `deviceManagement/configurationPolicies` (with `$filter`, `$select`, `$top`) | Existing policies, name checks, Documentation page |
-| POST | `deviceManagement/configurationPolicies` | Create an antivirus, attack surface reduction, exploit protection, app isolation or *forgotten settings* policy |
-| GET | `deviceManagement/configurationPolicies('<id>')/settings?$expand=settingDefinitions` | Documentation page; *Compare with Baseline* on the Defender AV page (read only) |
+| GET | `deviceManagement/configurationPolicies` (with `$filter`, `$select`, `$top`) | Existing policies, name checks, Documentation page; the Intune blueprint (finds the policies with the blueprint's names) |
+| POST | `deviceManagement/configurationPolicies` | Create an antivirus, attack surface reduction, exploit protection, app isolation or *forgotten settings* policy; the Intune blueprint creates a missing Defender Antivirus or ASR rules policy |
+| GET | `deviceManagement/configurationPolicies('<id>')/settings?$expand=settingDefinitions` | Documentation page; *Compare with Baseline* on the Defender AV page; the Intune blueprint compares an existing policy (read only) |
 | GET | `deviceManagement/configurationPolicies('<id>')/assignments` | Documentation page |
 | GET | `deviceManagement/configurationPolicyTemplates('<id>')` and `.../settingTemplates?$expand=settingDefinitions` | Read the setting IDs of a template before creating a policy |
 | GET | `deviceManagement/configurationSettings('<id>')` | Check that a settings catalog setting exists (Forgotten Defender settings) |

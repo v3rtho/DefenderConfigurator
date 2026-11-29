@@ -7087,8 +7087,20 @@ Function Test-GraphPermission {
     return ($granted -contains $Permission)
 }
 
+# The account of the Graph sign-in: the user, or the app of a service principal
+Function Get-GraphAccountName {
+    $session = $script:Graph
+    if (-not $session) { return '' }
+    $claims = $session.Claims
+    if (-not $claims) { return 'Unknown' }
+    if ($session.Method -eq 'User') { return "$(@($claims.upn, $claims.preferred_username, $claims.unique_name, $claims.name | Where-Object { $_ })[0])" }
+    $appName = if ($claims.app_displayname) { $claims.app_displayname } else { 'Service principal' }
+    return "$appName ($($session.ClientId))"
+}
+
 # Shows the connection on the Authentication page and on the Intune page
 Function Update-GraphStatus {
+    if (Get-Command Update-BlSessionText -ErrorAction SilentlyContinue) { Update-BlSessionText }
     $session = $script:Graph
     if (-not $session) {
         Set-Value $lblGraphStatus 'Not connected' 'Muted'
@@ -7283,32 +7295,65 @@ $script:AvBaseline = @(
     @{ Setting = 'Disable Local Admin Merge';                 Id = 'device_vendor_msft_defender_configuration_disablelocaladminmerge'; Value = '_1'; Text = 'Disable Local Admin Merge'; It = '5f9a9c65-dea7-4987-a5f5-b28cfd9762ba'; Vt = '3a9774b2-3143-47eb-bbca-d73c0ace2b7e'; Why = 'Exclusions added by a local administrator (or by malware running as admin) are ignored.'; Key = 'LocalAdminMerge' }
 )
 
-# The baseline with the choices from the Intune page applied. Throws when an input is not valid.
-Function Get-IntuneAvBaseline {
-    $timeText = $txtIntuneQuickScanTime.Text.Trim()
-    if ($timeText -notmatch '^([01]?\d|2[0-3]):([0-5]\d)$') { throw 'Enter the quick scan time as HH:mm, for example 12:00.' }
-    $scanHour = [int]$Matches[1]; $scanMinute = [int]$Matches[2]
-    $scanMinutes = $scanHour * 60 + $scanMinute
-    $cpu = 0
-    if (-not [int]::TryParse($txtIntuneCpuLimit.Text.Trim(), [ref]$cpu) -or $cpu -lt 5 -or $cpu -gt 100) { throw 'Enter the CPU limit as a number from 5 to 100.' }
-    $combos = @{ CloudBlockLevel = $cmbIntuneCloudBlockLevel; Samples = $cmbIntuneSamples; NetworkProtection = $cmbIntuneNetworkProtection; Pua = $cmbIntunePua }
+# The choices of the Intune page (and of the Intune blueprint): blueprint name -> Intune value suffix, and the text shown
+$script:AvChoices = @{
+    NetworkProtection       = [ordered]@{ Block = '_1'; Audit = '_2' }
+    PotentiallyUnwantedApps = [ordered]@{ Block = '_1'; Audit = '_2' }
+    CloudBlockLevel         = [ordered]@{ High = '_2'; HighPlus = '_4'; ZeroTolerance = '_6' }
+    SampleSubmission        = [ordered]@{ SendAll = '_3'; SendSafe = '_1' }
+}
+$script:AvChoiceText = @{
+    NetworkProtection       = @{ '_1' = 'Enabled (block mode)'; '_2' = 'Enabled (audit mode)' }
+    PotentiallyUnwantedApps = @{ '_1' = 'PUA Protection on (block)'; '_2' = 'Audit mode' }
+    CloudBlockLevel         = @{ '_2' = 'High'; '_4' = 'High plus'; '_6' = 'Zero tolerance' }
+    SampleSubmission        = @{ '_3' = 'Send all samples automatically'; '_1' = 'Send safe samples automatically' }
+}
+$script:AvRowKeys = @{ NetworkProtection = 'NetworkProtection'; PotentiallyUnwantedApps = 'Pua'; CloudBlockLevel = 'CloudBlockLevel'; SampleSubmission = 'Samples' }
 
+# The baseline rows for a set of choices: NetworkProtection, PotentiallyUnwantedApps, CloudBlockLevel, SampleSubmission
+# (blueprint names, see $script:AvChoices), QuickScanTime ('HH:mm'), CpuLimit (5-100) and IgnoreLocalAdminExclusions (bool).
+# Throws when a choice is not valid.
+Function Get-IntuneAvRows {
+    param([System.Collections.IDictionary]$Options)
+    if ("$($Options.QuickScanTime)" -notmatch '^([01]?\d|2[0-3]):([0-5]\d)$') { throw 'Enter the quick scan time as HH:mm, for example 12:00.' }
+    $scanHour = [int]$Matches[1]; $scanMinute = [int]$Matches[2]
+    $cpu = 0
+    if (-not [int]::TryParse("$($Options.CpuLimit)", [ref]$cpu) -or $cpu -lt 5 -or $cpu -gt 100) { throw 'Enter the CPU limit as a number from 5 to 100.' }
+    $suffix = @{}
+    foreach ($option in $script:AvChoices.Keys) {
+        $value = $script:AvChoices[$option]["$($Options[$option])"]
+        if (-not $value) { throw "$option must be one of $(@($script:AvChoices[$option].Keys) -join ', ')." }
+        $suffix[$script:AvRowKeys[$option]] = @{ Value = $value; Text = $script:AvChoiceText[$option][$value] }
+    }
     foreach ($definition in $script:AvBaseline) {
         $row = $definition.Clone()
         switch ("$($row.Key)") {
-            'QuickScanTime'   { $row.Number = $scanMinutes; $row.Text = '{0:d2}:{1:d2}' -f $scanHour, $scanMinute }
+            'QuickScanTime'   { $row.Number = $scanHour * 60 + $scanMinute; $row.Text = '{0:d2}:{1:d2}' -f $scanHour, $scanMinute }
             'CpuLimit'        { $row.Number = $cpu; $row.Text = "$cpu %" }
-            'LocalAdminMerge' { if (-not $chkIntuneDisableLocalAdminMerge.IsChecked) { $row = $null } }
-            { $combos.ContainsKey($_) } {
-                $selected  = $combos[$_].SelectedItem
-                $row.Value = "$($selected.Tag)"
-                $row.Text  = ("$($selected.Content)" -replace '\s*\(.*\)$', '')
-                if ($_ -eq 'NetworkProtection') { $row.Text = if ($row.Value -eq '_1') { 'Enabled (block mode)' } else { 'Enabled (audit mode)' } }
-                if ($_ -eq 'Pua')               { $row.Text = if ($row.Value -eq '_1') { 'PUA Protection on (block)' } else { 'Audit mode' } }
-            }
+            'LocalAdminMerge' { if (-not $Options.IgnoreLocalAdminExclusions) { $row = $null } }
+            { $suffix.ContainsKey($_) } { $row.Value = $suffix[$_].Value; $row.Text = $suffix[$_].Text }
         }
         if ($row) { [PSCustomObject]$row }
     }
+}
+
+# Blueprint name of the choice selected in a combo box of the Intune page
+Function Get-IntuneAvComboChoice([string]$Option, $Combo) {
+    $tag = "$($Combo.SelectedItem.Tag)"
+    return @($script:AvChoices[$Option].Keys | Where-Object { $script:AvChoices[$Option][$_] -eq $tag })[0]
+}
+
+# The baseline with the choices from the Intune page applied. Throws when an input is not valid.
+Function Get-IntuneAvBaseline {
+    Get-IntuneAvRows ([ordered]@{
+        NetworkProtection          = Get-IntuneAvComboChoice 'NetworkProtection' $cmbIntuneNetworkProtection
+        PotentiallyUnwantedApps    = Get-IntuneAvComboChoice 'PotentiallyUnwantedApps' $cmbIntunePua
+        CloudBlockLevel            = Get-IntuneAvComboChoice 'CloudBlockLevel' $cmbIntuneCloudBlockLevel
+        SampleSubmission           = Get-IntuneAvComboChoice 'SampleSubmission' $cmbIntuneSamples
+        QuickScanTime              = $txtIntuneQuickScanTime.Text.Trim()
+        CpuLimit                   = $txtIntuneCpuLimit.Text.Trim()
+        IgnoreLocalAdminExclusions = [bool]$chkIntuneDisableLocalAdminMerge.IsChecked
+    })
 }
 
 # The request body for POST deviceManagement/configurationPolicies
@@ -7709,8 +7754,11 @@ $script:AsrPolicyRules = @(
     @{ Key = 'blockexecutablefilesrunningunlesstheymeetprevalenceagetrustedlistcriterion'; Name = 'Block executable files from running unless they meet a prevalence, age, or trusted list criterion'; Note = 'Can block in-house or rarely used software; review the audit events before blocking.' }
 )
 
+# The rows of the ASR rules policy. Mode: Standard, Block or Audit. Cfa: '_2' (audit), '_1' (block) or '' (not configured).
+# Without parameters, the choices of the Attack Surface Reduction page are used.
 Function Get-AsrRulesRows {
-    $mode = "$($cmbAsrRulesMode.SelectedItem.Tag)"
+    param([string]$Mode = "$($cmbAsrRulesMode.SelectedItem.Tag)", [AllowEmptyString()][string]$Cfa = "$($cmbAsrCfa.SelectedItem.Tag)")
+    $mode = $Mode
     foreach ($rule in $script:AsrPolicyRules) {
         $block = ($mode -eq 'Block') -or ($mode -eq 'Standard' -and $rule.Standard)
         [PSCustomObject]@{
@@ -7721,7 +7769,7 @@ Function Get-AsrRulesRows {
             Suffix  = if ($block) { '_block' } else { '_audit' }
         }
     }
-    $cfa = "$($cmbAsrCfa.SelectedItem.Tag)"
+    $cfa = $Cfa
     if ($cfa) {
         [PSCustomObject]@{
             Setting = 'Enable Controlled Folder Access'
@@ -9111,11 +9159,33 @@ $script:BaselineFolder = Join-Path $PSScriptRoot 'Blueprint'
 $script:BaselineMenus = [ordered]@{
     DefenderPortal        = @{ Title = 'Defender Portal';         File = 'DefenderPortal.json' }
     Endpoints             = @{ Title = 'Endpoints';               File = 'Endpoints.json' }
+    Intune                = @{ Title = 'Intune';                  File = 'Intune.json' }
     Identities            = @{ Title = 'Identities';              File = 'Identities.json' }
     CloudApps             = @{ Title = 'Cloud Apps';              File = 'CloudApps.json' }
     EmailAndCollaboration = @{ Title = 'Email and Collaboration'; File = 'EmailAndCollaboration.json' }
 }
-$script:BlSessionNames = @{ Xdr = 'Defender Sign-in'; Exo = 'Exchange Sign-in' }
+$script:BlSessionNames = @{ Xdr = 'Defender Sign-in'; Exo = 'Exchange Sign-in'; Graph = 'Graph Sign-in' }
+$script:BlSessionOrder = @('Xdr', 'Exo', 'Graph')
+
+# Intune policies of the blueprint. Like the email policies: a missing policy is created (without an assignment), an existing
+# policy with this name is compared but never changed. Options: the keys of the blueprint value, with their defaults.
+$script:BlIntunePolicies = [ordered]@{
+    DefenderAntivirus = @{
+        PolicyName = 'Defender Antivirus - Baseline'; Family = 'endpointSecurityAntivirus'; TemplateId = '804339ad-1553-4478-a742-138fb5807418_1'
+        Options = [ordered]@{
+            NetworkProtection = @{ Default = 'Block'; Choices = @('Block', 'Audit'); Label = 'Network protection' }
+            PotentiallyUnwantedApps = @{ Default = 'Block'; Choices = @('Block', 'Audit'); Label = 'PUA' }
+            CloudBlockLevel = @{ Default = 'High'; Choices = @('High', 'HighPlus', 'ZeroTolerance'); Label = 'Cloud block level' }
+            SampleSubmission = @{ Default = 'SendAll'; Choices = @('SendAll', 'SendSafe'); Label = 'Samples' }
+            QuickScanTime = @{ Default = '12:00'; Pattern = '^([01]?\d|2[0-3]):([0-5]\d)$'; Hint = 'a time as HH:mm'; Label = 'Quick scan' }
+            CpuLimit = @{ Default = 50; Min = 5; Max = 100; Label = 'CPU limit %' }
+            IgnoreLocalAdminExclusions = @{ Default = $true; Bool = $true; Label = 'Ignore local admin exclusions' } } }
+    AsrRules = @{
+        PolicyName = 'ASR Rules - Baseline'; Family = 'endpointSecurityAttackSurfaceReduction'; TemplateId = 'e8c053d6-9f95-42b1-a7f1-ebfd71c67a4b_1'
+        Options = [ordered]@{
+            Mode = @{ Default = 'Standard'; Choices = @('Standard', 'Block', 'Audit'); Label = 'Rules' }
+            ControlledFolderAccess = @{ Default = 'Audit'; Choices = @('Audit', 'Block', 'NotConfigured'); Label = 'Controlled folder access' } } }
+}
 # blueprint name -> key of the email policy page whose Standard/Strict settings it uses
 $script:BlPolicyPages = [ordered]@{ AntiPhishing = 'Phish'; AntiSpam = 'Spam'; AntiMalware = 'Malware'; SafeAttachments = 'SafeAttach'; SafeLinks = 'SafeLinks' }
 
@@ -9134,6 +9204,9 @@ $script:BaselineAreas = [ordered]@{
         DomainControllers = @{ Label = 'Enforcement scope: Windows Server Domain Controller devices'; Type = 'Choice'; Choices = @('Off', 'TaggedDevices') }
         Linux             = @{ Label = 'Enforcement scope: Linux devices'; Type = 'Choice'; Choices = @('Off', 'AllDevices', 'TaggedDevices') }
         MacOS             = @{ Label = 'Enforcement scope: macOS devices'; Type = 'Choice'; Choices = @('Off', 'AllDevices', 'TaggedDevices') } } }
+    IntunePolicies = @{ Menu = 'Intune'; Label = 'Endpoint security policies'; Session = 'Graph'; Settings = [ordered]@{
+        DefenderAntivirus = @{ Label = "Defender Antivirus policy '$($script:BlIntunePolicies.DefenderAntivirus.PolicyName)'"; Type = 'IntunePolicy' }
+        AsrRules          = @{ Label = "Attack surface reduction rules policy '$($script:BlIntunePolicies.AsrRules.PolicyName)'"; Type = 'IntunePolicy' } } }
     MdiFeatures = @{ Menu = 'Identities'; Label = 'Advanced features'; Session = 'Xdr'; Settings = [ordered]@{
         IsAutoWindowsAuditingEnabled = @{ Label = 'Automatic Windows auditing configuration'; Type = 'Bool' }
         IsAutoActivationEnabled      = @{ Label = 'Automatic sensor v3.x activation'; Type = 'Bool' } } }
@@ -9208,6 +9281,7 @@ function Import-MenuBaseline {
             'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $problems += "Setting $number ($name): the value must be Standard or Strict."; $value = $null } }
             'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $problems += "Setting $number ($name): the value must be a name (letters, digits, spaces, dots and dashes)."; $value = $null } }
             'Choice' { $choice = @($area.Settings[$name].Choices | Where-Object { $_ -eq "$value" })[0]; if ($value -is [string] -and $choice) { $value = $choice } else { $problems += "Setting $number ($name): the value must be one of $($area.Settings[$name].Choices -join ', ')."; $value = $null } }
+            'IntunePolicy' { $checked = ConvertTo-BlIntuneValue $name $value; if ($checked.Problem) { $problems += "Setting $number ($name): $($checked.Problem)"; $value = $null } else { $value = $checked.Value } }
         }
         if ($null -eq $value) { continue }
         $key = "$areaKey|$name"
@@ -9223,11 +9297,111 @@ function Import-MenuBaseline {
     }
 }
 
-function Test-BlSession([string]$Session) { if ($Session -eq 'Exo') { return [bool]$script:ExoConnection }; return [bool]$script:Connection }
+function Test-BlSession([string]$Session) { switch ($Session) { 'Exo' { return [bool]$script:ExoConnection } 'Graph' { return [bool]$script:Graph } }; return [bool]$script:Connection }
 function Get-BlSessions($Settings) { return @(@($Settings | ForEach-Object { $script:BaselineAreas[$_.Area].Session }) | Select-Object -Unique) }
+function Get-BlSessionAccount([string]$Session) { switch ($Session) { 'Exo' { return "$(if ($script:ExoConnection) { $script:ExoConnection.UserName })" } 'Graph' { return (Get-GraphAccountName) } }; return "$(if ($script:Connection) { $script:Connection.UserName })" }
+
+# Checks the value of an Intune policy in a blueprint or customer file: true (the default options) or an object with options.
+# Returns @{ Value = ordered options with every option filled in } or @{ Problem = text }.
+function ConvertTo-BlIntuneValue {
+    param([string]$Name, $Value)
+    $def = $script:BlIntunePolicies[$Name]
+    $known = @($def.Options.Keys)
+    $given = @{}
+    if ($Value -is [bool]) { if (-not $Value) { return @{ Problem = 'use true or an object with options; removing a policy is done in Intune.' } } }
+    elseif ($Value -is [System.Management.Automation.PSCustomObject]) { foreach ($property in $Value.PSObject.Properties) { $given[$property.Name] = $property.Value } }
+    elseif ($Value -is [System.Collections.IDictionary]) { foreach ($k in $Value.Keys) { $given["$k"] = $Value[$k] } }
+    else { return @{ Problem = "the value must be true or an object with options ($($known -join ', '))." } }
+    $problems = @()
+    foreach ($key in @($given.Keys)) { if ($known -notcontains $key) { $problems += "unknown option '$key' (known: $($known -join ', '))" } }
+    $result = [ordered]@{}
+    foreach ($option in $known) {
+        $o = $def.Options[$option]
+        $match = @($given.Keys | Where-Object { $_ -eq $option })[0]
+        if (-not $match) { $result[$option] = $o.Default; continue }
+        $v = $given[$match]
+        if ($o.Choices) { $choice = @($o.Choices | Where-Object { $_ -eq "$v" })[0]; if ($v -is [string] -and $choice) { $result[$option] = $choice } else { $problems += "$option must be one of $($o.Choices -join ', ')" } }
+        elseif ($o.Pattern) { if ($v -is [string] -and $v -match $o.Pattern) { $result[$option] = $v } else { $problems += "$option must be $($o.Hint)" } }
+        elseif ($o.Bool) { if ($v -is [bool]) { $result[$option] = $v } else { $problems += "$option must be true or false" } }
+        else {
+            $isWhole = ($v -is [int] -or $v -is [long]) -or ($v -is [double] -and $v -eq [math]::Floor($v))
+            if ($isWhole -and $v -ge $o.Min -and $v -le $o.Max) { $result[$option] = [int]$v } else { $problems += "$option must be a whole number from $($o.Min) to $($o.Max)" }
+        }
+    }
+    if ($problems.Count) { return @{ Problem = ($problems -join '; ') + '.' } }
+    return @{ Value = $result }
+}
+
+# What the blueprint expects of an Intune policy: the settings to compare an existing policy with, and the request that creates it
+function Get-BlIntuneSpec {
+    param([string]$Name, [System.Collections.IDictionary]$Value)
+    $def = $script:BlIntunePolicies[$Name]
+    switch ($Name) {
+        'DefenderAntivirus' {
+            $rows = @(Get-IntuneAvRows $Value)
+            $expected = @($rows | ForEach-Object { [PSCustomObject]@{ Id = $_.Id; Raw = $(if ($_.Value) { "$($_.Id)$($_.Value)" } else { "$($_.Number)" }); Setting = $_.Setting } })
+            $body = New-IntuneAvPolicyBody -Name $def.PolicyName -Description 'Defender Antivirus best-practice baseline, created with Defender Configurator (Intune blueprint).' -Rows $rows
+        }
+        'AsrRules' {
+            $cfa = @{ Audit = '_2'; Block = '_1'; NotConfigured = '' }["$($Value.ControlledFolderAccess)"]
+            $rows = @(Get-AsrRulesRows -Mode "$($Value.Mode)" -Cfa $cfa)
+            $expected = @($rows | ForEach-Object {
+                $id = if ($_.Key) { "$($script:AsrRulesSettingId)_$($_.Key)" } else { $script:CfaSetting.Id }
+                [PSCustomObject]@{ Id = $id; Raw = "$id$($_.Suffix)"; Setting = $_.Setting }
+            })
+            $body = New-AsrRulesPolicyBody -Name $def.PolicyName -Rows $rows
+        }
+    }
+    return [PSCustomObject]@{ Name = $Name; PolicyName = $def.PolicyName; Family = $def.Family; TemplateGuid = $def.TemplateId.Split('_')[0]; Expected = $expected; Body = $body; Count = $rows.Count }
+}
+
+# Reads the Intune policies of a blueprint (Graph, in this window): Missing, Matches or Differs, with the settings that differ
+function Read-BlIntuneState {
+    param($Baseline, $State)
+    $policies = @{}
+    foreach ($setting in @($Baseline.Settings | Where-Object { $script:BaselineAreas[$_.Area].Session -eq 'Graph' })) {
+        $key = "$($setting.Area)|$($setting.Name)"
+        try {
+            $spec = Get-BlIntuneSpec $setting.Name $setting.Value
+            if (-not $policies.ContainsKey($spec.Family)) { $policies[$spec.Family] = @(Get-IntunePoliciesByFamily $spec.Family) }
+            $same = @($policies[$spec.Family] | Where-Object { "$($_.templateReference.templateId)" -like "$($spec.TemplateGuid)*" -and "$($_.name)" -eq $spec.PolicyName })
+            if (-not $same.Count) { $State.Values[$key] = 'Missing'; continue }
+            $best = $null
+            foreach ($policy in $same) {
+                $map = Get-IntuneAvValueMap @(Get-IntuneGraphPaged "deviceManagement/configurationPolicies('$($policy.id)')/settings?`$expand=settingDefinitions&`$top=1000")
+                $differences = @($spec.Expected | Where-Object { -not $map[$_.Id] -or "$($map[$_.Id].Raw)" -ne $_.Raw } | ForEach-Object { $_.Setting })
+                if ($null -eq $best -or $differences.Count -lt $best.Count) { $best = $differences }
+            }
+            $State.Values[$key] = if ($best.Count) { 'Differs' } else { 'Matches' }
+            $State.Extra["Intune|$($setting.Name)"] = [PSCustomObject]@{ Count = $same.Count; Differences = @($best) }
+        }
+        catch {
+            $State.Notes[$key] = "Could not be read: $($_.Exception.Message)"
+            $State.Warnings += "$($script:BaselineAreas[$setting.Area].Label): $($_.Exception.Message)"
+        }
+    }
+}
+
+# Creates the missing Intune policies of the blueprint, without an assignment
+function Invoke-BlIntunePolicies {
+    param([hashtable]$Changes)
+    $problems = @()
+    foreach ($name in @($Changes.Keys)) {
+        $policyName = $script:BlIntunePolicies[$name].PolicyName
+        try {
+            $spec = Get-BlIntuneSpec $name $Changes[$name]
+            Set-Busy $true "Creating the Intune policy '$policyName'..."
+            $null = Invoke-IntuneGraph -Method 'POST' -Path 'deviceManagement/configurationPolicies' -Body $spec.Body
+        }
+        catch { $problems += "$policyName`: $($_.Exception.Message)" }
+        finally { Set-Busy $false }
+    }
+    return $problems
+}
 
 function Format-BlValue {
     param($Value)
+    if ($Value -is [System.Collections.IDictionary]) { return (@($Value.Keys | ForEach-Object { "$_ $(Format-BlValue $Value[$_])" }) -join ', ') }
     if ($Value -is [bool]) { if ($Value) { return 'On' } else { return 'Off' } }
     if ($null -eq $Value -or "$Value" -eq '') { return '-' }
     return "$Value"
@@ -9473,6 +9647,16 @@ function Read-MenuBaselineState {
             Add-BlAreaState $area $(if ($item.Json) { ConvertFrom-Json -InputObject $item.Json } else { $null }) $state
         }
     }
+    # Intune policies: Microsoft Graph, read in this window
+    if (@($areas | Where-Object { $script:BaselineAreas[$_].Session -eq 'Graph' }).Count) {
+        if (-not (Test-BlSession 'Graph')) {
+            foreach ($setting in @($Baseline.Settings | Where-Object { $script:BaselineAreas[$_.Area].Session -eq 'Graph' })) { $state.Notes["$($setting.Area)|$($setting.Name)"] = "Not read: sign in on the $($script:BlSessionNames.Graph) page first" }
+        } else {
+            Set-Busy $true $Status
+            try { Read-BlIntuneState $Baseline $state } finally { Set-Busy $false }
+            $state.Tenants['Microsoft Graph'] = Get-CuSessionTenant 'Graph'
+        }
+    }
     return $state
 }
 
@@ -9489,7 +9673,19 @@ function Compare-MenuBaseline {
         elseif (-not $State.Values.ContainsKey($key)) { $row.State = 'Unavailable'; $row.Status = 'Not read' }
         else {
             $current = $State.Values[$key]; $row.Current = $current
-            if ($type -eq 'Level') {
+            if ($type -eq 'IntunePolicy') {
+                $policyName = $script:BlIntunePolicies[$setting.Name].PolicyName
+                $found = $State.Extra["Intune|$($setting.Name)"]
+                if ($current -eq 'Missing') { $row.Current = 'Not in Intune'; $row.State = 'Differs'; $row.Status = "Missing: '$policyName' is created without an assignment"; $row.CanApply = $true }
+                elseif ($current -eq 'Matches') { $row.Current = $setting.Value; $row.State = 'Match'; $row.Status = 'Matches the blueprint' + $(if ($found -and $found.Count -gt 1) { " ($($found.Count) policies have this name)" } else { '' }) }
+                else {
+                    $differences = @(if ($found) { $found.Differences })
+                    $list = (@($differences | Select-Object -First 3) -join ', ') + $(if ($differences.Count -gt 3) { ", and $($differences.Count - 3) more" } else { '' })
+                    $row.Current = "Other values ($($differences.Count) setting(s))"; $row.State = 'Manual'
+                    $row.Status = "'$policyName' exists with other values ($list): change it in Intune"
+                }
+            }
+            elseif ($type -eq 'Level') {
                 $policyName = $script:MdoPages[$script:BlPolicyPages[$setting.Name]].DefaultName
                 if ($current -eq 'Missing') { $row.State = 'Differs'; $row.Status = "Missing: '$policyName' is created"; $row.CanApply = $true }
                 elseif ($current -eq 'Both' -or $current -eq $setting.Value) { $row.Current = $setting.Value; $row.State = 'Match'; $row.Status = 'Matches the blueprint' }
@@ -9683,6 +9879,7 @@ function Invoke-BlMdoPolicies {
 function Set-BlArea {
     param([string]$Area, [hashtable]$Changes, $State)
     if ($Area -eq 'MdoPolicies') { return @(Invoke-BlMdoPolicies $Changes) }
+    if ($Area -eq 'IntunePolicies') { return @(Invoke-BlIntunePolicies $Changes) }
     $def = $script:BaselineAreas[$Area]
     $extra = @{ User = "$(if ($script:Connection) { $script:Connection.UserName })"; TeamsPolicy = "$($State.Extra.TeamsPolicy)"; ReportPolicy = "$($State.Extra.ReportPolicy)" }
     $body = switch ($Area) { 'MdaSettings' { $script:MdaFormHelper + "`n" + $script:BlWriters[$Area] } 'MdoAutomation' { $script:MdoAirReadWorker + "`n" + $script:BlWriters[$Area] } default { $script:BlWriters[$Area] } }
@@ -9694,12 +9891,19 @@ function Set-BlArea {
     return @($problems | Where-Object { $_ } | Select-Object -Unique)
 }
 
-# Settings of the Defender portal and Exchange sessions together only go to one tenant
+# The tenant of every connected sign-in the settings need (session -> tenant)
+function Get-BlSessionTenants($Settings) {
+    $tenants = [ordered]@{}
+    foreach ($session in $script:BlSessionOrder) { if ((Get-BlSessions $Settings) -contains $session) { $tenant = Get-CuSessionTenant $session; if ($tenant) { $tenants[$session] = $tenant } } }
+    return $tenants
+}
+
+# Settings of the Defender portal, Exchange and Graph sessions together only go to one tenant
 function Assert-BlSameTenant {
     param($Settings)
-    $sessions = Get-BlSessions $Settings
-    if ($sessions -contains 'Xdr' -and $sessions -contains 'Exo' -and $script:Connection -and $script:ExoConnection -and "$($script:Connection.TenantId)" -ne "$($script:ExoConnection.TenantId)") {
-        throw "The Defender portal session (tenant $($script:Connection.TenantId)) and the Exchange session (tenant $($script:ExoConnection.TenantId)) belong to different tenants. Sign in to the same customer on both pages first."
+    $tenants = Get-BlSessionTenants $Settings
+    if (@($tenants.Values | Select-Object -Unique).Count -gt 1) {
+        throw "The sign-ins belong to different tenants ($(@($tenants.Keys | ForEach-Object { "$($script:BlSessionNames[$_]): $($tenants[$_])" }) -join ', ')). Sign in to the same customer on every page first."
     }
 }
 
@@ -9723,6 +9927,7 @@ function Get-BlApplyNotes {
     if (@($Settings | Where-Object { $_.Area -eq 'MdeScope' -and "$($_.Value)" -eq 'TaggedDevices' }).Count) { $notes += "Enforcement scope 'tagged devices': only devices with the tag MDE-Management get the Intune endpoint security policies." }
     if (@($Settings | Where-Object { $_.Area -eq 'MdoPolicies' }).Count) { $notes += "New email policies apply to all accepted domains ($(@($script:ExoConnection.Domains) -join ', ')) and are turned on immediately." }
     if (@($Settings | Where-Object { $_.Area -eq 'MdoAutomation' }).Count) { $notes += "MDO automation: like the portal, $($script:Connection.UserName) is recorded as the automation approver." }
+    if (@($Settings | Where-Object { $_.Area -eq 'IntunePolicies' }).Count) { $notes += 'Intune policies are created without an assignment: no device gets them until you assign them to a group in the Intune admin center.' }
     return $notes
 }
 
@@ -9732,15 +9937,15 @@ function Update-BlSessionText {
     if (-not $script:BlBaseline) { $txtBlSessions.Text = ''; return }
     $sessions = Get-BlSessions $script:BlBaseline.Settings
     $parts = @(); $allConnected = $true
-    foreach ($session in 'Xdr', 'Exo') {
+    foreach ($session in $script:BlSessionOrder) {
         if ($sessions -notcontains $session) { continue }
-        $connection = if ($session -eq 'Exo') { $script:ExoConnection } else { $script:Connection }
-        if (-not $connection) { $allConnected = $false }
-        $parts += "$($script:BlSessionNames[$session]): $(if ($connection) { "connected (tenant $($connection.TenantId))" } else { 'not connected' })"
+        $connected = Test-BlSession $session
+        if (-not $connected) { $allConnected = $false }
+        $parts += "$($script:BlSessionNames[$session]): $(if ($connected) { "connected (tenant $(Get-CuSessionTenant $session))" } else { 'not connected' })"
     }
     $text = "Needs $($parts -join '   |   ')"
-    $mismatch = $sessions -contains 'Xdr' -and $sessions -contains 'Exo' -and $script:Connection -and $script:ExoConnection -and "$($script:Connection.TenantId)" -ne "$($script:ExoConnection.TenantId)"
-    if ($mismatch) { $text += "`nWARNING: the two sessions belong to different tenants." }
+    $mismatch = @((Get-BlSessionTenants $script:BlBaseline.Settings).Values | Select-Object -Unique).Count -gt 1
+    if ($mismatch) { $text += "`nWARNING: the sign-ins belong to different tenants." }
     $txtBlSessions.Text = $text
     $txtBlSessions.Foreground = if ($mismatch) { '#B10E1C' } elseif ($allConnected) { '#0E700E' } else { '#8A5A00' }
 }
@@ -9877,7 +10082,7 @@ function Invoke-MenuBaselineApply {
     $label = { param($s) "$(Get-BlAreaLabel $s.Area $baseline): $($script:BaselineAreas[$s.Area].Settings[$s.Name].Label)" }
     $lines = @($wanted | Select-Object -First 14 | ForEach-Object { " - $(& $label $_): $(Format-BlValue $script:BlState.Values["$($_.Area)|$($_.Name)"]) -> $(Format-BlValue $_.Value)" })
     if ($wanted.Count -gt 14) { $lines += " - ... and $($wanted.Count - 14) more" }
-    $tenants = @((Get-BlSessions $wanted) | ForEach-Object { $c = if ($_ -eq 'Exo') { $script:ExoConnection } else { $script:Connection }; "$($script:BlSessionNames[$_] -replace ' Sign-in', ''): tenant $($c.TenantId) as $($c.UserName)" })
+    $tenants = @((Get-BlSessions $wanted) | ForEach-Object { "$($script:BlSessionNames[$_] -replace ' Sign-in', ''): tenant $(Get-CuSessionTenant $_) as $(Get-BlSessionAccount $_)" })
     $notes = @(Get-BlApplyNotes $wanted)
     $question = "Apply $($wanted.Count) setting(s) of the blueprint '$($baseline.Name)'?`n`n$($tenants -join "`n")`n`n$($lines -join "`n")" +
         $(if ($notes.Count) { "`n`nPlease note:`n - " + ($notes -join "`n - ") } else { '' }) + "`n`nThe changes take effect immediately for the whole tenant."
@@ -10210,6 +10415,7 @@ function Import-Customer {
             'Level' { $level = @('Standard', 'Strict' | Where-Object { $_ -eq "$value" })[0]; if ($level) { $value = $level } else { $p.Add("$where ($settingName): the value must be Standard or Strict."); $value = $null } }
             'Text'  { if ($value -isnot [string] -or $value -notmatch '^[\w .\-]{1,100}$') { $p.Add("$where ($settingName): the value must be a name."); $value = $null } }
             'Choice' { $choice = @($area.Settings[$settingName].Choices | Where-Object { $_ -eq "$value" })[0]; if ($value -is [string] -and $choice) { $value = $choice } else { $p.Add("$where ($settingName): the value must be one of $($area.Settings[$settingName].Choices -join ', ')."); $value = $null } }
+            'IntunePolicy' { $checked = ConvertTo-BlIntuneValue $settingName $value; if ($checked.Problem) { $p.Add("$where ($settingName): $($checked.Problem)"); $value = $null } else { $value = $checked.Value } }
         }
         if ($null -eq $value) { continue }
         if ($seen.ContainsKey("$areaKey|$settingName")) { $p.Add("$where ($settingName): listed more than once."); continue }

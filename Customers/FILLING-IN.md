@@ -51,7 +51,7 @@ The sections are explained below in the order of the file. "Leave empty" shows w
 | Field | What to enter |
 | --- | --- |
 | `area`, `name` | Copy both from the setting's line in the blueprint file of its menu, for example `Blueprint\Endpoints.json`: `{ "area": "AdvancedFeatures", "name": "TamperProtection", ... }`. Upper and lower case must match. [Blueprint/README.md](../Blueprint/README.md) explains what each setting does |
-| `value` | It depends on the setting. For on/off settings use `true` or `false`, **without quotes**. For threat policy levels use `"Standard"` or `"Strict"`. For the enforcement scope of a platform use `"Off"`, `"AllDevices"` or `"TaggedDevices"`. For name settings use a name in quotes |
+| `value` | It depends on the setting. For on/off settings use `true` or `false`, **without quotes**. For threat policy levels use `"Standard"` or `"Strict"`. For the enforcement scope of a platform use `"Off"`, `"AllDevices"` or `"TaggedDevices"`. For name settings use a name in quotes. For Intune policies use `true` or an object with the options this customer wants, for example `{ "NetworkProtection": "Audit" }`; the other options keep their default |
 | `reason` | Optional: why this customer differs. It is shown in the comparison and the report |
 
 Leave empty: `[]`. List each setting once.
@@ -114,6 +114,15 @@ The tables below list every setting, per menu, with the value the blueprint file
 | `MdeScope` | `DomainControllers` | Enforcement scope: Windows Server Domain Controller devices | `"Off"` / `"TaggedDevices"` | `"TaggedDevices"` |
 | `MdeScope` | `Linux` | Enforcement scope: Linux devices | `"Off"` / `"AllDevices"` / `"TaggedDevices"` | `"TaggedDevices"` |
 | `MdeScope` | `MacOS` | Enforcement scope: macOS devices | `"Off"` / `"AllDevices"` / `"TaggedDevices"` | `"TaggedDevices"` |
+
+##### Intune (`Blueprint\Intune.json`)
+
+| `area` | `name` | Setting | Allowed `value` | Blueprint |
+| --- | --- | --- | --- | --- |
+| `IntunePolicies` | `DefenderAntivirus` | Defender Antivirus policy 'Defender Antivirus - Baseline' | `true`, or an object with `NetworkProtection` (`"Block"` / `"Audit"`), `PotentiallyUnwantedApps` (`"Block"` / `"Audit"`), `CloudBlockLevel` (`"High"` / `"HighPlus"` / `"ZeroTolerance"`), `SampleSubmission` (`"SendAll"` / `"SendSafe"`), `QuickScanTime` (`"HH:mm"`), `CpuLimit` (5 to 100), `IgnoreLocalAdminExclusions` (`true` / `false`) | Block, Block, High, SendAll, `"12:00"`, 50, `true` |
+| `IntunePolicies` | `AsrRules` | Attack surface reduction rules policy 'ASR Rules - Baseline' | `true`, or an object with `Mode` (`"Standard"` / `"Block"` / `"Audit"`) and `ControlledFolderAccess` (`"Audit"` / `"Block"` / `"NotConfigured"`) | Standard, Audit |
+
+An override with an object only changes the options it names. An Intune policy that already exists in the tenant is never changed: the override only affects a policy the tool creates, and what the comparison expects.
 
 ##### Identities (`Blueprint\Identities.json`)
 
@@ -382,6 +391,7 @@ This file fills in every section, so you can see all options together. Replace t
   - Teams uses its own quarantine policy for malware.
   - User enrichment stays off, because this customer's Cloud Discovery logs are already uploaded.
   - Security settings management stays off for macOS, because this customer manages its Macs with another tool.
+  - The Defender Antivirus policy is created with network protection in audit mode and the daily quick scan at 13:00.
 - **Endpoints:**
   - Creates the device group *Servers* for devices whose name starts with `SRV-`, with the automation level *Semi - require approval for non-temp folders remediation*.
   - Tags the servers and the kiosk devices.
@@ -412,7 +422,8 @@ The `tags` of an IP range stay empty. Add range tags in the portal.
     { "area": "MdoPolicies", "name": "AntiPhishing", "value": "Strict", "reason": "The finance department is a frequent phishing target." },
     { "area": "MdoTeams", "name": "MalwareQuarantineTag", "value": "AdminOnlyAccessPolicy", "reason": "Only the security team may release malware from quarantine." },
     { "area": "MdaSettings", "name": "UserEnrichment", "value": false, "reason": "Cloud Discovery logs are already uploaded; enrichment now would show users twice." },
-    { "area": "MdeScope", "name": "MacOS", "value": "Off", "reason": "The Macs are managed with another tool." }
+    { "area": "MdeScope", "name": "MacOS", "value": "Off", "reason": "The Macs are managed with another tool." },
+    { "area": "IntunePolicies", "name": "DefenderAntivirus", "value": { "NetworkProtection": "Audit", "QuickScanTime": "13:00" }, "reason": "Network protection starts in audit for the first month; most devices are on at 13:00." }
   ],
   "endpoints": {
     "deviceGroups": [

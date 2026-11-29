@@ -145,9 +145,9 @@ Click a section title in the left menu, such as *Endpoints*, to open or close th
 
 ### Blueprints per menu
 
-**Apply Blueprints** (under *Blueprints*) applies one blueprint per menu (Defender Portal, Endpoints, Identities, Cloud Apps, and Email and Collaboration), or all of them at once with *All menus*.
+**Apply Blueprints** (under *Blueprints*) applies one blueprint per menu (Defender Portal, Endpoints, Intune, Identities, Cloud Apps, and Email and Collaboration), or all of them at once with *All menus*.
 
-1. Sign in on the pages the blueprint needs. The page shows which ones those are and whether they are connected. Email and Collaboration needs both the Exchange sign-in and the Defender sign-in, because MDO automation goes through the portal.
+1. Sign in on the pages the blueprint needs. The page shows which ones those are and whether they are connected. Email and Collaboration needs both the Exchange sign-in and the Defender sign-in, because MDO automation goes through the portal. Intune needs the Graph sign-in. When the sign-ins of one apply belong to different tenants, the tool refuses to apply.
 2. Choose the menu. The tool loads `Blueprint\<Menu>.json`. **Other File...** loads a copy instead, for example one made for a single customer. **All menus** (the last choice) loads the blueprints of every menu together, so one read and one apply cover everything. Areas are then labelled with their menu, for example *Endpoints: Advanced features*. With *All menus*, **Other File...** and **Edit** are off: choose one menu for those.
 3. Click **Read Tenant and Compare**. Each setting shows one of these:
    - *Matches*.
@@ -161,7 +161,7 @@ Click a section title in the left menu, such as *Endpoints*, to open or close th
 
 An apply works the same way as the menu's own pages. The tool reads again just before it writes, sends the same requests with the tenant checked in the same call, and reads everything back afterwards. If the Defender and Exchange sessions belong to different tenants, it refuses to apply.
 
-A blueprint only holds settings that fit any tenant. Things that belong to one customer go in a customer file (see below) or stay on their own pages. Intune policies are not part of the menu blueprints yet.
+A blueprint only holds settings that fit any tenant. Things that belong to one customer go in a customer file (see below) or stay on their own pages.
 
 ### Customer settings
 
@@ -214,6 +214,8 @@ A setting the portal refuses is shown as *Not applied*.
 2. In the *Endpoints* menu, under *Intune policies*, open **Defender AV**, **Forgotten Settings** or **Attack Surface Reduction**. Check the values, use **Preview** to see every setting, then **Create Policy in Intune**. The confirmation shows the tenant. If the Defender portal pages are connected to a different tenant, it warns you. On the Defender AV page, **Compare with Baseline** first shows how the existing Windows antivirus policies differ from the baseline, setting by setting (read only).
 3. **Intune Documentation** lists the policies; select them and save one HTML document with the settings and assignments of each.
 
+The **Intune** blueprint on the Apply Blueprints page does the same for the Defender Antivirus and ASR rules policies, as part of a blueprint: it creates a policy that is missing and shows whether an existing one still has the blueprint's values.
+
 The tool checks each setting against Intune's own definitions before it creates a policy. A setting or value Intune does not offer is left out and named in the confirmation.
 
 ## Blueprint files
@@ -237,6 +239,7 @@ Blueprints live in the `Blueprint` folder, one file per menu. Each setting has a
 | `DefenderPortal.json` | `PreviewFeatures` | `XdrAndMdi`, `Mde`, `Mda` |
 | `Endpoints.json` | `AdvancedFeatures` | The parameter names of `Set-XdrEndpointAdvancedFeatures`, such as `EnableEDRInBlockMode` and `TamperProtection` |
 | | `MdeScope` | `Enabled` (the main switch of the enforcement scope), plus `WindowsClient`, `WindowsServer`, `DomainControllers`, `Linux` and `MacOS`, each `Off`, `AllDevices` or `TaggedDevices` (domain controllers: `Off` or `TaggedDevices`) |
+| `Intune.json` | `IntunePolicies` | `DefenderAntivirus` and `AsrRules`: the policy *Defender Antivirus - Baseline* and *ASR Rules - Baseline*. The value is `true` (the default options) or an object with options, see [Blueprint/README.md](Blueprint/README.md). A missing policy is created without an assignment; an existing one is compared but never changed |
 | `Identities.json` | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` |
 | | `MdiActionAccount` | `UseLocalSystem` |
 | `CloudApps.json` | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment`, plus `M365Components` (all Microsoft 365 connector components on) and `AzureConnector` (the Microsoft Azure app connector enabled). The last two only accept `true` |

@@ -10,8 +10,8 @@ This document explains what each blueprint changes, what that means for the cust
 - Nothing is changed until you tick a setting, click **Apply Selected Settings** and confirm. The confirmation shows the tenant, every change, and a warning for the settings with a large effect.
 - Before writing, the tool reads the tenant again. It then writes only the ticked settings that still differ, checks the tenant in the same call as every read and write, and reads everything back to verify. A setting the tenant refuses is shown as *Not applied*.
 - If the Defender portal sign-in and the Exchange sign-in belong to different tenants, the tool refuses to apply.
-- The tool **never changes an existing email policy**. A policy is only created when it is missing.
-- Intune policies are not part of the menu blueprints yet.
+- The tool **never changes an existing email or Intune policy**. A policy is only created when it is missing.
+- If the sign-ins one apply needs (Defender, Exchange, Graph) belong to different tenants, the tool refuses to apply.
 
 ### Status of a setting after *Read Tenant and Compare*
 
@@ -95,6 +95,50 @@ The platform values are `Off`, `AllDevices` or `TaggedDevices` (domain controlle
 - The Configuration Manager setting (`mdeEnabledWithSccm`) is kept as it is. Turning the main switch off also turns it off, as in the portal.
 
 The **Advanced Settings** and **Compare and Apply** pages under Endpoints use this same file. They only handle the advanced features and skip the enforcement scope settings.
+
+## Intune (`Intune.json`)
+
+Sign-in needed: **Graph Sign-in**, with `DeviceManagementConfiguration.ReadWrite.All`. These are Endpoint security policies in Intune, the same ones the *Defender AV* and *Attack Surface Reduction* pages create.
+
+| Setting | Blueprint | What it does |
+| --- | --- | --- |
+| Defender Antivirus policy *Defender Antivirus - Baseline* (`IntunePolicies/DefenderAntivirus`) | The options below | A *Microsoft Defender Antivirus* policy (Endpoint security > Antivirus, Windows) with real-time, behaviour, script, email, archive and cloud-delivered protection on, the same 25 settings as *Preview Baseline* on the Defender AV page. |
+| Attack surface reduction rules policy *ASR Rules - Baseline* (`IntunePolicies/AsrRules`) | Standard, controlled folder access in audit | An *Attack Surface Reduction Rules* policy (Endpoint security > Attack surface reduction) with Microsoft's three standard protection rules in block mode and the other rules in audit. |
+
+The value of a policy is `true` (all options at their default) or an object with the options you want. Options you leave out keep their default.
+
+```json
+{ "area": "IntunePolicies", "name": "DefenderAntivirus", "value": { "NetworkProtection": "Audit", "CloudBlockLevel": "HighPlus" }, "reason": "..." }
+{ "area": "IntunePolicies", "name": "AsrRules", "value": true, "reason": "..." }
+```
+
+| Policy | Option | Values | Default |
+| --- | --- | --- | --- |
+| `DefenderAntivirus` | `NetworkProtection` | `Block`, `Audit` | `Block` |
+| | `PotentiallyUnwantedApps` | `Block`, `Audit` | `Block` |
+| | `CloudBlockLevel` | `High`, `HighPlus`, `ZeroTolerance` | `High` |
+| | `SampleSubmission` | `SendAll` (all samples automatically), `SendSafe` (safe samples automatically) | `SendAll` |
+| | `QuickScanTime` | the time of the daily quick scan, as `"HH:mm"` | `"12:00"` |
+| | `CpuLimit` | the CPU limit during scans, a whole number from 5 to 100 | `50` |
+| | `IgnoreLocalAdminExclusions` | `true` (exclusions and settings added by local administrators are ignored) or `false` | `true` |
+| `AsrRules` | `Mode` | `Standard` (standard protection rules in block, the others in audit), `Block` (all rules in block), `Audit` (all rules in audit) | `Standard` |
+| | `ControlledFolderAccess` | `Audit`, `Block`, `NotConfigured` | `Audit` |
+
+**How the tenant is compared:** the tool looks for a policy of the same profile with the blueprint's policy name.
+- *Missing*: there is no such policy; applying creates it.
+- *Matches the blueprint*: the policy has every setting of the blueprint with the blueprint's value. Settings the policy has in addition are not compared.
+- *Exists with other values: change it in Intune*: a setting is missing or has another value. The status names the settings. The tool never changes an existing policy, so change it in Intune or rename it so the tool creates a new one.
+
+**Impact:**
+- **A new policy has no assignment.** No device gets it until you assign it to a group in the Intune admin center. The confirmation says so.
+- Devices that are not enrolled in Intune only get these policies through security settings management (the enforcement scope in the Endpoints blueprint).
+- Block mode for network protection and the ASR rules can block legitimate tools. Assign the policies to a pilot group first.
+
+**How it is applied:** Microsoft Graph (beta), the same requests as the Defender AV and Attack Surface Reduction pages:
+- Read: `GET deviceManagement/configurationPolicies?$filter=templateReference/templateFamily eq '...'`, and `GET deviceManagement/configurationPolicies('<id>')/settings` for a policy with the blueprint's name.
+- Create: `POST deviceManagement/configurationPolicies` with the policy's settings.
+
+Exploit Protection, App and Browser Isolation, Application control and the forgotten Defender settings are not part of the Intune blueprint: they depend on files and choices that differ per customer. Create them on their own pages.
 
 ## Identities (`Identities.json`)
 
@@ -220,4 +264,5 @@ The policies keep their names, such as *Baseline anti-phishing*, which they had 
 Value types:
 - `true` or `false` for switches;
 - `"Standard"` or `"Strict"` for email policies;
+- `true` or an object with options for Intune policies (see *Intune* above);
 - the name of a quarantine policy for the Teams quarantine settings.
