@@ -2561,10 +2561,25 @@ $shape = if ($contextError) { "error: $contextError" }
 # Always reads fresh: the module's cache is not per tenant, so cached values could belong to the previous customer
 $script:WorkerRead = @'
 $warnings = @()
-foreach ($getter in 'Get-XdrEndpointConfigurationAdvancedFeatures', 'Get-XdrEndpointConfigurationIntuneConnection', 'Get-XdrEndpointConfigurationLiveResponse',
-                    'Get-XdrEndpointConfigurationPotentiallyUnwantedApplications', 'Get-XdrEndpointConfigurationPreviewFeature',
-                    'Get-XdrEndpointConfigurationPurviewSharing', 'Get-XdrEndpointConfigurationAuthenticatedTelemetry') {
-    try { $null = & $getter -Force -ErrorAction Stop } catch { $warnings += "$getter`: $($_.Exception.Message)" }
+# a failed portal request (the PUA one answers 404 in some tenants) leaves out only its own features
+$sources = [ordered]@{
+    'Get-XdrEndpointConfigurationAdvancedFeatures'                = @()
+    'Get-XdrEndpointConfigurationIntuneConnection'                = @('MicrosoftIntuneConnection')
+    'Get-XdrEndpointConfigurationLiveResponse'                    = @('LiveResponse', 'LiveResponseForServers', 'LiveResponseUnsignedScriptExecution')
+    'Get-XdrEndpointConfigurationPotentiallyUnwantedApplications' = @('AlwaysRemediatePUA', 'EnableAutomaticAttackDisruption')
+    'Get-XdrEndpointConfigurationPreviewFeature'                  = @('PreviewFeatures')
+    'Get-XdrEndpointConfigurationPurviewSharing'                  = @('PurviewSharing')
+    'Get-XdrEndpointConfigurationAuthenticatedTelemetry'          = @('AuthenticatedTelemetry')
+}
+$unread = @()
+foreach ($getter in $sources.Keys) {
+    try { $null = & $getter -Force -ErrorAction Stop }
+    catch {
+        $unread += $sources[$getter]
+        $message = "$($_.Exception.Message)" -replace '\s+', ' '
+        $reason = if ($message -match '\b([45]\d\d) ([A-Z][a-z]+( [A-Z][a-z]+)*)') { "the portal answered $($Matches[1]) $($Matches[2])" } else { $message.Substring(0, [Math]::Min(160, $message.Length)) }
+        $warnings += "$(($getter -replace '^Get-XdrEndpointConfiguration', '') -creplace '([a-z])([A-Z])', '$1 $2') not read: $reason"
+    }
 }
 $context  = Get-XdrTenantContext -Force -ErrorAction Stop
 $auth     = @($context | Where-Object { $_ -and $_ -isnot [string] -and $_.PSObject.Properties['AuthInfo'] } | ForEach-Object { $_.AuthInfo })[0]
@@ -2573,7 +2588,8 @@ $tenantId = if ($auth -and $auth.TenantId) { "$($auth.TenantId)" } else {
     try { & $module { if ($script:headers -and $script:headers['x-tid']) { "$($script:headers['x-tid'])" } else { try { "$((Get-XdrCache -CacheKey 'XdrTenantId' -ErrorAction Stop).Value)" } catch { '' } } } } catch { '' }
 }
 $userName = if ($auth -and $auth.UserName) { "$($auth.UserName)" } else { '' }
-$advanced = @(Get-XdrEndpointAdvancedFeatures -ErrorAction Stop | ForEach-Object { [PSCustomObject]@{ Name = "$($_.Name)"; Value = $_.Value; Description = "$($_.Description)" } })
+$advanced = @(Get-XdrEndpointAdvancedFeatures -ErrorAction SilentlyContinue | Where-Object { $unread -notcontains "$($_.Name)" } | ForEach-Object { [PSCustomObject]@{ Name = "$($_.Name)"; Value = $_.Value; Description = "$($_.Description)" } })
+if (-not $advanced.Count) { throw 'The advanced features could not be read.' }
 $preview  = $null
 try { $preview = Get-XdrConfigurationPreviewFeatures -Force -ErrorAction Stop } catch { $warnings += "Preview features: $($_.Exception.Message)" }
 $groups = @()
@@ -8092,6 +8108,7 @@ $btnAppIsoCreate.Add_Click({
 # under a parent option gets that parent option too. Settings without such an option stay Not configured.
 $script:AiAgentTemplateName = 'Microsoft Defender AI agent runtime protection'
 $script:AiAgentTemplateCache = @{}
+$script:AiAgentLastSeen = @()
 
 # The template in Intune, found by its name for Windows: the newest version that is not deprecated
 Function Get-AiAgentTemplate {
@@ -8111,7 +8128,7 @@ Function Get-AiAgentTemplate {
 Function Find-AiAgentOption {
     param($Definition, [string]$Mode)
     $options = @($Definition.options | Where-Object { $_ })
-    $pick = { param($word) @($options | Where-Object { "$($_.itemId)" -match "_$($word)(mode|ed|s)?$" -or "$($_.displayName)" -match "^\s*$($word)" })[0] }
+    $pick = { param($word) @($options | Where-Object { "$($_.itemId)" -match "_$($word)(mode|ed|s)?$" -or "$($_.displayName)" -match "\b$($word)" -or "$($_.name)" -match "\b$($word)" })[0] }
     if ($Mode -eq 'Block') { $option = & $pick 'block'; if ($option) { return $option } }
     return (& $pick 'audit')
 }
@@ -8122,10 +8139,18 @@ Function Get-AiAgentRows {
     $template = Get-AiAgentTemplate
     $info = Get-IntuneTemplateInfo $template.id
     $rows = [ordered]@{}; $skipped = [ordered]@{}
+    $script:AiAgentLastSeen = @()    # what the template offers, for the message when nothing can be set
     $describe = { param($d) $text = "$($d.description)" -replace '\s+', ' '; if ($text.Length -gt 220) { $text.Substring(0, 217) + '...' } else { $text } }
     foreach ($definition in @($info.Definitions.Values | Sort-Object { "$($_.displayName)" })) {
         $name = if ($definition.displayName) { "$($definition.displayName)" } else { Get-IntuneReadableId "$($definition.id)" }
-        $option = if ("$($definition.'@odata.type')" -like '*ChoiceSettingDefinition') { Find-AiAgentOption $definition $Mode } else { $null }
+        $isChoice = "$($definition.'@odata.type')" -like '*ChoiceSettingDefinition'
+        if ($isChoice -and -not @($definition.options | Where-Object { $_ }).Count) {
+            # some templates list their settings without the options: read the full setting definition
+            try { $full = Invoke-IntuneGraph -Path "deviceManagement/configurationSettings('$($definition.id)')"; if (@($full.options).Count) { $definition = $full; $info.Definitions[$definition.id] = $full } } catch { }
+        }
+        $option = if ($isChoice) { Find-AiAgentOption $definition $Mode } else { $null }
+        $optionText = if ($isChoice) { (@($definition.options | Where-Object { $_ } | ForEach-Object { if ($_.displayName) { "$($_.displayName)" } else { "$($_.itemId)" } }) -join ' / ') } else { "$("$($definition.'@odata.type')" -replace '^#microsoft\.graph\.deviceManagementConfiguration', '')" }
+        $script:AiAgentLastSeen += "$name ($(if ($optionText) { $optionText } else { 'no options' }))"
         if ($option) { $rows[$definition.id] = @{ Id = $definition.id; Suffix = "$($option.itemId)".Substring("$($definition.id)".Length); Setting = $name; Text = "$($option.displayName)"; Why = (& $describe $definition) } }
         else { $skipped[$definition.id] = $name }
     }
@@ -8151,7 +8176,11 @@ Function Get-AiAgentRows {
 Function New-AiAgentRequest {
     param([string]$Name, [string]$Description, [string]$Mode)
     $plan = Get-AiAgentRows $Mode
-    if (-not $plan.Rows.Count) { throw "Intune's '$($script:AiAgentTemplateName)' template has no setting with an $($Mode.ToLower()) option. Nothing was created; configure the profile in the Intune admin center." }
+    if (-not $plan.Rows.Count) {
+        $seen = @($script:AiAgentLastSeen | Select-Object -First 8)
+        $offered = if ($seen.Count) { " The template (id $($plan.Template.id)) offers: $($seen -join '; ')$(if (@($script:AiAgentLastSeen).Count -gt 8) { '; ...' })." } else { " The template (id $($plan.Template.id)) returned no settings." }
+        throw "Intune's '$($script:AiAgentTemplateName)' template has no setting with an $($Mode.ToLower()) option.$offered Nothing was created; configure the profile in the Intune admin center."
+    }
     $resolved = @(Resolve-IntuneTemplateRows -TemplateId $plan.Template.id -Rows $plan.Rows)
     $request = New-IntuneTemplateRequest -Name $Name -Description $Description -TemplateId $plan.Template.id -ResolvedRows $resolved
     $request['Resolved'] = $resolved; $request['Plan'] = $plan
@@ -9707,13 +9736,31 @@ $script:BlXdrReaders = @{
     $data = @{ XdrAndMdi = "$($p['XDR+MDI'])"; Mde = "$($p['MDE'])"; Mda = "$($p['MDA'])" }
 '@
     AdvancedFeatures = @'
-    # always fresh: the module's cache is not per tenant
-    foreach ($getter in 'Get-XdrEndpointConfigurationAdvancedFeatures', 'Get-XdrEndpointConfigurationIntuneConnection', 'Get-XdrEndpointConfigurationLiveResponse',
-                        'Get-XdrEndpointConfigurationPotentiallyUnwantedApplications', 'Get-XdrEndpointConfigurationPreviewFeature',
-                        'Get-XdrEndpointConfigurationPurviewSharing', 'Get-XdrEndpointConfigurationAuthenticatedTelemetry') {
-        try { $null = & $getter -Force -ErrorAction Stop } catch { }
+    # always fresh: the module's cache is not per tenant. One portal request failing (the PUA one answers 404 in some
+    # tenants) must not lose the other features: only the features of a failed request are left out.
+    $sources = [ordered]@{
+        'Get-XdrEndpointConfigurationAdvancedFeatures'                = @()
+        'Get-XdrEndpointConfigurationIntuneConnection'                = @('MicrosoftIntuneConnection')
+        'Get-XdrEndpointConfigurationLiveResponse'                    = @('LiveResponse', 'LiveResponseForServers', 'LiveResponseUnsignedScriptExecution')
+        'Get-XdrEndpointConfigurationPotentiallyUnwantedApplications' = @('AlwaysRemediatePUA', 'EnableAutomaticAttackDisruption')
+        'Get-XdrEndpointConfigurationPreviewFeature'                  = @('PreviewFeatures')
+        'Get-XdrEndpointConfigurationPurviewSharing'                  = @('PurviewSharing')
+        'Get-XdrEndpointConfigurationAuthenticatedTelemetry'          = @('AuthenticatedTelemetry')
     }
-    foreach ($feature in @(Get-XdrEndpointAdvancedFeatures -ErrorAction Stop)) { $data["$($feature.Name)"] = $feature.Value }
+    $unread = @(); $failed = @()
+    foreach ($getter in $sources.Keys) {
+        try { $null = & $getter -Force -ErrorAction Stop }
+        catch {
+            if ($getter -eq 'Get-XdrEndpointConfigurationAdvancedFeatures') { throw }
+            $unread += $sources[$getter]
+            $message = "$($_.Exception.Message)" -replace '\s+', ' '
+            $reason = if ($message -match '\b([45]\d\d) ([A-Z][a-z]+( [A-Z][a-z]+)*)') { "the portal answered $($Matches[1]) $($Matches[2])" } else { $message.Substring(0, [Math]::Min(120, $message.Length)) }
+            $failed += "$(($getter -replace '^Get-XdrEndpointConfiguration', '') -creplace '([a-z])([A-Z])', '$1 $2') ($reason)"
+        }
+    }
+    foreach ($feature in @(Get-XdrEndpointAdvancedFeatures -ErrorAction SilentlyContinue)) { if ($unread -notcontains "$($feature.Name)") { $data["$($feature.Name)"] = $feature.Value } }
+    if (-not $data.Count) { throw 'The advanced features could not be read.' }
+    if ($unread.Count) { $data['__Unread'] = $unread; $data['__Warning'] = "not read: $($failed -join '; ')" }
 '@
     MdeScope = @'
     $s = @(Invoke-XdrRestMethod -Uri 'https://security.microsoft.com/apiproxy/mtp/siamApi/mdestatus' -ErrorAction Stop)[0]
@@ -9872,7 +9919,19 @@ function Read-MenuBaselineState {
                 $state.Warnings += "$($script:BaselineAreas[$area].Label): $message"
                 continue
             }
-            Add-BlAreaState $area $(if ($item.Json) { ConvertFrom-Json -InputObject $item.Json } else { $null }) $state
+            $areaData = if ($item.Json) { ConvertFrom-Json -InputObject $item.Json } else { $null }
+            $unread = @(); $partial = ''
+            if ($areaData -and $areaData.PSObject.Properties['__Unread']) {
+                $unread = @($areaData.__Unread | ForEach-Object { "$_" }); $partial = "$($areaData.__Warning)"
+                $areaData.PSObject.Properties.Remove('__Unread'); $areaData.PSObject.Properties.Remove('__Warning')
+            }
+            Add-BlAreaState $area $areaData $state
+            if ($partial) {
+                $state.Warnings += "$($script:BaselineAreas[$area].Label): $partial"
+                foreach ($setting in @($Baseline.Settings | Where-Object { $_.Area -eq $area -and $unread -contains $_.Name })) {
+                    $key = "$($setting.Area)|$($setting.Name)"; [void]$state.Values.Remove($key); $state.Notes[$key] = 'Could not be read: the portal did not answer'
+                }
+            }
         }
     }
     # Intune policies: Microsoft Graph, read in this window
