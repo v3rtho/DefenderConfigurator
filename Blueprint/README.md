@@ -98,12 +98,14 @@ The **Advanced Settings** and **Compare and Apply** pages under Endpoints use th
 
 ## Intune (`Intune.json`)
 
-Sign-in needed: **Graph Sign-in**, with `DeviceManagementConfiguration.ReadWrite.All`. These are Endpoint security policies in Intune, the same ones the *Defender AV* and *Attack Surface Reduction* pages create.
+Sign-in needed: **Graph Sign-in**, with `DeviceManagementConfiguration.ReadWrite.All`. These are Defender policies in Intune, the same ones the *Defender AV*, *Attack Surface Reduction*, *Forgotten Settings* and *AI Agent Protection* pages create.
 
 | Setting | Blueprint | What it does |
 | --- | --- | --- |
 | Defender Antivirus policy *Defender Antivirus - Baseline* (`IntunePolicies/DefenderAntivirus`) | The options below | A *Microsoft Defender Antivirus* policy (Endpoint security > Antivirus, Windows) with real-time, behaviour, script, email, archive and cloud-delivered protection on, the same 25 settings as *Preview Baseline* on the Defender AV page. |
 | Attack surface reduction rules policy *ASR Rules - Baseline* (`IntunePolicies/AsrRules`) | Standard, controlled folder access in audit | An *Attack Surface Reduction Rules* policy (Endpoint security > Attack surface reduction) with Microsoft's three standard protection rules in block mode and the other rules in audit. |
+| Forgotten Defender settings policy *Defender - Forgotten Settings* (`IntunePolicies/ForgottenSettings`) | Every setting at the value the Forgotten Settings page proposes | A settings catalog policy (Devices > Configuration) with the Defender settings the antivirus profile does not show: file hash computation, warn verdicts converted to block, protection during Windows setup, exclusions hidden from local admins and users, excluded files in the quick scan, Intel TDT. |
+| AI agent runtime protection policy *AI Agent Runtime Protection - Baseline* (`IntunePolicies/AiAgentProtection`) | Audit | A *Microsoft Defender AI agent runtime protection* policy (Endpoint security, Windows). Defender inspects supported local AI agents for prompt injection and high-risk actions; in audit mode it reports detections and blocks nothing. |
 
 The value of a policy is `true` (all options at their default) or an object with the options you want. Options you leave out keep their default.
 
@@ -123,6 +125,14 @@ The value of a policy is `true` (all options at their default) or an object with
 | | `IgnoreLocalAdminExclusions` | `true` (exclusions and settings added by local administrators are ignored) or `false` | `true` |
 | `AsrRules` | `Mode` | `Standard` (standard protection rules in block, the others in audit), `Block` (all rules in block), `Audit` (all rules in audit) | `Standard` |
 | | `ControlledFolderAccess` | `Audit`, `Block`, `NotConfigured` | `Audit` |
+| `ForgottenSettings` | `EnableFileHashComputation`, `EnableConvertWarnToBlock`, `OobeEnableRtpAndSigUpdate`, `HideExclusionsFromLocalAdmins`, `HideExclusionsFromLocalUsers`, `QuickScanIncludeExclusions` | `true` (on), `false` (off) or `"NotConfigured"` (left out of the policy) | `true` |
+| | `AllowSwitchToAsyncInspection` | `true` (network protection may switch to asynchronous inspection), `false` or `"NotConfigured"` | `false` |
+| | `IntelTDTEnabled` | `"On"`, `"Off"`, `"Default"` (controlled by security intelligence updates) or `"NotConfigured"` | `"On"` |
+| `AiAgentProtection` | `Mode` | `Audit` (every protection method reports, nothing is blocked) or `Block` (every protection method blocks) | `Audit` |
+
+**Forgotten Defender settings.** At least one setting must be configured. As on the Forgotten Settings page, the tool checks every setting and value against Intune's own definition before it creates the policy; one Intune does not offer is left out and named in the result. The comparison then keeps showing that setting as different, because Intune cannot hold it. The policy has no template, so the tool finds it by its name among the settings catalog policies. Its description contains *Forgotten Defender settings*, so the Intune Documentation page finds it too.
+
+**AI agent runtime protection.** This profile is new, so its settings are not written into the tool. The tool finds the template *Microsoft Defender AI agent runtime protection* for Windows in Intune (the newest version that is not deprecated) and reads its settings. For `Audit`, every choice setting with an audit option gets that option; for `Block`, the block option, or the audit option when a setting has no block option. A setting that Intune only shows under an option of a parent setting (for example a main switch) gets that parent option too. Settings without an audit or block option stay *Not configured*: the *AI Agent Protection* page lists them in its preview, so you can set them in Intune. When the tenant does not offer the profile yet, the setting shows *Cannot be compared or set*.
 
 **How the tenant is compared:** the tool looks for a policy of the same profile with the blueprint's policy name.
 - *Missing*: there is no such policy; applying creates it.
@@ -138,7 +148,7 @@ The value of a policy is `true` (all options at their default) or an object with
 - Read: `GET deviceManagement/configurationPolicies?$filter=templateReference/templateFamily eq '...'`, and `GET deviceManagement/configurationPolicies('<id>')/settings` for a policy with the blueprint's name.
 - Create: `POST deviceManagement/configurationPolicies` with the policy's settings.
 
-Exploit Protection, App and Browser Isolation, Application control and the forgotten Defender settings are not part of the Intune blueprint: they depend on files and choices that differ per customer. Create them on their own pages.
+Exploit Protection, App and Browser Isolation and Application control are not part of the Intune blueprint: they depend on files and choices that differ per customer. Create them on their own pages.
 
 ## Identities (`Identities.json`)
 

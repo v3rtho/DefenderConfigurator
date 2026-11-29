@@ -655,6 +655,7 @@ $script:MdoSettingsXaml = @'
                     <Button Name="btnMenuIntune" Content="&#x1F6E1;  Defender AV" Style="{StaticResource MenuButton}" ToolTip="Create a Defender Antivirus policy in Intune"/>
                     <Button Name="btnMenuIntuneForgotten" Content="&#x1F9E9;  Forgotten Settings" Style="{StaticResource MenuButton}" ToolTip="Create a settings catalog policy with Defender settings that are often forgotten"/>
                     <Button Name="btnMenuIntuneAsr" Content="&#x1F6A8;  Attack Surface Reduction" Style="{StaticResource MenuButton}" ToolTip="Create attack surface reduction policies in Intune"/>
+                    <Button Name="btnMenuIntuneAiAgent" Content="&#x1F916;  AI Agent Protection" Style="{StaticResource MenuButton}" ToolTip="Create a Microsoft Defender AI agent runtime protection policy in Intune"/>
                     <Button Name="btnMenuIntuneDocs" Content="&#x1F4C4;  Intune Documentation" Style="{StaticResource MenuButton}" ToolTip="Document the endpoint security policies of the tenant"/>
                     <Border Height="1" Background="#2F4160" Margin="20,10,20,0"/>
                     <TextBlock Text="IDENTITIES" FontSize="10" FontWeight="Bold" Foreground="#8FA0B8" FontFamily="Segoe UI" Margin="20,14,0,6"/>
@@ -1835,6 +1836,47 @@ $($script:MdoMenuXaml)
                     </StackPanel>
                 </ScrollViewer>
 
+                <!-- Panel: Intune 'Microsoft Defender AI agent runtime protection' (endpoint security, identifiers read from the Intune template) -->
+                <ScrollViewer Name="panelIntuneAiAgent" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Margin="10">
+                        <Border Style="{StaticResource SectionBorder}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Name="btnAiAgentGoToAuth" Content="Open Graph Sign-in" Style="{StaticResource ActionButton}" Width="190"/>
+                                <StackPanel VerticalAlignment="Center">
+                                    <Label Content="Microsoft Graph connection" FontSize="15" FontWeight="SemiBold" Foreground="#111827"/>
+                                    <TextBlock Name="txtAiAgentConnection" Text="Not connected. Sign in on the Graph Sign-in page first." TextWrapping="Wrap" Margin="5,0,0,0" FontFamily="Segoe UI" Foreground="#B10E1C"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource SectionBorder}">
+                            <StackPanel>
+                                <Label Content="Microsoft Defender AI agent runtime protection" FontSize="15" FontWeight="SemiBold" Foreground="#111827" Margin="0,0,0,10"/>
+                                <TextBlock Text="Creates a 'Microsoft Defender AI agent runtime protection' policy (Endpoint security, platform Windows). Defender inspects the activity of supported local AI agents to detect prompt injection and high-risk actions. The baseline puts every protection method in audit mode: detections are reported, nothing is blocked. The settings and their options are read from the Intune template when you preview or create, so the policy always matches what Intune offers; use 'Preview' to see every setting first." TextWrapping="Wrap" Margin="0,0,0,15" FontFamily="Segoe UI" Foreground="#666"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*" MaxWidth="520"/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                    <Label Grid.Row="0" Grid.Column="0" Content="Policy name:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="0" Grid.Column="1" Name="txtAiAgentName" Text="AI Agent Runtime Protection - Baseline" Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="Description:" Style="{StaticResource HeaderLabel}"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Name="txtAiAgentDescription" Text="AI agent runtime protection in audit mode, created with Defender Configurator." Margin="0,5,0,0" Padding="4,3" FontFamily="Segoe UI" VerticalContentAlignment="Center"/>
+                                    <Label Grid.Row="2" Grid.Column="0" Content="Protection methods:" Style="{StaticResource HeaderLabel}"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" Name="cmbAiAgentMode" Margin="0,5,0,0" FontFamily="Segoe UI" SelectedIndex="0">
+                                        <ComboBoxItem Content="Audit (report detections, block nothing; recommended start)" Tag="Audit"/>
+                                        <ComboBoxItem Content="Block (block high-risk actions before they run; after you reviewed the audit events)" Tag="Block"/>
+                                    </ComboBox>
+                                </Grid>
+                                <WrapPanel Margin="0,15,0,0">
+                                    <Button Name="btnAiAgentPreview" Content="Preview" Style="{StaticResource ActionButton}" Width="150"/>
+                                    <Button Name="btnAiAgentCreate" Content="Create Policy in Intune" Style="{StaticResource PrimaryButton}" Width="210"/>
+                                    <Button Name="btnAiAgentList" Content="Show Existing Policies" Style="{StaticResource ActionButton}" Width="200"/>
+                                </WrapPanel>
+                                <TextBlock Text="Note: the policy is created without an assignment, so no device receives it until you assign it to a group in the Intune admin center. A setting whose options have no audit (or block) choice stays 'Not configured' and is listed in the preview. An existing policy is never changed." TextWrapping="Wrap" Margin="0,10,0,0" FontFamily="Segoe UI" Foreground="#6B7280" FontStyle="Italic"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
                 <!-- Panel: Intune attack surface reduction policies -->
                 <ScrollViewer Name="panelIntuneAsr" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                     <StackPanel Margin="10">
@@ -2677,6 +2719,8 @@ $btnMenuAuth.Add_Click({ Switch-Panel 'Auth' })
 $btnMenuIntune.Add_Click({ Switch-Panel 'Intune' })
 $btnMenuIntuneForgotten.Add_Click({ Switch-Panel 'IntuneForgotten' })
 $btnMenuIntuneAsr.Add_Click({ Switch-Panel 'IntuneAsr' })
+$menuButtons['IntuneAiAgent'] = $btnMenuIntuneAiAgent; $panels['IntuneAiAgent'] = $panelIntuneAiAgent; $pageTitles['IntuneAiAgent'] = 'Intune: AI Agent Runtime Protection'
+$btnMenuIntuneAiAgent.Add_Click({ Switch-Panel 'IntuneAiAgent' })
 $btnMenuIntuneDocs.Add_Click({ Switch-Panel 'IntuneDocs' })
 $btnMenuExo.Add_Click({ Switch-Panel 'Exo' })
 # the five email protection pages
@@ -7108,7 +7152,7 @@ Function Update-GraphStatus {
         if (Get-Command Update-RbacConnection -ErrorAction SilentlyContinue) { Update-RbacConnection }
         $txtIntuneConnection.Text = 'Not connected. Sign in on the Graph Sign-in page first.'
         $txtIntuneConnection.Foreground = $script:StateColor['Bad']
-        foreach ($banner in $txtAsrConnection, $txtDocsConnection, $txtForgottenConnection) { $banner.Text = $txtIntuneConnection.Text; $banner.Foreground = $txtIntuneConnection.Foreground }
+        foreach ($banner in $txtAsrConnection, $txtDocsConnection, $txtForgottenConnection, $txtAiAgentConnection) { $banner.Text = $txtIntuneConnection.Text; $banner.Foreground = $txtIntuneConnection.Foreground }
         $btnGraphDisconnect.IsEnabled = $false
         return
     }
@@ -7139,7 +7183,7 @@ Function Update-GraphStatus {
         $txtIntuneConnection.Text += "  |  the permission $($script:GraphPermission) is missing"
         $txtIntuneConnection.Foreground = $script:StateColor['Warn']
     }
-    foreach ($banner in $txtAsrConnection, $txtDocsConnection, $txtForgottenConnection) { $banner.Text = $txtIntuneConnection.Text; $banner.Foreground = $txtIntuneConnection.Foreground }
+    foreach ($banner in $txtAsrConnection, $txtDocsConnection, $txtForgottenConnection, $txtAiAgentConnection) { $banner.Text = $txtIntuneConnection.Text; $banner.Foreground = $txtIntuneConnection.Foreground }
     $hasRbac = Test-GraphPermission $script:GraphRbacPermission
     if ($null -eq $hasRbac) { Set-Value $lblGraphRbacPermission 'Could not be read from the token' 'Warn' }
     elseif ($hasRbac)       { Set-Value $lblGraphRbacPermission "$($script:GraphRbacPermission)  (granted)" 'Good' }
@@ -8039,6 +8083,125 @@ $btnAppIsoCreate.Add_Click({
     Invoke-IntunePolicyCreation -Name $txtAppIsoName.Text.Trim() -ProfileName 'App and Browser Isolation' -Build {
         $resolved = @(Resolve-IntuneTemplateRows -TemplateId $script:AppIsolationTemplateId -Rows @(Get-AppIsolationRows))
         New-IntuneTemplateRequest -Name $txtAppIsoName.Text.Trim() -Description 'Application Guard for Microsoft Edge, created with Defender Configurator.' -TemplateId $script:AppIsolationTemplateId -ResolvedRows $resolved
+    }
+})
+
+# ---------- Microsoft Defender AI agent runtime protection ----------
+# A new endpoint security profile. Its template, settings and options are read from Intune (nothing is hard-coded):
+# every choice setting gets its audit option (or its block option in Block mode), and a setting that Intune only shows
+# under a parent option gets that parent option too. Settings without such an option stay Not configured.
+$script:AiAgentTemplateName = 'Microsoft Defender AI agent runtime protection'
+$script:AiAgentTemplateCache = @{}
+
+# The template in Intune, found by its name for Windows: the newest version that is not deprecated
+Function Get-AiAgentTemplate {
+    $key = "$($script:Graph.Claims.tid)"
+    if ($script:AiAgentTemplateCache.ContainsKey($key)) { return $script:AiAgentTemplateCache[$key] }
+    $found = @(Get-IntuneGraphPaged 'deviceManagement/configurationPolicyTemplates?$top=500' | Where-Object { "$($_.displayName)" -eq $script:AiAgentTemplateName -and "$($_.platforms)" -like '*windows10*' })
+    if (-not $found.Count) { throw "Intune does not offer the profile '$($script:AiAgentTemplateName)' in this tenant (yet). Check Endpoint security > Create a profile in the Intune admin center." }
+    $current = @($found | Where-Object { "$($_.lifecycleState)" -notin 'deprecated', 'retired' })
+    if ($current.Count) { $found = $current }
+    $version = { param($t) if ("$($t.version)" -match '^\d+$') { [int]$t.version } elseif ("$($t.id)" -match '_(\d+)$') { [int]$Matches[1] } else { 0 } }
+    $template = @($found | Sort-Object { & $version $_ } -Descending)[0]
+    $script:AiAgentTemplateCache[$key] = $template
+    return $template
+}
+
+# The audit (or block) option of a choice setting: by the end of its option id, or a display name that starts with the word
+Function Find-AiAgentOption {
+    param($Definition, [string]$Mode)
+    $options = @($Definition.options | Where-Object { $_ })
+    $pick = { param($word) @($options | Where-Object { "$($_.itemId)" -match "_$($word)(mode|ed|s)?$" -or "$($_.displayName)" -match "^\s*$($word)" })[0] }
+    if ($Mode -eq 'Block') { $option = & $pick 'block'; if ($option) { return $option } }
+    return (& $pick 'audit')
+}
+
+# The rows of the policy for a mode (Audit or Block), plus the settings that stay Not configured
+Function Get-AiAgentRows {
+    param([string]$Mode = 'Audit')
+    $template = Get-AiAgentTemplate
+    $info = Get-IntuneTemplateInfo $template.id
+    $rows = [ordered]@{}; $skipped = [ordered]@{}
+    $describe = { param($d) $text = "$($d.description)" -replace '\s+', ' '; if ($text.Length -gt 220) { $text.Substring(0, 217) + '...' } else { $text } }
+    foreach ($definition in @($info.Definitions.Values | Sort-Object { "$($_.displayName)" })) {
+        $name = if ($definition.displayName) { "$($definition.displayName)" } else { Get-IntuneReadableId "$($definition.id)" }
+        $option = if ("$($definition.'@odata.type')" -like '*ChoiceSettingDefinition') { Find-AiAgentOption $definition $Mode } else { $null }
+        if ($option) { $rows[$definition.id] = @{ Id = $definition.id; Suffix = "$($option.itemId)".Substring("$($definition.id)".Length); Setting = $name; Text = "$($option.displayName)"; Why = (& $describe $definition) } }
+        else { $skipped[$definition.id] = $name }
+    }
+    # a setting that Intune only shows under an option of a parent setting needs that option
+    do {
+        $added = $false
+        foreach ($row in @($rows.Values)) {
+            $dependency = @($info.Definitions[$row.Id].dependentOn | Where-Object { $_.parentSettingId })[0]
+            if (-not $dependency -or $rows.Contains($dependency.parentSettingId)) { continue }
+            $parent = $info.Definitions[$dependency.parentSettingId]
+            if (-not $parent -or -not "$($dependency.dependentOn)".StartsWith("$($parent.id)")) { continue }
+            $parentOption = @($parent.options | Where-Object { $_.itemId -eq $dependency.dependentOn })[0]
+            $rows[$parent.id] = @{ Id = $parent.id; Suffix = "$($dependency.dependentOn)".Substring("$($parent.id)".Length); Setting = $(if ($parent.displayName) { "$($parent.displayName)" } else { Get-IntuneReadableId "$($parent.id)" })
+                                   Text = "$(if ($parentOption) { $parentOption.displayName } else { $dependency.dependentOn })"; Why = "Needed for '$($row.Setting)'. $(& $describe $parent)".Trim() }
+            $skipped.Remove($parent.id)
+            $added = $true
+        }
+    } while ($added)
+    return [PSCustomObject]@{ Template = $template; Rows = @($rows.Values); NotConfigured = @($skipped.Values) }
+}
+
+# The create request for the policy (see Invoke-IntunePolicyCreation); throws when the template has nothing to set
+Function New-AiAgentRequest {
+    param([string]$Name, [string]$Description, [string]$Mode)
+    $plan = Get-AiAgentRows $Mode
+    if (-not $plan.Rows.Count) { throw "Intune's '$($script:AiAgentTemplateName)' template has no setting with an $($Mode.ToLower()) option. Nothing was created; configure the profile in the Intune admin center." }
+    $resolved = @(Resolve-IntuneTemplateRows -TemplateId $plan.Template.id -Rows $plan.Rows)
+    $request = New-IntuneTemplateRequest -Name $Name -Description $Description -TemplateId $plan.Template.id -ResolvedRows $resolved
+    $request['Resolved'] = $resolved; $request['Plan'] = $plan
+    return $request
+}
+
+$btnAiAgentGoToAuth.Add_Click({ Switch-Panel -PanelName 'Auth' })
+
+$btnAiAgentPreview.Add_Click({
+    $mode = "$($cmbAiAgentMode.SelectedItem.Tag)"
+    try {
+        [void](Get-GraphAccessToken)    # the settings come from the Intune template, so a sign-in is needed
+        Set-Busy $true 'Reading the AI agent runtime protection template from Intune...'
+        $plan = Get-AiAgentRows $mode
+        $resolved = @(if ($plan.Rows.Count) { Resolve-IntuneTemplateRows -TemplateId $plan.Template.id -Rows $plan.Rows })
+        Set-Busy $false
+        $rows = @($resolved | Select-Object Setting, @{ Name = 'Value'; Expression = { $_.Text } }, Status, Why) +
+                @($plan.NotConfigured | ForEach-Object { [PSCustomObject]@{ Setting = $_; Value = 'Not configured'; Status = "No $($mode.ToLower()) option: choose it in Intune if needed"; Why = '' } })
+        Show-IntuneGridWindow -Title 'AI Agent Runtime Protection' -Subtitle "$(@($resolved | Where-Object { $_.Status -eq 'OK' }).Count) setting(s) will be written in $($mode.ToLower()) mode, $($plan.NotConfigured.Count) stay Not configured. Template: $($plan.Template.displayName) (version $($plan.Template.version), id $($plan.Template.id))." -Rows $rows
+    }
+    catch {
+        Set-Busy $false
+        [System.Windows.MessageBox]::Show("$($_.Exception.Message)", 'AI Agent Runtime Protection', 'OK', 'Error')
+    }
+})
+
+$btnAiAgentCreate.Add_Click({
+    $name = $txtAiAgentName.Text.Trim()
+    $mode = "$($cmbAiAgentMode.SelectedItem.Tag)"
+    Invoke-IntunePolicyCreation -Name $name -ProfileName 'AI agent runtime protection' `
+        -NamesQuery { $t = Get-AiAgentTemplate; @(Get-IntunePoliciesByFamily "$($t.templateFamily)" | Where-Object { "$($_.templateReference.templateId)" -like "$("$($t.id)".Split('_')[0])*" } | ForEach-Object { $_.name }) } `
+        -NextStep 'open Endpoint security in the Intune admin center, review the policy and assign it to a pilot group. Review the audit events before you switch a protection method to block.' `
+        -Build { New-AiAgentRequest -Name $name -Description $txtAiAgentDescription.Text.Trim() -Mode $mode }
+})
+
+$btnAiAgentList.Add_Click({
+    try {
+        [void](Get-GraphAccessToken)
+        Set-Busy $true 'Reading the AI agent runtime protection policies from Intune...'
+        $template = Get-AiAgentTemplate
+        $rows = @(Get-IntunePoliciesByFamily "$($template.templateFamily)" | Where-Object { "$($_.templateReference.templateId)" -like "$("$($template.id)".Split('_')[0])*" } | Sort-Object name | ForEach-Object {
+            [PSCustomObject]@{ Name = $_.name; Settings = $_.settingCount; Assigned = $(if ($_.isAssigned) { 'Yes' } else { 'No' }); LastModified = (Format-IntuneDate $_.lastModifiedDateTime); Id = $_.id }
+        })
+        Set-Busy $false
+        if (-not $rows.Count) { [System.Windows.MessageBox]::Show('There are no AI agent runtime protection policies in this tenant yet.', 'AI Agent Runtime Protection', 'OK', 'Information'); return }
+        Show-IntuneGridWindow -Title 'AI Agent Runtime Protection Policies' -Subtitle "$($rows.Count) policies in the tenant." -Rows $rows
+    }
+    catch {
+        Set-Busy $false
+        [System.Windows.MessageBox]::Show("$($_.Exception.Message)", 'AI Agent Runtime Protection', 'OK', 'Error')
     }
 })
 
@@ -9186,6 +9349,27 @@ $script:BlIntunePolicies = [ordered]@{
             Mode = @{ Default = 'Standard'; Choices = @('Standard', 'Block', 'Audit'); Label = 'Rules' }
             ControlledFolderAccess = @{ Default = 'Audit'; Choices = @('Audit', 'Block', 'NotConfigured'); Label = 'Controlled folder access' } } }
 }
+# Forgotten Defender settings (settings catalog, no template): one option per setting of the Forgotten Settings page, named
+# after the setting without spaces. true = the setting's value 1, false = 0; Intel TDT: On (1), Default (0), Off (2).
+# NotConfigured leaves the setting out of the policy. Map: blueprint value -> Defender CSP value.
+$blForgottenOptions = [ordered]@{}
+foreach ($blForgotten in $script:ForgottenSettings) {
+    $blMap = if (@($blForgotten.Options | ForEach-Object { $_.Value }) -contains 2) { [ordered]@{ On = 1; Default = 0; Off = 2; NotConfigured = $null } } else { [ordered]@{ 'true' = 1; 'false' = 0; NotConfigured = $null } }
+    $blDefault = @($blMap.Keys | Where-Object { $null -ne $blMap[$_] -and $blMap[$_] -eq $blForgotten.Default })[0]
+    $blForgottenOptions[($blForgotten.Name -replace '\s', '')] = @{ Default = $(if ($blDefault -in 'true', 'false') { $blDefault -eq 'true' } else { $blDefault }); Map = $blMap; Key = $blForgotten.Key; Label = $blForgotten.Name }
+}
+$script:BlIntunePolicies.ForgottenSettings = @{ PolicyName = 'Defender - Forgotten Settings'; Family = ''; TemplateId = ''; NeedOne = $true; Options = $blForgottenOptions }
+# AI agent runtime protection: the template and its settings are read from Intune (see Get-AiAgentRows)
+$script:BlIntunePolicies.AiAgentProtection = @{ PolicyName = 'AI Agent Runtime Protection - Baseline'; Family = ''; TemplateId = ''
+    Options = [ordered]@{ Mode = @{ Default = 'Audit'; Choices = @('Audit', 'Block'); Label = 'Protection methods' } } }
+
+# The Defender CSP value of a Map option for a blueprint value (true/false or a name); $null = not configured
+function Get-BlMapValue($Option, $Value) {
+    $key = if ($Value -is [bool]) { "$Value".ToLowerInvariant() } else { "$Value" }
+    $hit = @($Option.Map.Keys | Where-Object { $_ -eq $key })[0]
+    if ($hit) { return $Option.Map[$hit] }
+    return $null
+}
 # blueprint name -> key of the email policy page whose Standard/Strict settings it uses
 $script:BlPolicyPages = [ordered]@{ AntiPhishing = 'Phish'; AntiSpam = 'Spam'; AntiMalware = 'Malware'; SafeAttachments = 'SafeAttach'; SafeLinks = 'SafeLinks' }
 
@@ -9206,7 +9390,9 @@ $script:BaselineAreas = [ordered]@{
         MacOS             = @{ Label = 'Enforcement scope: macOS devices'; Type = 'Choice'; Choices = @('Off', 'AllDevices', 'TaggedDevices') } } }
     IntunePolicies = @{ Menu = 'Intune'; Label = 'Endpoint security policies'; Session = 'Graph'; Settings = [ordered]@{
         DefenderAntivirus = @{ Label = "Defender Antivirus policy '$($script:BlIntunePolicies.DefenderAntivirus.PolicyName)'"; Type = 'IntunePolicy' }
-        AsrRules          = @{ Label = "Attack surface reduction rules policy '$($script:BlIntunePolicies.AsrRules.PolicyName)'"; Type = 'IntunePolicy' } } }
+        AsrRules          = @{ Label = "Attack surface reduction rules policy '$($script:BlIntunePolicies.AsrRules.PolicyName)'"; Type = 'IntunePolicy' }
+        ForgottenSettings = @{ Label = "Forgotten Defender settings policy '$($script:BlIntunePolicies.ForgottenSettings.PolicyName)'"; Type = 'IntunePolicy' }
+        AiAgentProtection = @{ Label = "AI agent runtime protection policy '$($script:BlIntunePolicies.AiAgentProtection.PolicyName)'"; Type = 'IntunePolicy' } } }
     MdiFeatures = @{ Menu = 'Identities'; Label = 'Advanced features'; Session = 'Xdr'; Settings = [ordered]@{
         IsAutoWindowsAuditingEnabled = @{ Label = 'Automatic Windows auditing configuration'; Type = 'Bool' }
         IsAutoActivationEnabled      = @{ Label = 'Automatic sensor v3.x activation'; Type = 'Bool' } } }
@@ -9320,7 +9506,16 @@ function ConvertTo-BlIntuneValue {
         $match = @($given.Keys | Where-Object { $_ -eq $option })[0]
         if (-not $match) { $result[$option] = $o.Default; continue }
         $v = $given[$match]
-        if ($o.Choices) { $choice = @($o.Choices | Where-Object { $_ -eq "$v" })[0]; if ($v -is [string] -and $choice) { $result[$option] = $choice } else { $problems += "$option must be one of $($o.Choices -join ', ')" } }
+        if ($o.Map) {
+            $key = if ($v -is [bool]) { "$v".ToLowerInvariant() } elseif ($v -is [string]) { $v } else { $null }
+            $hit = if ($null -ne $key) { @($o.Map.Keys | Where-Object { $_ -eq $key })[0] }
+            if ($hit) { $result[$option] = if ($hit -in 'true', 'false') { $hit -eq 'true' } else { $hit } }
+            else {
+                $allowed = @($o.Map.Keys | ForEach-Object { if ($_ -in 'true', 'false') { $_ } else { '"' + $_ + '"' } }) -join ', '
+                $problems += "$option must be one of $allowed"
+            }
+        }
+        elseif ($o.Choices) { $choice = @($o.Choices | Where-Object { $_ -eq "$v" })[0]; if ($v -is [string] -and $choice) { $result[$option] = $choice } else { $problems += "$option must be one of $($o.Choices -join ', ')" } }
         elseif ($o.Pattern) { if ($v -is [string] -and $v -match $o.Pattern) { $result[$option] = $v } else { $problems += "$option must be $($o.Hint)" } }
         elseif ($o.Bool) { if ($v -is [bool]) { $result[$option] = $v } else { $problems += "$option must be true or false" } }
         else {
@@ -9328,6 +9523,7 @@ function ConvertTo-BlIntuneValue {
             if ($isWhole -and $v -ge $o.Min -and $v -le $o.Max) { $result[$option] = [int]$v } else { $problems += "$option must be a whole number from $($o.Min) to $($o.Max)" }
         }
     }
+    if (-not $problems.Count -and $def.NeedOne -and -not @($known | Where-Object { $null -ne (Get-BlMapValue $def.Options[$_] $result[$_]) }).Count) { $problems += 'at least one setting must be configured (not every setting NotConfigured)' }
     if ($problems.Count) { return @{ Problem = ($problems -join '; ') + '.' } }
     return @{ Value = $result }
 }
@@ -9336,7 +9532,16 @@ function ConvertTo-BlIntuneValue {
 function Get-BlIntuneSpec {
     param([string]$Name, [System.Collections.IDictionary]$Value)
     $def = $script:BlIntunePolicies[$Name]
+    $family = $def.Family; $templateId = "$($def.TemplateId)"
     switch ($Name) {
+        'AiAgentProtection' {
+            # read from the Intune template; only the settings Intune accepted are compared
+            $request = New-AiAgentRequest -Name $def.PolicyName -Description 'AI agent runtime protection, created with Defender Configurator (Intune blueprint).' -Mode "$($Value.Mode)"
+            $rows = @($request.Resolved | Where-Object { $_.Status -eq 'OK' })
+            $expected = @($rows | ForEach-Object { [PSCustomObject]@{ Id = $_.Id; Raw = "$($_.Id)$($_.Suffix)"; Setting = $_.Setting } })
+            $body = $request.Body
+            $family = "$($request.Plan.Template.templateFamily)"; $templateId = "$($request.Plan.Template.id)"
+        }
         'DefenderAntivirus' {
             $rows = @(Get-IntuneAvRows $Value)
             $expected = @($rows | ForEach-Object { [PSCustomObject]@{ Id = $_.Id; Raw = $(if ($_.Value) { "$($_.Id)$($_.Value)" } else { "$($_.Number)" }); Setting = $_.Setting } })
@@ -9351,8 +9556,19 @@ function Get-BlIntuneSpec {
             })
             $body = New-AsrRulesPolicyBody -Name $def.PolicyName -Rows $rows
         }
+        'ForgottenSettings' {
+            # the same rows as the Forgotten Settings page; the request is built when creating, after Intune's definitions are checked
+            $rows = @(foreach ($option in $def.Options.Keys) {
+                $o = $def.Options[$option]; $number = Get-BlMapValue $o $Value[$option]
+                if ($null -eq $number) { continue }
+                $page = @($script:ForgottenSettings | Where-Object { $_.Key -eq $o.Key })[0]
+                @{ Id = "device_vendor_msft_defender_configuration_$($o.Key)"; Value = [int]$number; Setting = $o.Label; Text = "$(@($page.Options | Where-Object { $_.Value -eq $number })[0].Text)"; Why = $page.Why; Status = '' }
+            })
+            $expected = @($rows | ForEach-Object { [PSCustomObject]@{ Id = $_.Id; Raw = "$($_.Id)_$($_.Value)"; Setting = $_.Setting } })
+            $body = $null
+        }
     }
-    return [PSCustomObject]@{ Name = $Name; PolicyName = $def.PolicyName; Family = $def.Family; TemplateGuid = $def.TemplateId.Split('_')[0]; Expected = $expected; Body = $body; Count = $rows.Count }
+    return [PSCustomObject]@{ Name = $Name; PolicyName = $def.PolicyName; Family = $family; TemplateGuid = $templateId.Split('_')[0]; Expected = $expected; Body = $body; Rows = $rows; Count = $rows.Count }
 }
 
 # Reads the Intune policies of a blueprint (Graph, in this window): Missing, Matches or Differs, with the settings that differ
@@ -9363,8 +9579,13 @@ function Read-BlIntuneState {
         $key = "$($setting.Area)|$($setting.Name)"
         try {
             $spec = Get-BlIntuneSpec $setting.Name $setting.Value
-            if (-not $policies.ContainsKey($spec.Family)) { $policies[$spec.Family] = @(Get-IntunePoliciesByFamily $spec.Family) }
-            $same = @($policies[$spec.Family] | Where-Object { "$($_.templateReference.templateId)" -like "$($spec.TemplateGuid)*" -and "$($_.name)" -eq $spec.PolicyName })
+            # an endpoint security profile is found by its template family; a settings catalog policy has no template
+            $query = if ($spec.Family) { $spec.Family } else { 'catalog' }
+            if (-not $policies.ContainsKey($query)) {
+                $policies[$query] = if ($spec.Family) { @(Get-IntunePoliciesByFamily $spec.Family) }
+                                    else { @(Get-IntuneGraphPaged 'deviceManagement/configurationPolicies?$top=100' | Where-Object { -not "$($_.templateReference.templateId)" }) }
+            }
+            $same = @($policies[$query] | Where-Object { "$($_.name)" -eq $spec.PolicyName -and (-not $spec.TemplateGuid -or "$($_.templateReference.templateId)" -like "$($spec.TemplateGuid)*") })
             if (-not $same.Count) { $State.Values[$key] = 'Missing'; continue }
             $best = $null
             foreach ($policy in $same) {
@@ -9391,7 +9612,14 @@ function Invoke-BlIntunePolicies {
         try {
             $spec = Get-BlIntuneSpec $name $Changes[$name]
             Set-Busy $true "Creating the Intune policy '$policyName'..."
-            $null = Invoke-IntuneGraph -Method 'POST' -Path 'deviceManagement/configurationPolicies' -Body $spec.Body
+            $body = $spec.Body
+            if ($name -eq 'ForgottenSettings') {
+                # as on the Forgotten Settings page: a setting or value Intune does not offer is left out
+                $request = New-ForgottenPolicyRequest -Name $policyName -Description 'Forgotten Defender settings (Defender CSP), created with Defender Configurator (Intune blueprint).' -ResolvedRows @(Resolve-ForgottenRows $spec.Rows)
+                $body = $request.Body
+                if (@($request.Skipped).Count) { $problems += "$policyName was created without $(@($request.Skipped) -join ', ')" }
+            }
+            $null = Invoke-IntuneGraph -Method 'POST' -Path 'deviceManagement/configurationPolicies' -Body $body
         }
         catch { $problems += "$policyName`: $($_.Exception.Message)" }
         finally { Set-Busy $false }
@@ -9928,6 +10156,7 @@ function Get-BlApplyNotes {
     if (@($Settings | Where-Object { $_.Area -eq 'MdoPolicies' }).Count) { $notes += "New email policies apply to all accepted domains ($(@($script:ExoConnection.Domains) -join ', ')) and are turned on immediately." }
     if (@($Settings | Where-Object { $_.Area -eq 'MdoAutomation' }).Count) { $notes += "MDO automation: like the portal, $($script:Connection.UserName) is recorded as the automation approver." }
     if (@($Settings | Where-Object { $_.Area -eq 'IntunePolicies' }).Count) { $notes += 'Intune policies are created without an assignment: no device gets them until you assign them to a group in the Intune admin center.' }
+    if (@($Settings | Where-Object { $_.Area -eq 'IntunePolicies' -and $_.Name -eq 'ForgottenSettings' }).Count) { $notes += 'The forgotten Defender settings policy is a settings catalog policy (Devices > Configuration). A setting or value Intune does not offer is left out.' }
     return $notes
 }
 

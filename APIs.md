@@ -168,8 +168,9 @@ All paths are under `https://graph.microsoft.com/beta/` unless a different versi
 | POST | `deviceManagement/configurationPolicies` | Create an antivirus, attack surface reduction, exploit protection, app isolation or *forgotten settings* policy; the Intune blueprint creates a missing Defender Antivirus or ASR rules policy |
 | GET | `deviceManagement/configurationPolicies('<id>')/settings?$expand=settingDefinitions` | Documentation page; *Compare with Baseline* on the Defender AV page; the Intune blueprint compares an existing policy (read only) |
 | GET | `deviceManagement/configurationPolicies('<id>')/assignments` | Documentation page |
-| GET | `deviceManagement/configurationPolicyTemplates('<id>')` and `.../settingTemplates?$expand=settingDefinitions` | Read the setting IDs of a template before creating a policy |
-| GET | `deviceManagement/configurationSettings('<id>')` | Check that a settings catalog setting exists (Forgotten Defender settings) |
+| GET | `deviceManagement/configurationPolicyTemplates` | AI agent runtime protection: find the template *Microsoft Defender AI agent runtime protection* for Windows (newest version that is not deprecated) |
+| GET | `deviceManagement/configurationPolicyTemplates('<id>')` and `.../settingTemplates?$expand=settingDefinitions` | Read the setting IDs of a template before creating a policy (Exploit Protection, App and Browser Isolation, AI agent runtime protection) |
+| GET | `deviceManagement/configurationSettings('<id>')` | Check that a settings catalog setting exists (Forgotten Defender settings, also from the Intune blueprint) |
 | GET | `deviceManagement/templates` | Find the *Application control* template (older format) |
 | GET | `deviceManagement/templates/<id>/settings`, `.../categories`, `.../categories/<id>/recommendedSettings`, `.../categories/<id>/settingDefinitions` | Application control: setting definitions |
 | POST | `deviceManagement/templates/<id>/createInstance` | Create an Application control policy |

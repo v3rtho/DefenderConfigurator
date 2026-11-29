@@ -64,6 +64,7 @@ These requests were recorded from the portal and are sent the same way: the sett
 | Defender AV | An Endpoint security antivirus policy with a best-practice baseline, and a read-only comparison of the existing antivirus policies with that baseline |
 | Forgotten Settings | A settings catalog policy with Defender settings the antivirus profile does not show (file hash computation, hide exclusions, convert warn to block, and so on). You choose each setting and value |
 | Attack Surface Reduction | ASR rules, Exploit Protection, App and Browser Isolation and Application control policies |
+| AI Agent Protection | A *Microsoft Defender AI agent runtime protection* policy (detects prompt injection and high-risk actions of supported local AI agents) with every protection method in audit mode, or in block mode. The settings and options are read from the Intune template, so the policy follows what Intune offers; a setting without an audit or block option stays Not configured and is listed in the preview |
 | Intune Documentation | Nothing: reads the endpoint security policies (and the Forgotten Settings policies) and writes an HTML document |
 
 Every Intune policy is created **without an assignment**, and an existing policy is never changed.
@@ -211,10 +212,10 @@ A setting the portal refuses is shown as *Not applied*.
 ### Intune policies
 
 1. **Graph Sign-in** (under *Authentication*). Sign in to Microsoft Graph with your account or a service principal. This sign-in is separate from the Defender portal session. Tokens and secrets stay in memory only.
-2. In the *Endpoints* menu, under *Intune policies*, open **Defender AV**, **Forgotten Settings** or **Attack Surface Reduction**. Check the values, use **Preview** to see every setting, then **Create Policy in Intune**. The confirmation shows the tenant. If the Defender portal pages are connected to a different tenant, it warns you. On the Defender AV page, **Compare with Baseline** first shows how the existing Windows antivirus policies differ from the baseline, setting by setting (read only).
+2. In the *Endpoints* menu, under *Intune policies*, open **Defender AV**, **Forgotten Settings**, **Attack Surface Reduction** or **AI Agent Protection**. Check the values, use **Preview** to see every setting, then **Create Policy in Intune**. The confirmation shows the tenant. If the Defender portal pages are connected to a different tenant, it warns you. On the Defender AV page, **Compare with Baseline** first shows how the existing Windows antivirus policies differ from the baseline, setting by setting (read only).
 3. **Intune Documentation** lists the policies; select them and save one HTML document with the settings and assignments of each.
 
-The **Intune** blueprint on the Apply Blueprints page does the same for the Defender Antivirus and ASR rules policies, as part of a blueprint: it creates a policy that is missing and shows whether an existing one still has the blueprint's values.
+The **Intune** blueprint on the Apply Blueprints page does the same for the Defender Antivirus, ASR rules, Forgotten Settings and AI agent runtime protection policies, as part of a blueprint: it creates a policy that is missing and shows whether an existing one still has the blueprint's values.
 
 The tool checks each setting against Intune's own definitions before it creates a policy. A setting or value Intune does not offer is left out and named in the confirmation.
 
@@ -239,7 +240,7 @@ Blueprints live in the `Blueprint` folder, one file per menu. Each setting has a
 | `DefenderPortal.json` | `PreviewFeatures` | `XdrAndMdi`, `Mde`, `Mda` |
 | `Endpoints.json` | `AdvancedFeatures` | The parameter names of `Set-XdrEndpointAdvancedFeatures`, such as `EnableEDRInBlockMode` and `TamperProtection` |
 | | `MdeScope` | `Enabled` (the main switch of the enforcement scope), plus `WindowsClient`, `WindowsServer`, `DomainControllers`, `Linux` and `MacOS`, each `Off`, `AllDevices` or `TaggedDevices` (domain controllers: `Off` or `TaggedDevices`) |
-| `Intune.json` | `IntunePolicies` | `DefenderAntivirus` and `AsrRules`: the policy *Defender Antivirus - Baseline* and *ASR Rules - Baseline*. The value is `true` (the default options) or an object with options, see [Blueprint/README.md](Blueprint/README.md). A missing policy is created without an assignment; an existing one is compared but never changed |
+| `Intune.json` | `IntunePolicies` | `DefenderAntivirus`, `AsrRules`, `ForgottenSettings` and `AiAgentProtection`: the policies *Defender Antivirus - Baseline*, *ASR Rules - Baseline*, *Defender - Forgotten Settings* and *AI Agent Runtime Protection - Baseline*. The value is `true` (the default options) or an object with options, see [Blueprint/README.md](Blueprint/README.md). A missing policy is created without an assignment; an existing one is compared but never changed |
 | `Identities.json` | `MdiFeatures` | `IsAutoWindowsAuditingEnabled`, `IsAutoActivationEnabled` |
 | | `MdiActionAccount` | `UseLocalSystem` |
 | `CloudApps.json` | `MdaSettings` | `FileMonitoring`, `EnforceAppAccess`, `UserEnrichment`, plus `M365Components` (all Microsoft 365 connector components on) and `AzureConnector` (the Microsoft Azure app connector enabled). The last two only accept `true` |
